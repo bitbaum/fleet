@@ -229,6 +229,9 @@ jobs:
       - name: Generated PR ownership and workflow admission
         run: node --test scripts/ci/generated-pr.test.mjs
 
+      - name: One change across many repositories, paced and dry by default
+        run: bash scripts/local/test-fan-out.sh
+
       - name: Registry publication concurrency and recovery
         run: node --test scripts/ci/publish-package-registry.test.mjs
 
