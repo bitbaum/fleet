@@ -41,6 +41,20 @@ else
 fi
 
 # The renderer must refuse a title that could close a string literal.
+# A client's repository pins bitbaum's shared workflows to a release tag.
+if bash "$HERE/render-app.sh" pinned "$WORK/pinned" --workflow-ref v1 >/dev/null \
+   && ! grep -q '/\.github/workflows/.*@main' "$WORK/pinned"/.github/workflows/*.yml \
+   && [ "$(grep -c '@v1' "$WORK/pinned"/.github/workflows/*.yml | awk -F: '{s+=$2} END {print s}')" -ge 3 ]; then
+  ok "--workflow-ref pins every shared workflow, and nothing is left on @main"
+else
+  bad "--workflow-ref left a shared workflow on @main, or pinned fewer than three"
+fi
+if bash "$HERE/render-app.sh" pinned2 "$WORK/pinned2" --workflow-ref main >/dev/null 2>&1; then
+  bad "--workflow-ref accepted a branch name; it must be a release tag"
+else
+  ok "--workflow-ref refuses anything but a release tag"
+fi
+
 if bash "$HERE/render-app.sh" bad-title "$WORK/bad" --title 'x"; evil()' >/dev/null 2>&1; then
   bad "the renderer accepted a title with a quote in it"
 else
