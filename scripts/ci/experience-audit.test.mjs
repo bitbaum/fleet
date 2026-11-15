@@ -100,3 +100,19 @@ test('mutedChats fails only a product whose ceiling names it', () => {
   assert.equal(over.length, 1);
   assert.match(over[0], /mutedChats: 2 above the ceiling of 0/);
 });
+
+test('kebab-case and lowercase file names count the same as PascalCase', () => {
+  const plain = 'export const H = () => null;';
+  assert.deepEqual(classify('app/[locale]/_components/site-header.tsx', plain), ['localChrome']);
+  assert.deepEqual(classify('src/components/header.tsx', plain), ['localChrome']);
+  assert.deepEqual(classify('src/components/nav-bar.tsx', plain), ['localChrome']);
+  assert.deepEqual(classify('src/components/comment-list.tsx', plain), ['localComments']);
+  assert.deepEqual(classify('src/components/article-editor.tsx', plain), ['localArticleEditors']);
+  // Still judged by what the file imports, whatever its spelling.
+  assert.deepEqual(
+    classify('src/components/site-footer.tsx', "import { Footer } from '@bitbaum/sitekit';"),
+    [],
+  );
+  // A name that only contains a chrome word is not chrome.
+  assert.deepEqual(classify('src/components/section-nav.tsx', plain), []);
+});

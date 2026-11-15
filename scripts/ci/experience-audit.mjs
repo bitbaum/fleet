@@ -109,8 +109,16 @@ function* walk(dir, root = dir) {
 }
 
 /** What this file counts as, if anything. Pure on (path, source). */
+// Files are named both ways across the fleet: SiteHeader.tsx and
+// site-header.tsx, Header.tsx and header.tsx. Matching only the first missed
+// six products' own headers, footers and sidebars (heidi, kivvi, skif, solon,
+// surf-your-life, evig on 2026-11-15), so they read as zero local chrome while
+// rendering their own. Compare in one spelling.
+export const pascalName = (file) =>
+  file.replace(/^[^.]+/, (stem) => stem.split(/[-_]/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(''));
+
 export function classify(path, source) {
-  const name = basename(path);
+  const name = pascalName(basename(path));
   const firstLines = source.split('\n', 3).join('\n');
   if (EXEMPT.test(firstLines.replace(/^\s*['"]use (client|server)['"];?\s*\n/, ''))) return [];
   const kinds = [];
