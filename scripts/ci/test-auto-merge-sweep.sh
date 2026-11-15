@@ -681,7 +681,7 @@ echo "auto-merge sweep — the contributor gate"
 
 signed()   { printf '{"oid":"%s","messageBody":"some work\\n\\nSigned-off-by: Ada Outsider <ada@example.org>"}' "$1"; }
 unsigned() { printf '{"oid":"%s","messageBody":"some work"}' "$1"; }
-approval() { printf '[{"state":"APPROVED","commit_id":"%s","author_association":"%s"}]' "$1" "$2"; }
+approval() { printf '[{"state":"APPROVED","commit_id":"%s","author_association":"%s","user":{"login":"%s"}}]' "$1" "$2" "${3:-maint1}"; }
 
 # 19. An outside PR whose commit carries no sign-off is left alone, and the
 #     sweep says which commit, so the contributor knows what to add.
@@ -916,6 +916,38 @@ if RS_FILES='src/page.tsx' RS_PRCI_AT='2026-01-01T09:00:00Z' RS_PRS="$(pr_fixtur
   [ "$(merges)" -ge 1 ] \
     && ok 'a PR without a lockfile is not held for a stale base' \
     || no 'a PR without a lockfile is not held for a stale base'
+fi
+
+# Roles: with TRUSTED_AUTHORS set, a writer who is not trusted (a builder on
+# one repo) needs an approval from a trusted login or an admin/maintainer.
+SIGNED_ONE="{\"commits\":[$(signed abababab12121212)]}"
+if RS_AUTHOR=builder1/User RS_ASSOC=COLLABORATOR RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(merges)" -ge 1 ] \
+    && ok 'roles off: a collaborator merges as before' \
+    || no 'roles off: a collaborator merges as before'
+fi
+if TRUSTED_AUTHORS='catomean' RS_AUTHOR=builder1/User RS_ASSOC=COLLABORATOR RS_COMMITS="$SIGNED_ONE" \
+   RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(merges)" -eq 0 ] && grep -q 'not in TRUSTED_AUTHORS' <<<"$SWEEP_OUT" \
+    && ok 'roles on: an untrusted writer without an approval waits' \
+    || no 'roles on: an untrusted writer without an approval waits'
+fi
+if TRUSTED_AUTHORS='catomean' RS_AUTHOR=builder1/User RS_ASSOC=COLLABORATOR RS_COMMITS="$SIGNED_ONE" \
+   RS_REVIEWS="$(approval headsha0001 COLLABORATOR builder2)" RS_PERM=write RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(merges)" -eq 0 ] \
+    && ok 'roles on: another writer’s approval does not count' \
+    || no 'roles on: another writer’s approval does not count'
+fi
+if TRUSTED_AUTHORS='catomean' RS_AUTHOR=builder1/User RS_ASSOC=COLLABORATOR RS_COMMITS="$SIGNED_ONE" \
+   RS_REVIEWS="$(approval headsha0001 COLLABORATOR client1)" RS_PERM=admin RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(merges)" -ge 1 ] \
+    && ok 'roles on: the repo owner’s (admin) approval merges it' \
+    || no 'roles on: the repo owner’s (admin) approval merges it'
+fi
+if TRUSTED_AUTHORS='someone, catomean' RS_AUTHOR=catomean/User RS_ASSOC=MEMBER RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(merges)" -ge 1 ] \
+    && ok 'roles on: a trusted author merges without a review' \
+    || no 'roles on: a trusted author merges without a review'
 fi
 
 # ── Verdict: LAST, so it counts every test above and IS the exit status ──────

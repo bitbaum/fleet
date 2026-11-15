@@ -119,4 +119,8 @@ jobs:
           DEPLOY_WORKFLOW: ${{ inputs.deploy_workflow }}
           LIVE_COMMIT_URL: ${{ inputs.live_commit_url }}
           MAX_RUN_ATTEMPTS: ${{ inputs.max_run_attempts }}
+          # Who merges without a review (scripts/ci/auto-merge-sweep.sh, "roles").
+          # An organisation variable, so one setting covers every repo; a client
+          # repo outside the org sets its own. Unset: every writer merges as today.
+          TRUSTED_AUTHORS: ${{ vars.FLEET_TRUSTED_AUTHORS }}
         run: bash scripts/ci/auto-merge-sweep.sh

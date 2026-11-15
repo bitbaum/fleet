@@ -626,6 +626,26 @@ for number in $(printf '%s' "$prs_json" | jq -r 'sort_by(.number) | .[].number')
     esac
   fi
 
+  # ── roles, once people other than the owner can push ─────────────────────
+  #
+  # Push access used to mean "the owner's own hands": every writer was the
+  # owner or an agent under the owner's identity. Builders and clients change
+  # that: a builder added to ONE repo can push, so under the rule above their
+  # PR, workflow files included, merged with nobody looking. With
+  # TRUSTED_AUTHORS set (a comma-separated list of logins, normally the owner
+  # and the identity agents push as), only those logins merge unreviewed;
+  # every other writer's PR needs an approving review, as an outside PR does,
+  # and the approval must come from a trusted login or from someone with
+  # admin or maintain on this repo (a client who owns it, a maintainer) —
+  # never from another writer. Unset, nothing changes.
+  if [ -n "${TRUSTED_AUTHORS:-}" ] && [ "$outside" = "0" ]; then
+    role_author=$(printf '%s' "$pull_json" | jq -r '.user.login // ""' 2>/dev/null || echo "")
+    if ! printf ',%s,' "${TRUSTED_AUTHORS// /}" | grep -qiF ",${role_author},"; then
+      outside=1
+      echo "[auto-merge] #${number} ${role_author:-an unknown author} can write to ${REPO} but is not in TRUSTED_AUTHORS — needs an approving review"
+    fi
+  fi
+
   # Dependabot's routine updates merge on green CI, like the owner's own PRs.
   #
   # The review rule above exists so a STRANGER's code cannot reach production
@@ -719,6 +739,18 @@ for number in $(printf '%s' "$prs_json" | jq -r 'sort_by(.number) | .[].number')
     approvals=$(gh api "repos/${REPO}/pulls/${number}/reviews" 2>/dev/null \
       | jq -r --arg head "$head_sha" '[.[] | select(.state == "APPROVED" and .commit_id == $head and ((.author_association // "") | test("^(OWNER|MEMBER|COLLABORATOR)$")))] | length' 2>/dev/null \
       || echo 0)
+    # With roles on, an approval counts only from a trusted login or from
+    # someone with admin or maintain here; a fellow writer's does not.
+    if [ -n "${TRUSTED_AUTHORS:-}" ] && [ "${approvals:-0}" -ge 1 ]; then
+      approvers=$(gh api "repos/${REPO}/pulls/${number}/reviews" 2>/dev/null \
+        | jq -r --arg head "$head_sha" '.[] | select(.state == "APPROVED" and .commit_id == $head) | .user.login' 2>/dev/null | sort -u || true)
+      approvals=0
+      for approver in $approvers; do
+        if printf ',%s,' "${TRUSTED_AUTHORS// /}" | grep -qiF ",${approver},"; then approvals=1; break; fi
+        approver_perm=$(gh api "repos/${REPO}/collaborators/${approver}/permission" --jq '.permission' 2>/dev/null || echo "")
+        case "$approver_perm" in admin|maintain) approvals=1; break ;; esac
+      done
+    fi
     if [ -z "$head_sha" ] || [ "${approvals:-0}" -lt 1 ]; then
       echo "[auto-merge] #${number} skip: outside PR (${association}) has no approving review from a maintainer on its head commit — ${title}"
       echo "- 👀 #${number} is an outside PR: it needs a maintainer's approving review on its latest commit before it can merge — ${title}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
