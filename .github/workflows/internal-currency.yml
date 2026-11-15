@@ -194,6 +194,13 @@ jobs:
               const pkg = JSON.parse(fs.readFileSync(b.path, "utf8"));
               for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
                 if (pkg[field]?.[b.name]) {
+                  // Already at the target: another run (a release is announced
+                  // twice, once by CI and once by the tag workflow) or a person
+                  // got there first. Nothing to raise; not a failure.
+                  if (pkg[field][b.name] === b.to) {
+                    console.log(`${b.path}: ${b.name} already ${b.to}`);
+                    continue;
+                  }
                   if (pkg[field][b.name] !== b.from) throw new Error(`Stale declaration: ${b.path}: ${b.name}`);
                   pkg[field][b.name] = b.to;
                 }
