@@ -18,16 +18,33 @@ an orchestration repair alone.
 
 ## Current ownership and scope
 
-Codex is documenting the recommended placement after completing the shared
-documentation and concept preview. No concurrent orchestration edits are
-authorized by this record. Check current PRs and the
-application's existing coordination mechanism before claiming implementation.
-The active repository for this documentation scope is `bitbaum/fleet`; its
-working branch is `docs/second-brain-placement`.
+The owner accepted starting the working map in Loki on 2026-11-15, then
+clarified: focus on the map, make it understandable to humans and agents,
+beautiful, interactive, fun and suitable for extraction into a shared package.
+The mention of WhatsApp was withdrawn. Public investor views must remain a
+separate published projection, not a filter over private memory sent to a
+browser.
 
-The proposed interface and implementation sequence are in
-[the design note](../ecosystem-second-brain.md). Design remains proposed; no
-production graph, private data aggregation or migration is implemented here.
+The implementation owner for this slice is Codex; check its PR before another
+agent edits the same files. The active application is `bitbaum/loki`, branch
+`feat/knowledge-map`, initial
+implementation commit `36c9bc60`. Read the saved
+[application checkpoint](https://github.com/bitbaum/loki/blob/36c9bc60379da9909bde4f0ad2d3d27fe9f68c94/docs/handoffs/2026-11-15-knowledge-map.md)
+for changed files, scope, checks and remaining acceptance criteria. Its
+[architecture note](https://github.com/bitbaum/loki/blob/36c9bc60379da9909bde4f0ad2d3d27fe9f68c94/docs/architecture/knowledge-map.md)
+defines the model, adapters, ownership boundary, exports and package extraction
+condition. The existing Memory page is the first product surface; the earlier
+HTML concept remains historical design material.
+
+The [implementation branch](https://github.com/bitbaum/loki/tree/feat/knowledge-map)
+is saved remotely. The equal-date handoff correction `ecc0d255` is committed
+locally and passing through normal push gates before the application PR opens.
+The saved checkpoint link above is the initial published snapshot; inspect the
+branch's current checkpoint and PR for later stages.
+
+Check the current PR and deployed revision before assuming the feature is live.
+No concurrent orchestration edits are authorized by this record. The outcome
+benchmark and orchestration repairs retain their separate application scope.
 
 ## Programme carried forward
 
@@ -104,22 +121,19 @@ the owner to paste a whole conversation.
 interactive concept are published; that documentation batch is closed. The
 visual preview remains a concept, not an application deployment.
 
-The next question from the owner concerns placement: Bitbaum, OrangeCat or Loki.
-The recommendation, with inspected source references, is in the design note's
-Placement recommendation section: Loki hosts the private working map first;
-Bitbaum and OrangeCat show appropriate projections while owning their existing
-experiences and records. This remains a proposal, not an accepted user decision.
-The placement proposal is published on `docs/second-brain-placement`; inspect
-its PR checks and the owner's response before treating placement as accepted.
+[Fleet PR #543](https://github.com/bitbaum/fleet/pull/543) published the placement
+recommendation. The owner subsequently authorized implementation in Loki.
+Bitbaum and OrangeCat remain consumers of appropriate projections while owning
+their existing records and experiences. This decision does not publish private
+client or personal memory.
 
-Local preparation checks completed: fleet docs-truth audit and git diff check;
-the interactive concept was exercised in Chromium at widths 1024, 390 and
-320, checking selection, evidence details, view switching, node overlap,
-horizontal overflow and console errors. Desktop and phone screenshots were
-visually inspected; an initial phone-layout defect was corrected before
-publication. This does not establish production usability or data integration.
+The application checkpoint now owns implementation and verification status.
+Follow its PR through the fleet sweep and deployment, then exercise the actual
+authenticated Memory page. Local fixture rendering and a green PR are separate
+from an authenticated production journey. Investor/public projection, calendar
+and commitment adapters, and distributed graph storage remain subsequent
+slices, not completed features. Extract the reusable map experience before a
+second product consumes it; do not copy the Loki renderer into another app.
 
-For implementation: inspect current capability owners and the fleet projection
-code; reconcile a small typed subgraph; review the concept with the owner;
-then implement a scoped read-only view and matching agent query. Keep the
-earlier completion/retry repair as its own owned application change.
+The broader programme above remains active. This first map slice does not close
+the industry-practice audit, outcome measurement or orchestration repairs.
