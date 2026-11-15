@@ -104,10 +104,11 @@ merge, CI and any later implementation must be checked from that PR rather
 than inferred from this preparation record. No production application change
 or private graph query has shipped in this batch.
 
-For this documentation batch: run the fleet docs-truth check and diff check,
-publish the branch and open a non-draft PR; record publication below. CI and the
-sweep establish later stages. The visual preview is a concept, not an app
-deployment.
+For this documentation batch, the remaining action is to inspect CI and the
+fleet sweep on PR #542. Publication and local checks are complete; the sweep
+establishes the merge stage. The visual preview is a concept, not an app
+deployment. Do not repeat publication or local checks unless a change or a
+failure requires it.
 
 Local preparation checks completed: fleet docs-truth audit and git diff check;
 the interactive concept was exercised in Chromium at widths 1024, 390 and
