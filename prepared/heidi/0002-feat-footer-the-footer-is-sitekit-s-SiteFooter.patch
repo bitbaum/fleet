@@ -1,0 +1,381 @@
+From 69beabbad8509e94119a2fb8fa5e5d53aa025d12 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 23:14:55 +0000
+Subject: [PATCH 2/2] feat(footer): the footer is sitekit's SiteFooter
+
+site-footer.tsx renders @bitbaum/sitekit's SiteFooter: the pitch row stacked
+above the groups, "For organisations" as a door in the intro, the pages in
+navGroups() order, the languages by their own names with lang, hrefLang and
+the current one marked, each through LanguageLink so the choice still reaches
+the account, no prefetch, the legal row and the open-source line. globals.css
+gives it Heidi's raised surface and pb-24 for the dock. localChrome is back to
+0 and the plan's shell block binds both files.
+
+Needs the sitekit release that adds footer link attributes, group Link, wide,
+stacked and copyright. Checked locally against that build: type-check, lint,
+1284 tests, audit:responsive 594 renders clean.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ app/[locale]/_components/site-footer.tsx | 254 +++++++----------------
+ app/globals.css                          |   5 +
+ package-plan.json                        |  13 +-
+ 3 files changed, 87 insertions(+), 185 deletions(-)
+
+diff --git a/app/[locale]/_components/site-footer.tsx b/app/[locale]/_components/site-footer.tsx
+index 2869cf1..40a5a2f 100644
+--- a/app/[locale]/_components/site-footer.tsx
++++ b/app/[locale]/_components/site-footer.tsx
+@@ -1,4 +1,6 @@
+ import Link from "next/link";
++import type { ComponentProps } from "react";
++import { SiteFooter as SitekitFooter } from "@bitbaum/sitekit/react";
+ import type { Dictionary } from "@/lib/i18n";
+ import type { Locale } from "@/lib/i18n/locales";
+ import { LOCALE_NAMES, MENU_ORDER } from "@/lib/i18n/locales";
+@@ -7,43 +9,40 @@ import { DISPLAY } from "@/lib/variety/display";
+ import { LanguageLink } from "./language-link";
+ 
+ /**
+- * The footer, rebuilt around the structure the site already had.
++ * The footer is @bitbaum/sitekit's SiteFooter (fleet AGENTS.md, "The
++ * experience belongs to the package"). What Heidi decided about it is kept,
++ * and each decision now lives where it belongs:
+  *
+- * WHAT WAS WRONG WITH IT, reported as "disorganised and not helpful" and
+- * accurate on both counts:
+- *
+- *   1. It listed every navigable page in ONE flat column of fifteen. The
+- *      header has grouped those pages into four named groups since the
+- *      navigation was reorganised — use it, learn, practise, about — and the
+- *      footer ignored that and re-flattened them. Two navigation models for
+- *      one site, and the footer's was the one with no shape.
+- *
+- *   2. Its fourth column was a heap: a paragraph about open source followed
+- *      by About, Settings, Privacy, For organisations and the Impressum, all
+- *      in one `flex-wrap` row, wrapping raggedly and in no order anybody
+- *      could name. Those are three different KINDS of link — a product page,
+- *      an account page, and two legal pages — and putting them in a row
+- *      together is what made it read as a pile.
+- *
+- * THE FIX IS MOSTLY DELETION OF A SECOND MODEL. The page columns are now
+- * `navGroups()`, the same function the header calls, so the footer cannot
+- * drift from the menu and a new route appears in both by existing. The legal
+- * and account links move to the bottom bar, where people look for them. The
+- * one link that is neither — "for organisations" — is promoted out of the
+- * heap, because a school or an agency arriving on any page of this site
+- * should not have to hunt for the page written for them.
+- *
+- * NO SHARED PACKAGE DOES THIS. Worth stating plainly rather than leaving as an
+- * implied excuse: the fleet's `sitekit` renders marketing sections from a
+- * config and does not own a footer, and nothing else in the register does
+- * either. This being hand-written is correct; its having been hand-written
+- * BADLY is what the complaint was about.
++ * - THE PITCH ROW ABOVE THE COLUMNS (`stacked`), not as the first of four
++ *   equal columns: the product's name is not the weight of a list of
++ *   language names.
++ * - "FOR ORGANISATIONS" IS A DOOR, so it looks like one (`intro`): a school
++ *   or an agency arriving on any page should not hunt for the page written
++ *   for them.
++ * - THE PAGES IN THE SITE'S OWN GROUPS: `navGroups()`, the function the header
++ *   calls, so the footer cannot drift from the menu. Two columns on a phone is
++ *   the package's layout below 600px.
++ * - THE LANGUAGES BY THEIR OWN NAMES (`lang`, `hrefLang`), the current one
++ *   marked, the whole row wide (`wide`) so «Schwiizerdütsch» is never cut;
++ *   each link is `LanguageLink`, which also records the choice on the account.
++ * - NO PREFETCH down here: the header already prefetched these routes.
++ * - THE BOTTOM BAR: pass, settings, privacy, Impressum, investors, then the
++ *   copyright and the open-source line, small and last.
++ * - ROOM FOR THE DOCK: `--sk-footer-pad-end` (globals.css) keeps the last line
++ *   from sitting under the «Üben | Heidi fragen» pill.
+  *
+  * A server component: nothing here reacts to anything.
+  */
++function QuietLink(props: ComponentProps<typeof Link>) {
++  return <Link prefetch={false} {...props} />;
++}
++
++function FooterLanguageLink(props: ComponentProps<typeof Link> & { lang?: string }) {
++  return <LanguageLink language={props.lang as Locale} prefetch={false} {...props} />;
++}
++
+ export function SiteFooter({ locale, dict }: { locale: Locale; dict: Dictionary }) {
+   const year = new Date().getFullYear();
+-  const groups = navGroups();
+ 
+   /** The heading each group is announced under — the header's own words. */
+   const groupTitle: Record<NavGroup, string> = {
+@@ -53,151 +52,62 @@ export function SiteFooter({ locale, dict }: { locale: Locale; dict: Dictionary
+     about: dict.nav.groupAbout,
+   };
+ 
+-  return (
+-    <footer className="border-t border-border-subtle bg-surface-raised">
+-      {/* `pb-24`: the last thing on every page, under the dock's floating
+-          «Üben | Heidi fragen» (about 66px from the bottom edge). Less, and
+-          the footer's last line can never scroll out from behind it. */}
+-      <div className="mx-auto w-full max-w-shell px-5 pt-12 pb-24 sm:px-8 sm:pt-16">
+-        {/*
+-          THE PITCH ROW, above the columns rather than beside them.
++  const groups = [
++    ...navGroups().map(({ group, routes }) => ({
++      label: groupTitle[group],
++      links: routes.map((route) => ({ href: href(locale, route.segment), label: dict.nav[route.key] })),
++    })),
++    {
++      label: dict.footer.languageTitle,
++      wide: true,
++      Link: FooterLanguageLink,
++      links: MENU_ORDER.map((l) => ({
++        href: href(l, ""),
++        label: LOCALE_NAMES[l],
++        lang: l,
++        hrefLang: l,
++        current: l === locale,
++      })),
++    },
++  ];
+ 
+-          It used to be the first of four equal columns, which made the name
+-          of the product the same visual weight as a list of language names.
+-          Full width, it reads as what it is.
+-        */}
+-        <div className="flex flex-col gap-6 border-b border-border-subtle pb-10 sm:flex-row sm:items-start sm:justify-between">
++  return (
++    <SitekitFooter
++      appearance="application"
++      chrome={{ name: "Heidi", tagline: dict.footer.tagline, footerNote: dict.footer.tagline }}
++      Link={QuietLink}
++      label={dict.footer.projectTitle}
++      brandHref={href(locale, "")}
++      brand={<span className="font-heading text-xl font-semibold tracking-display text-fg-primary">Heidi</span>}
++      stacked
++      intro={
++        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+           <div className="min-w-0">
+-            <div className="font-heading text-xl font-semibold tracking-display text-fg-primary">Heidi</div>
+             <p className="mt-2 max-w-measure text-sm leading-relaxed text-fg-secondary">{dict.footer.tagline}</p>
+             <p className="mt-3 font-mono text-caption uppercase tracking-caps text-fg-muted">
+               {DISPLAY.endonym} · {dict.footer.place}
+             </p>
+           </div>
+-
+-          {/*
+-            THE ONE LINK THAT IS NOT LIKE THE OTHERS.
+-
+-            A school, an agency or a care home arriving on any page of this
+-            site is the reader this whole section exists for, and the page
+-            written for them was the fourth item in a wrapped row of five. It
+-            is a door, so it looks like one.
+-          */}
+           <Link
+             href={href(locale, "organisations")}
+             prefetch={false}
+-            className="inline-flex min-h-11 shrink-0 items-center rounded-control border border-border-strong px-4 font-medium text-fg-primary hover:bg-surface-page"
++            className="inline-flex min-h-11 shrink-0 items-center self-start rounded-control border border-border-strong px-4 font-medium text-fg-primary hover:bg-surface-page"
+           >
+             {dict.nav.organisations} →
+           </Link>
+         </div>
+-
+-        {/*
+-          THE PAGES, IN THE SITE'S OWN GROUPS — and TWO COLUMNS ON A PHONE, NOT ONE, and it is a fix rather than taste.
+-
+-          Stacked one per row, the four groups plus the languages made the
+-          footer 1,863 pixels tall on a 390px screen — more than a third of
+-          every page on the site, below content that is the reason anybody
+-          came. `grid-cols-2` here is `repeat(2, minmax(0, 1fr))`, which is
+-          already the `grid-cols-safe` guarantee: a long French label wraps
+-          instead of widening the page. See AGENTS.md.
+-        */}
+-        <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-9 sm:grid-cols-3 lg:grid-cols-5">
+-          {groups.map(({ group, routes }) => (
+-            <nav key={group} aria-labelledby={`footer-${group}`} className="min-w-0">
+-              <h2 id={`footer-${group}`} className="font-mono text-caption uppercase tracking-caps text-fg-muted">
+-                {groupTitle[group]}
+-              </h2>
+-              <ul className="mt-3 flex flex-col gap-1">
+-                {routes.map((route) => (
+-                  <li key={route.key}>
+-                    {/* No prefetch down here. Next prefetches every visible
+-                        Link, and the header already prefetched these exact
+-                        routes — so the footer bought a second copy of each.
+-                        On a slow connection that is a round trip per link
+-                        nobody has aimed at yet. */}
+-                    <Link
+-                      href={href(locale, route.segment)}
+-                      prefetch={false}
+-                      className="inline-flex min-h-11 min-w-11 items-center wrap-anywhere text-sm text-fg-secondary hover:text-fg-primary"
+-                    >
+-                      {dict.nav[route.key]}
+-                    </Link>
+-                  </li>
+-                ))}
+-              </ul>
+-            </nav>
+-          ))}
+-
+-          <nav aria-labelledby="footer-languages" className="col-span-2 min-w-0 sm:col-span-3 lg:col-span-1">
+-            <h2 id="footer-languages" className="font-mono text-caption uppercase tracking-caps text-fg-muted">
+-              {dict.footer.languageTitle}
+-            </h2>
+-            {/* TWO COLUMNS OF ITS OWN. Seven languages at a 44px tap target
+-                is 300px of footer for a switch the header already carries —
+-                and it was the single tallest thing down here. The list takes
+-                the footer's full width on a phone and a tablet: squeezed into
+-                one half-column, its own two columns were ~70px wide and broke
+-                «Schwiizerdütsch» and «Rumantsch» in the middle of the word. */}
+-            <ul className="mt-3 grid grid-cols-2 gap-x-4 sm:grid-cols-4 lg:grid-cols-1">
+-              {MENU_ORDER.map((l) => (
+-                <li key={l}>
+-                  {/* Seven languages, seven prefetched copies of the home
+-                      page — for a switch almost nobody touches, and never
+-                      before they have read anything. */}
+-                  <LanguageLink
+-                    language={l}
+-                    href={href(l, "")}
+-                    hrefLang={l}
+-                    /* `lang` as well as `hrefLang`: the link TEXT is the
+-                       language's own name for itself — «Français», «Русский»
+-                       — so a screen reader should switch voice for it, and
+-                       `audit:language` can tell a switcher entry from an
+-                       English sentence that escaped into the footer. Which is
+-                       where the one that escaped actually was. */
+-                    lang={l}
+-                    prefetch={false}
+-                    aria-current={l === locale ? "true" : undefined}
+-                    /* `break-words`, not `wrap-anywhere`: these are seven
+-                       known names, and the column is now wide enough for the
+-                       longest. `anywhere` makes the box WILLING to cut a word
+-                       whenever a narrower one would fit, which is the exact
+-                       defect above; `break-word` wraps at spaces and cuts only
+-                       when a single word is wider than the line. */
+-                    className={`inline-flex min-h-11 min-w-11 items-center break-words text-sm hover:text-fg-primary ${
+-                      l === locale ? "font-medium text-fg-primary" : "text-fg-secondary"
+-                    }`}
+-                  >
+-                    {LOCALE_NAMES[l]}
+-                  </LanguageLink>
+-                </li>
+-              ))}
+-            </ul>
+-          </nav>
+-        </div>
+-
+-        {/*
+-          THE BOTTOM BAR: the things a footer is actually for.
+-
+-          Settings, privacy, the Impressum and the copyright — the four items
+-          people go to a footer looking for, together, in one row, instead of
+-          mixed into a column about the project. Settings in particular has a
+-          reason to be here that is not taste: signed in, it lives inside the
+-          avatar menu, which is a client component — so with JavaScript off or
+-          still loading, a signed-in reader had no route to their own settings
+-          at all. A footer link costs one line and always works.
+-        */}
+-        <div className="mt-12 flex flex-col gap-4 border-t border-border-subtle pt-6 sm:flex-row sm:items-center sm:justify-between">
++      }
++      groups={groups}
++      year={year}
++      copyright={
++        <span className="font-mono text-caption text-fg-muted">
++          © {year} · {dict.footer.rights} · {dict.footer.builtOn}
++        </span>
++      }
++      extra={
++        <>
+           <nav aria-label={dict.footer.projectTitle} className="flex flex-wrap items-center gap-x-6 gap-y-1">
+-            {/*
+-              `investors` is here because it was reachable from NOWHERE — not
+-              a menu, not a footer, not a link on any page. A password-gated,
+-              noindex room nobody can find is not discreet, it is lost.
+-
+-              Last in the row, small, next to the legal pages: that is where a
+-              reader looks for it and where it stops competing with anything a
+-              learner came for. The gate still does the gating.
+-            */}
++            {/* `investors` was reachable from nowhere; last, small, beside the legal pages. */}
+             {(["pass", "settings", "privacy", "impressum", "investors"] as const).map((key) => (
+               <Link
+                 key={key}
+@@ -209,23 +119,11 @@ export function SiteFooter({ locale, dict }: { locale: Locale; dict: Dictionary
+               </Link>
+             ))}
+           </nav>
+-
+-          <p className="font-mono text-caption text-fg-muted">
+-            © {year} · {dict.footer.rights} · {dict.footer.builtOn}
++          <p className="basis-full max-w-measure text-sm leading-relaxed text-fg-muted">
++            <span className="font-medium text-fg-secondary">{dict.footer.openSource}</span> — {dict.footer.openSourceNote}
+           </p>
+-        </div>
+-
+-        {/*
+-          The open-source line, last and small.
+-
+-          It was a paragraph at the top of a column, which gave a sentence
+-          about how we work the same weight as the navigation. It is a good
+-          sentence and it is not why anybody came.
+-        */}
+-        <p className="mt-4 max-w-measure text-sm leading-relaxed text-fg-muted">
+-          <span className="font-medium text-fg-secondary">{dict.footer.openSource}</span> — {dict.footer.openSourceNote}
+-        </p>
+-      </div>
+-    </footer>
++        </>
++      }
++    />
+   );
+ }
+diff --git a/app/globals.css b/app/globals.css
+index 574b083..3da798c 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -265,6 +265,11 @@
+   --sk-width: var(--spacing-shell);
+   --sk-control-line: var(--color-border-strong);
+   --sk-z-masthead: 45;
++  /* The footer: Heidi's raised surface, no gap above it, and pb-24 under it so
++     the last line scrolls out from behind the dock's pill. */
++  --sk-footer-bg: var(--color-surface-raised);
++  --sk-footer-gap: 0;
++  --sk-footer-pad-end: 6rem;
+ }
+ 
+ /* The chat is @bitbaum/chatkit; it takes its look from these. Each points at
+diff --git a/package-plan.json b/package-plan.json
+index 1dca3cd..d9e2c60 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -6,13 +6,12 @@
+         {
+           "file": "app/[locale]/_components/site-header.tsx",
+           "symbols": ["SiteMasthead"]
++        },
++        {
++          "file": "app/[locale]/_components/site-footer.tsx",
++          "symbols": ["SiteFooter"]
+         }
+-      ],
+-      "gap": {
+-        "owner": "heidi",
+-        "reason": "The footer still renders locally. Its language links save the reader's choice to the account (language-link.tsx), and sitekit's footer renders every link through one shared component, so it cannot carry that per link yet.",
+-        "replacementCondition": "sitekit's footer takes per-link attributes (lang, hrefLang, current) and a host link component per group; then site-footer.tsx becomes SiteFooter with brand, intro and groups, and localChrome returns to 0."
+-      }
++      ]
+     },
+     "identity": {
+       "package": "@bitbaum/accountkit",
+@@ -151,7 +150,7 @@
+   "experience": {
+     "ceiling": {
+       "bareTextareas": 0,
+-      "localChrome": 1,
++      "localChrome": 0,
+       "localComposers": 0,
+       "localComments": 0,
+       "localArticleEditors": 0
+-- 
+2.43.0
+

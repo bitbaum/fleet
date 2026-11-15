@@ -1,0 +1,409 @@
+From 3679fdfcd19f71509d5c3d281015805803f6f14f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 22:59:11 +0000
+Subject: [PATCH 2/2] feat(footer): links carry their language; a group brings
+ its own Link
+
+Footer links may carry lang, hrefLang and current; a group may bring its own
+Link component and span the full row (wide). stacked puts the brand row above
+the groups, copyright replaces the default line, and --sk-footer-pad-end
+leaves room for a host's floating control. Found moving heidi's footer, whose
+language links record the reader's choice. LinkProps is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                     |  1 +
+ src/react/SiteChrome.tsx         | 83 +++++++++++++++++++++++---------
+ styles.css                       | 39 ++++++++++++---
+ test/application-shell.test.js   | 38 +++++++++++++++
+ test/footer-host-browser.test.js | 73 ++++++++++++++++++++++++++++
+ 5 files changed, 203 insertions(+), 31 deletions(-)
+ create mode 100644 test/footer-host-browser.test.js
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ee0fa55..3791601 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -11,6 +11,7 @@ Application adoption and deployment evidence are tracked separately.
+ - `sections` on a nav group: subheadings inside it, after its own `items`, in the bar panels and the menu alike. An empty section, including one whose every link is refused, is left out.
+ - `--sk-z-masthead`: the masthead's stacking level, default 40 as before. Found adopting it in heidi, whose chat dock is also at 40: an open group panel could sit under the dock. A host with its own floating layers sets the variable above them.
+ - `--sk-control-line`: the border of the masthead's own controls (the menu button, a link in `actions`), default `--sk-line` as before. Found adopting it in heidi: its language button has a strong black border and the menu button a light grey one, two button styles side by side.
++- Footer links may carry `lang`, `hrefLang` and `current` (`aria-current="true"`), a footer group may bring its own `Link` (heidi's language links also record the reader's choice) and be `wide` (the full row, its links in as many columns as fit). `stacked` puts the brand row above the groups at every width; `copyright` replaces the `© {year} {name}` line; `--sk-footer-pad-end` leaves room under the last line for a host's floating control. `LinkProps` is unchanged, so no host `Link` type stops compiling. The footer's own styles now reach only its own navigation (`.sk-footer-top > nav`, direct links in the bottom row): a host `nav` in `extra` was laid out as sitekit's two-column grid and its links lost their colour (`test/footer-host-browser.test.js`).
+ - `brandHref`, `brand` and `intro` on `SiteFooter`: where the footer's brand links (default `/`), the brand as the masthead shows it (default `chrome.name`), and what sits under it in place of `chrome.footerNote`. Found adopting the footer in heidi, whose footer carries a tagline, its place and a link for organisations under the mark. Omitted, the footer renders as before.
+ - `brandHref` on `SiteMasthead`: where the brand links, default `/`, for a localised site whose home is its locale root.
+ - Checked by `test/application-shell.test.js` (markup) and `test/bar-browser.test.js` (Chromium at 320, 390, 834, 1280 and 1440px: no sideways scroll, panels on screen and under their button, 44px targets, keyboard opening, one group open at a time, Escape). The browser test fails when the narrow-screen rule is removed.
+diff --git a/src/react/SiteChrome.tsx b/src/react/SiteChrome.tsx
+index 50bbe11..9e02da8 100644
+--- a/src/react/SiteChrome.tsx
++++ b/src/react/SiteChrome.tsx
+@@ -1,4 +1,4 @@
+-import type { CSSProperties, ReactNode } from 'react';
++import { createElement, type CSSProperties, type ReactNode } from 'react';
+ /**
+  * Masthead and footer.
+  *
+@@ -14,7 +14,7 @@ import type { CSSProperties, ReactNode } from 'react';
+ import { isDangerousHref, isExternalHref } from '../links.js';
+ import { href } from '../model.js';
+ import type { SiteChrome as SiteChromeSpec, SiteNavLink } from '../schema.js';
+-import { DefaultLink, type LinkLike } from './link.js';
++import { DefaultLink, type LinkLike, type LinkProps } from './link.js';
+ import { SiteNav, type SiteNavLinkGroup } from './SiteNav.js';
+ 
+ interface Props {
+@@ -136,7 +136,24 @@ export function SiteMasthead({
+   );
+ }
+ 
+-type FooterLink = { href: string; label: string };
++type FooterLink = {
++  href: string;
++  label: string;
++  /** The language the link's TEXT is in (`lang`), for a list of languages by their own names. */
++  lang?: string;
++  /** The language of the page it opens (`hreflang`). */
++  hrefLang?: string;
++  /** Marks the link that is the reader's current choice (`aria-current="true"`). */
++  current?: boolean;
++};
++type FooterGroup = {
++  label: string;
++  links: FooterLink[];
++  /** This group's own link component, e.g. one that also records a choice. Default: the footer's `Link`. */
++  Link?: LinkLike;
++  /** Span the full footer width at every column count (a long list such as languages). */
++  wide?: boolean;
++};
+ 
+ /**
+  * Footer links as rendered: a javascript:, vbscript: or data: link is dropped,
+@@ -145,15 +162,23 @@ type FooterLink = { href: string; label: string };
+ function footerLinks(Link: LinkLike, links: FooterLink[]) {
+   return links
+     .filter((item) => !isDangerousHref(item.href))
+-    .map((item) => (
+-      <Link
+-        key={item.href}
+-        href={item.href}
+-        rel={isExternalHref(item.href) ? 'noopener' : undefined}
+-      >
+-        {item.label}
+-      </Link>
+-    ));
++    .map((item) =>
++      // createElement rather than JSX: lang, hrefLang and aria-current="true"
++      // pass through to the host's Link (next/link forwards them to <a>), and
++      // LinkProps is not widened, so no host Link type stops compiling.
++      createElement(
++        Link,
++        {
++          key: item.href,
++          href: item.href,
++          rel: isExternalHref(item.href) ? 'noopener' : undefined,
++          ...(item.lang ? { lang: item.lang } : {}),
++          ...(item.hrefLang ? { hrefLang: item.hrefLang } : {}),
++          ...(item.current ? { 'aria-current': 'true' } : {}),
++        } as LinkProps,
++        item.label,
++      ),
++    );
+ }
+ 
+ /**
+@@ -179,12 +204,14 @@ export function SiteFooter({
+   brandHref = '/',
+   brand,
+   intro,
++  stacked = false,
++  copyright,
+ }: {
+   chrome: SiteChromeSpec;
+   appearance?: 'application';
+   links?: FooterLink[];
+   /** Optional semantic link groups; flat links remain supported. */
+-  groups?: Array<{ label: string; links: FooterLink[] }>;
++  groups?: FooterGroup[];
+   Link?: LinkLike;
+   label?: string;
+   extra?: ReactNode;
+@@ -205,6 +232,10 @@ export function SiteFooter({
+    * place, one link that matters on every page. Host content, host styles.
+    */
+   intro?: ReactNode;
++  /** The brand row above the link groups at every width, not beside them. */
++  stacked?: boolean;
++  /** The copyright line in place of `© {year} {chrome.name}`. */
++  copyright?: ReactNode;
+ }) {
+   if (appearance === 'application') {
+     const shownYear = copyrightYear(year);
+@@ -217,7 +248,7 @@ export function SiteFooter({
+     return (
+       <footer className="sk-footer">
+         <div className="sk-shell-frame">
+-          <div className="sk-footer-top">
++          <div className={stacked ? 'sk-footer-top sk-footer-top--stacked' : 'sk-footer-top'}>
+             <div>
+               <Link href={brandHref} className="sk-footer-brand">
+                 {brand ?? chrome.name}
+@@ -231,9 +262,14 @@ export function SiteFooter({
+                 style={{ '--sk-footer-columns': shownGroups.length } as CSSProperties}
+               >
+                 {shownGroups.map((group) => (
+-                  <div className="sk-footer-group" key={group.label}>
++                  <div
++                    className={
++                      group.wide ? 'sk-footer-group sk-footer-group--wide' : 'sk-footer-group'
++                    }
++                    key={group.label}
++                  >
+                     <h2>{group.label}</h2>
+-                    {footerLinks(Link, group.links)}
++                    {footerLinks(group.Link ?? Link, group.links)}
+                   </div>
+                 ))}
+               </nav>
+@@ -243,13 +279,14 @@ export function SiteFooter({
+           </div>
+           <div className="sk-footer-bottom">
+             <span>
+-              {shownYear === null ? (
+-                <>© {chrome.name}</>
+-              ) : (
+-                <>
+-                  © {shownYear} {chrome.name}
+-                </>
+-              )}
++              {copyright ??
++                (shownYear === null ? (
++                  <>© {chrome.name}</>
++                ) : (
++                  <>
++                    © {shownYear} {chrome.name}
++                  </>
++                ))}
+             </span>
+             {extra}
+           </div>
+diff --git a/styles.css b/styles.css
+index 904a731..986ecb4 100644
+--- a/styles.css
++++ b/styles.css
+@@ -82,7 +82,7 @@
+ }
+ .sk-desktop-nav a,
+ .sk-mobile-menu nav a,
+-.sk-footer nav a {
++.sk-footer-top > nav a {
+   min-height: 44px;
+   display: flex;
+   align-items: center;
+@@ -164,8 +164,10 @@
+ .sk-footer {
+   margin-top: var(--sk-footer-gap, clamp(4rem, 8vw, 7rem));
+   border-top: 1px solid var(--sk-line, #d6d6d6);
+-  background: var(--sk-bg, Canvas);
+-  padding-block: 3rem 1.5rem;
++  background: var(--sk-footer-bg, var(--sk-bg, Canvas));
++  /* --sk-footer-pad-end: room under the last line for a host's floating
++     control (heidi's dock), so the footer can scroll out from behind it. */
++  padding-block: 3rem var(--sk-footer-pad-end, 1.5rem);
+ }
+ .sk-footer-top {
+   display: grid;
+@@ -179,12 +181,12 @@
+   line-height: 1.7;
+   font-size: 0.875rem;
+ }
+-.sk-footer nav {
++.sk-footer-top > nav {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   column-gap: 1.5rem;
+ }
+-.sk-footer nav a {
++.sk-footer-top > nav a {
+   padding-block: 0.5rem;
+ }
+ .sk-footer-bottom {
+@@ -199,7 +201,7 @@
+   color: var(--sk-muted, #555);
+   font-size: 0.75rem;
+ }
+-.sk-footer-bottom a {
++.sk-footer-bottom > a {
+   color: inherit;
+   min-height: 44px;
+   display: inline-flex;
+@@ -356,7 +358,7 @@
+   }
+ }
+ 
+-.sk-footer nav.sk-footer-groups {
++.sk-footer-top > nav.sk-footer-groups {
+   grid-template-columns: repeat(var(--sk-footer-columns, 3), minmax(0, 1fr));
+   gap: 1.5rem;
+ }
+@@ -369,7 +371,7 @@
+   font-size: 0.8125rem;
+ }
+ @media (max-width: 600px) {
+-  .sk-footer nav.sk-footer-groups {
++  .sk-footer-top > nav.sk-footer-groups {
+     grid-template-columns: repeat(2, minmax(0, 1fr));
+     gap: 1.5rem;
+   }
+@@ -684,3 +686,24 @@
+     display: block;
+   }
+ }
++/* SiteFooter `stacked`: the brand row above the groups at every width. */
++.sk-footer-top--stacked {
++  grid-template-columns: minmax(0, 1fr);
++}
++/* A `wide` group (a list of languages) spans the whole row of groups. */
++.sk-footer-group--wide {
++  grid-column: 1 / -1;
++}
++.sk-footer-group--wide {
++  display: grid;
++  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
++  column-gap: 1rem;
++  align-content: start;
++}
++.sk-footer-group--wide > h2 {
++  grid-column: 1 / -1;
++}
++.sk-footer a[aria-current='true'] {
++  color: var(--sk-fg, CanvasText);
++  font-weight: 600;
++}
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index 402280a..0c35e39 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -248,3 +248,41 @@ test('footer brand, its link and the intro under it are the host’s when given'
+   assert.ok(plain.includes('href="/" class="sk-footer-brand">Example</a>'));
+   assert.ok(plain.includes(`<p>${chrome.footerNote}</p>`));
+ });
++
++test('footer links carry their language and current choice; a group may bring its own Link', () => {
++  const SavingLink = (props) => h('a', { ...props, 'data-saves': 'language' });
++  const html = renderToStaticMarkup(
++    h(SiteFooter, {
++      chrome,
++      appearance: 'application',
++      year: 2026,
++      stacked: true,
++      copyright: h('span', null, '© 2026 · Alle Rechte vorbehalten'),
++      groups: [
++        { label: 'Lernen', links: [{ href: '/de/grammar', label: 'Grammatik' }] },
++        {
++          label: 'Sprache',
++          wide: true,
++          Link: SavingLink,
++          links: [
++            { href: '/fr', label: 'Français', lang: 'fr', hrefLang: 'fr' },
++            { href: '/de', label: 'Deutsch', lang: 'de', hrefLang: 'de', current: true },
++          ],
++        },
++      ],
++    }),
++  );
++  assert.ok(html.includes('class="sk-footer-top sk-footer-top--stacked"'));
++  assert.ok(html.includes('class="sk-footer-group sk-footer-group--wide"'));
++  assert.ok(
++    /<a href="\/fr" lang="fr" hrefLang="fr" data-saves="language">Français<\/a>/.test(html) ||
++      /<a href="\/fr" lang="fr" hreflang="fr" data-saves="language">Français<\/a>/i.test(html),
++  );
++  assert.ok(
++    /<a href="\/de"[^>]*aria-current="true"[^>]*data-saves="language">Deutsch<\/a>/.test(html),
++  );
++  // The first group keeps the footer's own Link: no data-saves.
++  assert.ok(html.includes('<a href="/de/grammar">Grammatik</a>'));
++  assert.ok(html.includes('© 2026 · Alle Rechte vorbehalten'));
++  assert.ok(!html.includes('© 2026 Example'), 'the copyright replaces the default line');
++});
+diff --git a/test/footer-host-browser.test.js b/test/footer-host-browser.test.js
+new file mode 100644
+index 0000000..383238f
+--- /dev/null
++++ b/test/footer-host-browser.test.js
+@@ -0,0 +1,73 @@
++/* global document, getComputedStyle */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { build } from 'esbuild';
++import { chromium } from 'playwright';
++
++// What a host puts in the footer's `extra` slot keeps the host's own layout.
++// Found 2026-11-15 moving heidi's footer: `.sk-footer nav` laid heidi's row of
++// legal links out as sitekit's two-column grid, and `.sk-footer-bottom a`
++// overrode the links' own colour.
++test('footer styles reach sitekit’s own nav, not a host nav in `extra`', async () => {
++  const bundle = await build({
++    stdin: {
++      contents: `import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { SiteFooter } from '@bitbaum/sitekit/react';
++createRoot(document.getElementById('root')).render(React.createElement(SiteFooter, {
++  appearance: 'application', year: 2026,
++  chrome: { name: 'Heidi', tagline: '', footerNote: 'Note' },
++  groups: [{ label: 'Lernen', links: [{ href: '/a', label: 'A' }, { href: '/b', label: 'B' }] }],
++  extra: React.createElement('nav', { id: 'host', className: 'host-row' },
++    ['Datenschutz', 'Impressum', 'Investoren'].map((t) =>
++      React.createElement('a', { key: t, href: '/' + t, className: 'host-link' }, t))),
++}));`,
++      resolveDir: process.cwd(),
++      loader: 'jsx',
++    },
++    bundle: true,
++    write: false,
++    format: 'iife',
++    define: { 'process.env.NODE_ENV': '"production"' },
++  });
++  const browser = await chromium.launch({
++    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
++    args: ['--no-sandbox'],
++  });
++  try {
++    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
++    // One class per rule, as a utility-class host (Tailwind) writes them.
++    await page.setContent(
++      '<style>.host-row { display: flex; gap: 1rem } .host-link { color: rgb(200, 0, 0) }</style><div id="root"></div>',
++    );
++    await page.addStyleTag({
++      content: readFileSync(new URL('../styles.css', import.meta.url), 'utf8'),
++    });
++    await page.addScriptTag({ content: bundle.outputFiles[0].text });
++    await page.locator('#host').waitFor();
++    const host = await page.evaluate(() => {
++      const nav = document.getElementById('host');
++      const tops = [...nav.querySelectorAll('a')].map((a) =>
++        Math.round(a.getBoundingClientRect().top),
++      );
++      return {
++        display: getComputedStyle(nav).display,
++        oneRow: new Set(tops).size === 1,
++        color: getComputedStyle(nav.querySelector('a')).color,
++      };
++    });
++    assert.equal(host.display, 'flex', 'the host nav keeps its own display');
++    assert.ok(host.oneRow, 'its links stay in one row');
++    assert.equal(host.color, 'rgb(200, 0, 0)', 'its links keep their own colour');
++    // sitekit's own groups are still its grid.
++    assert.equal(
++      await page.evaluate(
++        () => getComputedStyle(document.querySelector('.sk-footer-groups')).display,
++      ),
++      'grid',
++    );
++  } finally {
++    await browser.close();
++  }
++});
+-- 
+2.43.0
+

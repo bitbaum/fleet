@@ -1,8 +1,8 @@
 From 80fc372d45160a3f11cdf6dadbc7a8e3ee2deb42 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 15 Nov 2026 22:40:12 +0000
-Subject: [PATCH] feat(header): the header is sitekit's masthead, groups in the
- bar
+Subject: [PATCH 1/2] feat(header): the header is sitekit's masthead, groups in
+ the bar
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

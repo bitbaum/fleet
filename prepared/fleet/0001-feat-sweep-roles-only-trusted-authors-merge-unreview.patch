@@ -1,0 +1,143 @@
+From 35bd23971273632edb69204d0c0971c7901963aa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 23:14:43 +0000
+Subject: [PATCH] =?UTF-8?q?feat(sweep):=20roles=20=E2=80=94=20only=20trust?=
+ =?UTF-8?q?ed=20authors=20merge=20unreviewed?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Push access used to mean the owner's own hands. With builders and clients a
+writer on one repo would merge their own PR, workflow files included, with no
+review. With the organisation variable FLEET_TRUSTED_AUTHORS set, only those
+logins merge unreviewed; any other writer needs an approving review on the
+head commit, from a trusted login or someone with admin or maintain on the
+repo (a client who owns it, a maintainer), never from a fellow writer.
+Unset, nothing changes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ .github/workflows/auto-merge-sweep.yml |  4 +++
+ scripts/ci/auto-merge-sweep.sh         | 32 ++++++++++++++++++++++++
+ scripts/ci/test-auto-merge-sweep.sh    | 34 +++++++++++++++++++++++++-
+ 3 files changed, 69 insertions(+), 1 deletion(-)
+
+diff --git a/.github/workflows/auto-merge-sweep.yml b/.github/workflows/auto-merge-sweep.yml
+index 4b20bd4..7d3c45d 100644
+--- a/.github/workflows/auto-merge-sweep.yml
++++ b/.github/workflows/auto-merge-sweep.yml
+@@ -119,4 +119,8 @@ jobs:
+           DEPLOY_WORKFLOW: ${{ inputs.deploy_workflow }}
+           LIVE_COMMIT_URL: ${{ inputs.live_commit_url }}
+           MAX_RUN_ATTEMPTS: ${{ inputs.max_run_attempts }}
++          # Who merges without a review (scripts/ci/auto-merge-sweep.sh, "roles").
++          # An organisation variable, so one setting covers every repo; a client
++          # repo outside the org sets its own. Unset: every writer merges as today.
++          TRUSTED_AUTHORS: ${{ vars.FLEET_TRUSTED_AUTHORS }}
+         run: bash scripts/ci/auto-merge-sweep.sh
+diff --git a/scripts/ci/auto-merge-sweep.sh b/scripts/ci/auto-merge-sweep.sh
+index d45dc6c..3a13785 100644
+--- a/scripts/ci/auto-merge-sweep.sh
++++ b/scripts/ci/auto-merge-sweep.sh
+@@ -626,6 +626,26 @@ for number in $(printf '%s' "$prs_json" | jq -r 'sort_by(.number) | .[].number')
+     esac
+   fi
+ 
++  # ── roles, once people other than the owner can push ─────────────────────
++  #
++  # Push access used to mean "the owner's own hands": every writer was the
++  # owner or an agent under the owner's identity. Builders and clients change
++  # that: a builder added to ONE repo can push, so under the rule above their
++  # PR, workflow files included, merged with nobody looking. With
++  # TRUSTED_AUTHORS set (a comma-separated list of logins, normally the owner
++  # and the identity agents push as), only those logins merge unreviewed;
++  # every other writer's PR needs an approving review, as an outside PR does,
++  # and the approval must come from a trusted login or from someone with
++  # admin or maintain on this repo (a client who owns it, a maintainer) —
++  # never from another writer. Unset, nothing changes.
++  if [ -n "${TRUSTED_AUTHORS:-}" ] && [ "$outside" = "0" ]; then
++    role_author=$(printf '%s' "$pull_json" | jq -r '.user.login // ""' 2>/dev/null || echo "")
++    if ! printf ',%s,' "${TRUSTED_AUTHORS// /}" | grep -qiF ",${role_author},"; then
++      outside=1
++      echo "[auto-merge] #${number} ${role_author:-an unknown author} can write to ${REPO} but is not in TRUSTED_AUTHORS — needs an approving review"
++    fi
++  fi
++
+   # Dependabot's routine updates merge on green CI, like the owner's own PRs.
+   #
+   # The review rule above exists so a STRANGER's code cannot reach production
+@@ -719,6 +739,18 @@ for number in $(printf '%s' "$prs_json" | jq -r 'sort_by(.number) | .[].number')
+     approvals=$(gh api "repos/${REPO}/pulls/${number}/reviews" 2>/dev/null \
+       | jq -r --arg head "$head_sha" '[.[] | select(.state == "APPROVED" and .commit_id == $head and ((.author_association // "") | test("^(OWNER|MEMBER|COLLABORATOR)$")))] | length' 2>/dev/null \
+       || echo 0)
++    # With roles on, an approval counts only from a trusted login or from
++    # someone with admin or maintain here; a fellow writer's does not.
++    if [ -n "${TRUSTED_AUTHORS:-}" ] && [ "${approvals:-0}" -ge 1 ]; then
++      approvers=$(gh api "repos/${REPO}/pulls/${number}/reviews" 2>/dev/null \
++        | jq -r --arg head "$head_sha" '.[] | select(.state == "APPROVED" and .commit_id == $head) | .user.login' 2>/dev/null | sort -u || true)
++      approvals=0
++      for approver in $approvers; do
++        if printf ',%s,' "${TRUSTED_AUTHORS// /}" | grep -qiF ",${approver},"; then approvals=1; break; fi
++        approver_perm=$(gh api "repos/${REPO}/collaborators/${approver}/permission" --jq '.permission' 2>/dev/null || echo "")
++        case "$approver_perm" in admin|maintain) approvals=1; break ;; esac
++      done
++    fi
+     if [ -z "$head_sha" ] || [ "${approvals:-0}" -lt 1 ]; then
+       echo "[auto-merge] #${number} skip: outside PR (${association}) has no approving review from a maintainer on its head commit — ${title}"
+       echo "- 👀 #${number} is an outside PR: it needs a maintainer's approving review on its latest commit before it can merge — ${title}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+diff --git a/scripts/ci/test-auto-merge-sweep.sh b/scripts/ci/test-auto-merge-sweep.sh
+index 43de855..2167342 100755
+--- a/scripts/ci/test-auto-merge-sweep.sh
++++ b/scripts/ci/test-auto-merge-sweep.sh
+@@ -681,7 +681,7 @@ echo "auto-merge sweep — the contributor gate"
+ 
+ signed()   { printf '{"oid":"%s","messageBody":"some work\\n\\nSigned-off-by: Ada Outsider <ada@example.org>"}' "$1"; }
+ unsigned() { printf '{"oid":"%s","messageBody":"some work"}' "$1"; }
+-approval() { printf '[{"state":"APPROVED","commit_id":"%s","author_association":"%s"}]' "$1" "$2"; }
++approval() { printf '[{"state":"APPROVED","commit_id":"%s","author_association":"%s","user":{"login":"%s"}}]' "$1" "$2" "${3:-maint1}"; }
+ 
+ # 19. An outside PR whose commit carries no sign-off is left alone, and the
+ #     sweep says which commit, so the contributor knows what to add.
+@@ -899,6 +899,38 @@ for receipt in 1 2; do
+   fi
+ done
+ 
++# Roles: with TRUSTED_AUTHORS set, a writer who is not trusted (a builder on
++# one repo) needs an approval from a trusted login or an admin/maintainer.
++SIGNED_ONE="{\"commits\":[$(signed abababab12121212)]}"
++if RS_AUTHOR=builder1/User RS_ASSOC=COLLABORATOR RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
++  [ "$(merges)" -ge 1 ] \
++    && ok 'roles off: a collaborator merges as before' \
++    || no 'roles off: a collaborator merges as before'
++fi
++if TRUSTED_AUTHORS='catomean' RS_AUTHOR=builder1/User RS_ASSOC=COLLABORATOR RS_COMMITS="$SIGNED_ONE" \
++   RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
++  [ "$(merges)" -eq 0 ] && grep -q 'not in TRUSTED_AUTHORS' <<<"$SWEEP_OUT" \
++    && ok 'roles on: an untrusted writer without an approval waits' \
++    || no 'roles on: an untrusted writer without an approval waits'
++fi
++if TRUSTED_AUTHORS='catomean' RS_AUTHOR=builder1/User RS_ASSOC=COLLABORATOR RS_COMMITS="$SIGNED_ONE" \
++   RS_REVIEWS="$(approval headsha0001 COLLABORATOR builder2)" RS_PERM=write RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
++  [ "$(merges)" -eq 0 ] \
++    && ok 'roles on: another writer’s approval does not count' \
++    || no 'roles on: another writer’s approval does not count'
++fi
++if TRUSTED_AUTHORS='catomean' RS_AUTHOR=builder1/User RS_ASSOC=COLLABORATOR RS_COMMITS="$SIGNED_ONE" \
++   RS_REVIEWS="$(approval headsha0001 COLLABORATOR client1)" RS_PERM=admin RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
++  [ "$(merges)" -ge 1 ] \
++    && ok 'roles on: the repo owner’s (admin) approval merges it' \
++    || no 'roles on: the repo owner’s (admin) approval merges it'
++fi
++if TRUSTED_AUTHORS='someone, catomean' RS_AUTHOR=catomean/User RS_ASSOC=MEMBER RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
++  [ "$(merges)" -ge 1 ] \
++    && ok 'roles on: a trusted author merges without a review' \
++    || no 'roles on: a trusted author merges without a review'
++fi
++
+ # ── Verdict: LAST, so it counts every test above and IS the exit status ──────
+ printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+ [ "$FAIL" -eq 0 ]
+-- 
+2.43.0
+
