@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-11-14T10:21:49.547Z",
+  "generatedAt": "2026-11-15T10:48:40.148Z",
   "org": "bitbaum",
   "proofs": {
-    "manifests": 64,
+    "manifests": 65,
     "firstStampedAt": "2026-09-14T01:46:51Z",
-    "latestStampedAt": "2026-11-14T10:18:12Z",
-    "anchored": 63,
+    "latestStampedAt": "2026-11-15T10:46:37Z",
+    "anchored": 64,
     "pending": 1,
     "dir": "https://github.com/bitbaum/fleet/tree/main/proofs/origin"
   },
@@ -25,8 +25,8 @@
       "commits": 4,
       "stamped": {
         "head": "36fa9868fa17c442184401e79e66fa14f5465f8f",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-15T08:37:46Z",
@@ -52,11 +52,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 129,
+      "commits": 132,
       "stamped": {
-        "head": "9f4a39f77f23232299f6145b69609968a9197e34",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "8bbe1646f9468bb0c5dff3158c9570d0db4be47f",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-10-03T09:05:32Z",
@@ -82,11 +82,11 @@
         "author": "Mao Nakamoto",
         "originator": "Cato"
       },
-      "commits": 61,
+      "commits": 62,
       "stamped": {
-        "head": "683ed2c88388d92d7cb35fd960f8f7178be6ded7",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "b14fe9f935c98c7db0f2718243d50c8fa9dff5ed",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -96,8 +96,8 @@
         "manifest": "2026-09-14T014651Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:81e6cdd4f04faee9c65d1fb3897827ddda26c730",
-        "date": "2026-11-11T10:50:29.367000+00:00",
+        "snapshot": "swh:1:snp:394bbcff46f932647a4212661158fe9babf7511e",
+        "date": "2026-11-15T10:46:48.459000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fai-forms"
       }
     },
@@ -112,11 +112,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 115,
+      "commits": 117,
       "stamped": {
-        "head": "85984ad2237da853c0c7a4a1902c67b051b87fe8",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "43b629d3078d000744cbfbcaa9e8f8891955f1f4",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -126,8 +126,8 @@
         "manifest": "2026-09-14T014651Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:9804af1bc4d05b0de4df878cb766652ee9ba73a2",
-        "date": "2026-11-12T11:01:11.541000+00:00",
+        "snapshot": "swh:1:snp:2f5c69540f7e4d971d815990be64f8a9439ae561",
+        "date": "2026-11-15T10:46:48.419000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fai-kit"
       }
     },
@@ -142,11 +142,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 697,
+      "commits": 702,
       "stamped": {
-        "head": "ab25216e263608d0b39a185b9451ce99fe03ec14",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "dabbe31078e8fd82fbac56042691bbc71dc8516c",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-16T08:32:46Z",
@@ -156,8 +156,8 @@
         "manifest": "2026-09-16T083246Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:d798331a485f581a9d3869b55a8357daacfb001d",
-        "date": "2026-11-14T10:18:37.851000+00:00",
+        "snapshot": "swh:1:snp:3015757de50323377351ede3a78a6a2eab6171ff",
+        "date": "2026-11-15T10:46:48.460000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Faoz-begleitung"
       }
     },
@@ -172,11 +172,11 @@
         "author": "Mao Nakamoto",
         "originator": "Cato"
       },
-      "commits": 208,
+      "commits": 214,
       "stamped": {
-        "head": "ac7dfed4f6527a272c44a2e015946f4f515e175a",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "2b3694210bb8c5496d5dd205900865d6f0bdf844",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -202,11 +202,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 59,
+      "commits": 60,
       "stamped": {
-        "head": "c40c4eef3a382468bf8ea4479e94d2f0b673e76e",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "cf92d01fdc15faf68ae19905f962ffc1a49d0d4d",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -235,8 +235,8 @@
       "commits": 438,
       "stamped": {
         "head": "174725376bddf594b2cc8d018dd1d5263f162b59",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -262,11 +262,11 @@
         "author": "George",
         "originator": "Cato"
       },
-      "commits": 722,
+      "commits": 727,
       "stamped": {
-        "head": "377869b2f547b3ddb93874eb14e3c4a9d0bbaeff",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "91446923874b8c9ea66f5920064aecefffe602b9",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -295,8 +295,8 @@
       "commits": 26,
       "stamped": {
         "head": "a821980370939b6f655fa285edceae17d4813eb6",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -325,8 +325,8 @@
       "commits": 3,
       "stamped": {
         "head": "8c4afd7dbe4a60b51c1bf300646511a4b4d2ce83",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -352,11 +352,11 @@
         "author": "Mao Nakamoto",
         "originator": "Cato"
       },
-      "commits": 60,
+      "commits": 61,
       "stamped": {
-        "head": "4cc968176faad66bd7646ae2d672bb8681089097",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "d7f1ed93018bef2f817d9cdadbddde4aa9031399",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -366,8 +366,8 @@
         "manifest": "2026-09-14T014651Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:72f8c681357cecf77a66ba55d51ff8d114585f89",
-        "date": "2026-11-13T10:53:53.145000+00:00",
+        "snapshot": "swh:1:snp:2d011003ae9ef2c0e19a2d93f4731b856d35bc1d",
+        "date": "2026-11-15T10:46:48.476000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fcamille-boulangerie"
       }
     },
@@ -382,11 +382,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 167,
+      "commits": 174,
       "stamped": {
-        "head": "a0b94bd8ca757a4e08aa8c32440dfdcb5c1bd5a0",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "b3f5b80ba4ae43118169dade50a794398aea2111",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -395,7 +395,11 @@
         "block": 966918,
         "manifest": "2026-09-14T014651Z.json"
       },
-      "swh": null
+      "swh": {
+        "snapshot": "swh:1:snp:f39b21a366afdec7dd0f1150be2aeee936d7758e",
+        "date": "2026-11-13T10:53:53.150000+00:00",
+        "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fcausius"
+      }
     },
     {
       "repo": "bitbaum/chartkit",
@@ -411,8 +415,8 @@
       "commits": 43,
       "stamped": {
         "head": "a4fac5f4c43c7dba28f3f8e88b6004e7480ba93f",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-10-24T08:04:20Z",
@@ -438,11 +442,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 113,
+      "commits": 116,
       "stamped": {
-        "head": "ca1a15844b657909088a7f2e738981732f4a29e9",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "20f5b5849b9023598daf4dcc6c0a69ff6f6d21a0",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-25T08:46:33Z",
@@ -471,8 +475,8 @@
       "commits": 10,
       "stamped": {
         "head": "a239866425c17fee83f28fc3052c7885ffd6b4b2",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -498,11 +502,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 237,
+      "commits": 239,
       "stamped": {
-        "head": "e95c575ad2b5beace900091397fc417c2ff04ec7",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "7be808a32dc1c487b48eb95210effe184e4f8002",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -528,11 +532,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 83,
+      "commits": 84,
       "stamped": {
-        "head": "077463fad89607fc852ff976dce3575d38358e12",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "c996d24063f2dcb783ef1a0671625dd730b48cae",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -558,11 +562,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 93,
+      "commits": 99,
       "stamped": {
-        "head": "c701ada8c70dda13bf9b9ac0043d151acda76ef7",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "6e14d98f1bb437540e93f8bdb9989494c240451e",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -591,8 +595,8 @@
       "commits": 143,
       "stamped": {
         "head": "ba0edfe22fb737ecc4c313b0c2176f425c899d00",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -618,11 +622,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 2856,
+      "commits": 2861,
       "stamped": {
-        "head": "b32a1cd8d8c3f0abad07e56ece98e0a3135c8eee",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "0d4a4075f745e76ab29fa5839c313df7d7b3b94d",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -651,8 +655,8 @@
       "commits": 40,
       "stamped": {
         "head": "45d15c1da97148b7cb0923dc1e8d8826d8fe8e6c",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -678,11 +682,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 635,
+      "commits": 644,
       "stamped": {
-        "head": "8540696536ad4ad681b1b61ec75e924e7cb4b251",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "600e0d50a6d79048c4b7b482064c0b653865e160",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -711,8 +715,8 @@
       "commits": 20,
       "stamped": {
         "head": "0a295d73a382578d58d778f741e559cb9fdc3acb",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -741,8 +745,8 @@
       "commits": 29,
       "stamped": {
         "head": "cb10582a8b602d3fb1a7a6de4593031c4c7c7a0e",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-30T09:38:26Z",
@@ -768,11 +772,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 303,
+      "commits": 309,
       "stamped": {
-        "head": "9e0502afa720e733371dfbc6869a0e9aec38f605",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "5edb6acbf7a0b4c805cdc8c649d50d62355c07c1",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -801,8 +805,8 @@
       "commits": 15,
       "stamped": {
         "head": "b7088e3564ada97e4a93d55a170b84ee23ad9cca",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -828,11 +832,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 1049,
+      "commits": 1051,
       "stamped": {
-        "head": "383f56ffbaaf87b596ac7d4f5e10c48246ed08bb",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "cb48ebbbd845d261ad6dce796032d9eced3502e7",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -842,8 +846,8 @@
         "manifest": "2026-09-14T014651Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:a4f9ec02af292afc41e3ae67862fc0a197557b34",
-        "date": "2026-10-30T09:57:19.957000+00:00",
+        "snapshot": "swh:1:snp:8eadb3ccdc42bcc2e60efe424358f6e2c4a6e09d",
+        "date": "2026-11-14T17:36:58.013000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fhirnli"
       }
     },
@@ -861,8 +865,8 @@
       "commits": 5,
       "stamped": {
         "head": "b8493dfb1dad89c94254d4c9a3c535eb48a0b6ff",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-10-04T09:43:17Z",
@@ -891,8 +895,8 @@
       "commits": 5,
       "stamped": {
         "head": "d368ab70f16779a3e3d57437d57bd45186819cca",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-10-03T09:05:32Z",
@@ -918,11 +922,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 57,
+      "commits": 58,
       "stamped": {
-        "head": "1cac8a79983f47bccf95102a185b035ba1cf6878",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "b1f4b53945e727f0a788ffded1171bf767cd7792",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -948,11 +952,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 817,
+      "commits": 824,
       "stamped": {
-        "head": "2eb4506f7b02d62b294bba1399308beee5339a00",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "f4aeb47a648ddcdb39fe95b4a4788b3a5ec52b20",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -978,11 +982,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 42,
+      "commits": 43,
       "stamped": {
-        "head": "2b0b1370a7455fe72c6188f97401c989c2ea0b90",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "d5a9c4d875d3a911c0eb257794aa095f07cf33a5",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1011,8 +1015,8 @@
       "commits": 22,
       "stamped": {
         "head": "75f049d20b11ae728e60a222aa8e207a768d9e43",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1023,7 +1027,7 @@
       },
       "swh": {
         "snapshot": "swh:1:snp:9addb405f2d6c494571a964ee2eb84cb4139ee15",
-        "date": "2026-11-14T10:18:48.291000+00:00",
+        "date": "2026-11-15T10:46:59.031000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Flistkit"
       }
     },
@@ -1038,11 +1042,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 3467,
+      "commits": 3475,
       "stamped": {
-        "head": "cd90093f72fd703ee0c640078da81e1ba5b5cc60",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "c4aac596752c33e8fdb5e353205dce3e232f1962",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1071,8 +1075,8 @@
       "commits": 3,
       "stamped": {
         "head": "57270303a18fe551d8da6d6e037d232f41d13cd1",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1082,8 +1086,8 @@
         "manifest": "2026-09-14T014651Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:457bcb42afd32cfffadb9101015547b712b9e03c",
-        "date": "2026-11-06T10:47:57.842000+00:00",
+        "snapshot": "swh:1:snp:8457602a078ef10eba492304654a955f4f7c3592",
+        "date": "2026-11-15T10:46:59.197000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Floki-releases"
       }
     },
@@ -1101,8 +1105,8 @@
       "commits": 25,
       "stamped": {
         "head": "04cc36aa59025b79195deb7e657963fbbb3b7937",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1131,8 +1135,8 @@
       "commits": 34,
       "stamped": {
         "head": "02d353a5cd1f2d13456e0d572effe63f2fbeebd0",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-11-01T10:24:38Z",
@@ -1158,11 +1162,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 3521,
+      "commits": 3557,
       "stamped": {
-        "head": "93a5870b1660458c54bd4ecbf8abf48fef5e9f59",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "949e53dc8349efd02f25071ca199e9d408351158",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1191,8 +1195,8 @@
       "commits": 19,
       "stamped": {
         "head": "d0017ca192224dbe1a3243e7449c24562384b6d2",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-24T08:24:19Z",
@@ -1218,11 +1222,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 495,
+      "commits": 497,
       "stamped": {
-        "head": "6057babf6d78995e5a3953f728802a93a93f8a2c",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "2c3bc846c91abac9888628508c95322e77e2e8fc",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1231,7 +1235,11 @@
         "block": 966918,
         "manifest": "2026-09-14T014651Z.json"
       },
-      "swh": null
+      "swh": {
+        "snapshot": "swh:1:snp:712f36bed23f3f84ddfff0e8e23afc697387f03f",
+        "date": "2026-11-15T10:46:58.702000+00:00",
+        "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fpetvity"
+      }
     },
     {
       "repo": "bitbaum/printcraft",
@@ -1244,11 +1252,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 124,
+      "commits": 126,
       "stamped": {
-        "head": "aa1ff2f802482c88225dbc150f5c854151685399",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "7f6ac306c45438527d0aa889ad1c9d8eedbb505b",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1274,11 +1282,11 @@
         "author": "Your Name",
         "originator": "Cato"
       },
-      "commits": 210,
+      "commits": 212,
       "stamped": {
-        "head": "a6dd5cfd976ef5e24e87195002f26834a243d341",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "d06169562e2d71c25e6a56274d8bbee6b26134cf",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1287,7 +1295,11 @@
         "block": 966918,
         "manifest": "2026-09-14T014651Z.json"
       },
-      "swh": null
+      "swh": {
+        "snapshot": "swh:1:snp:f5ae6a38c0da1c9d47c93ad2cfd0d8f36ad48ae6",
+        "date": "2026-11-09T11:25:11.624000+00:00",
+        "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Freparaturbonus-zh"
+      }
     },
     {
       "repo": "bitbaum/s-ink",
@@ -1303,8 +1315,8 @@
       "commits": 62,
       "stamped": {
         "head": "2761e1affa2627e014373435b187adf0faeeb113",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1333,8 +1345,8 @@
       "commits": 128,
       "stamped": {
         "head": "cf485b9edca86338d857b0ae0f2403c496d211c7",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1363,8 +1375,8 @@
       "commits": 16,
       "stamped": {
         "head": "d8b57ea4eb8d5c5d1f76252b0a7f82e7a05bb193",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-10-14T08:38:35Z",
@@ -1393,8 +1405,8 @@
       "commits": 56,
       "stamped": {
         "head": "ba81593196f1999c94175b9f73f0db40a834ec0f",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1420,11 +1432,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 134,
+      "commits": 139,
       "stamped": {
-        "head": "6771be43defeb4810301dfa6b1d7cd4dcae38321",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "4dd22258ba1270407b50034d4d0b621f9495382b",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-25T08:46:33Z",
@@ -1450,11 +1462,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 534,
+      "commits": 542,
       "stamped": {
-        "head": "a55a59e7ea058a31513de7900b14652358e5b74f",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "6518bf447d998a930e5ace8d8712979e2954205d",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1480,11 +1492,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 18,
+      "commits": 19,
       "stamped": {
-        "head": "fe64f47888a7cff37846225768e9b4b0335f3000",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "2fac83e368016b92906c23660b8c26ce532fa21a",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-26T08:32:48Z",
@@ -1494,8 +1506,8 @@
         "manifest": "2026-09-26T083248Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:10fd707fa47d9169691d9c3be5f9a13baa189a8e",
-        "date": "2026-11-08T10:35:31.352000+00:00",
+        "snapshot": "swh:1:snp:0553a3258f808c521cc43548a7a65952ad913cef",
+        "date": "2026-11-15T10:46:48.468000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fspeechkit"
       }
     },
@@ -1510,11 +1522,11 @@
         "author": "Mao Nakamoto",
         "originator": "Cato"
       },
-      "commits": 381,
+      "commits": 387,
       "stamped": {
-        "head": "34d0565aa0ae769ba1ef68140dae8f9605c41e63",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "38f09a9f068eb819eb4832e766015303b3f8ace1",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1540,11 +1552,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 661,
+      "commits": 667,
       "stamped": {
-        "head": "f854345c006c657eb65d5281bd9f350e27472d30",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "bb2b37dd223b2420faeb54c7bdf3f3d784633249",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1570,11 +1582,11 @@
         "author": "Mao Nakamoto",
         "originator": "Cato"
       },
-      "commits": 49,
+      "commits": 50,
       "stamped": {
-        "head": "d944eaf3aa4c530ac94e24137ec71b03aef43e55",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "9008c180c01bf9543d61a3af27dea13d52e15062",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1603,8 +1615,8 @@
       "commits": 92,
       "stamped": {
         "head": "50b2328b4f50c7e1a05216b4f237193cfb1fde17",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1614,8 +1626,8 @@
         "manifest": "2026-09-14T014651Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:349ae83ff4e1c5520b34d76af125e3902c5ce14d",
-        "date": "2026-11-12T10:59:48.976000+00:00",
+        "snapshot": "swh:1:snp:f00729fd954ceb6e2eba537ab6b1a7a9fe1a8b3c",
+        "date": "2026-11-15T10:46:48.420000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Ftruthseeker"
       }
     },
@@ -1630,11 +1642,11 @@
         "author": "catomean",
         "originator": "Cato"
       },
-      "commits": 535,
+      "commits": 540,
       "stamped": {
-        "head": "eb93a401f3d8fa32b844f457395ba3791e318c6b",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "977709bdc868dca87501ffafa43369ffdcc6f4be",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-14T01:46:51Z",
@@ -1644,8 +1656,8 @@
         "manifest": "2026-09-14T014651Z.json"
       },
       "swh": {
-        "snapshot": "swh:1:snp:fbeea03ccdcc1bf3fe909ad4d7ed517719a27dbe",
-        "date": "2026-11-11T10:50:29.424000+00:00",
+        "snapshot": "swh:1:snp:291ebe50f47368cadaff9fe7c4ac68a4b114ff7b",
+        "date": "2026-11-15T10:46:48.489000+00:00",
         "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fvitareba"
       }
     },
@@ -1663,8 +1675,8 @@
       "commits": 1,
       "stamped": {
         "head": "719dec529d920ce3ee5113d733151f59d40e4e46",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-10-28T09:35:13Z",
@@ -1693,8 +1705,8 @@
       "commits": 36,
       "stamped": {
         "head": "4d21cc90e96f0f8f096f6f941817def277c58f2d",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-10-08T10:29:59Z",
@@ -1720,11 +1732,11 @@
         "author": "bitbaum-fleet",
         "originator": "bitbaum-fleet"
       },
-      "commits": 12,
+      "commits": 16,
       "stamped": {
-        "head": "3adde0414c0e167f59c6db6fe71cff0a59c4dce2",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "head": "8426163a1bf3e8b7e4b3fecffa8bd116b3f1f6c8",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-11-05T10:47:03Z",
@@ -1753,8 +1765,8 @@
       "commits": 43,
       "stamped": {
         "head": "48e44a4344170692879af98b414b7d66d1a5af3f",
-        "at": "2026-11-14T10:18:12Z",
-        "manifest": "2026-11-14T101812Z.json",
+        "at": "2026-11-15T10:46:37Z",
+        "manifest": "2026-11-15T104637Z.json",
         "anchored": null
       },
       "firstStampedAt": "2026-09-16T08:32:46Z",
@@ -1763,7 +1775,11 @@
         "block": 967260,
         "manifest": "2026-09-16T083246Z.json"
       },
-      "swh": null
+      "swh": {
+        "snapshot": "swh:1:snp:0923d27567a15c506582fbed65310bcb359f6cd2",
+        "date": "2026-11-09T11:25:11.634000+00:00",
+        "url": "https://archive.softwareheritage.org/browse/origin/directory/?origin_url=https%3A%2F%2Fgithub.com%2Fbitbaum%2Fzeitkastli"
+      }
     }
   ],
   "_notes": [
