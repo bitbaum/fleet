@@ -649,7 +649,7 @@ fi
 
 # A routine update opened moments ago waits: Loki holds updates its owner
 # asked to approve from a 15-minute timer, and must get there first.
-young_prs=$(printf '[{"number":7,"title":"the fix","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE","labels":[],"createdAt":"%s","statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS","name":"lint"}]}]' "$(date -u -d '5 minutes ago' +%Y-%m-%dT%H:%M:%SZ)")
+young_prs=$(printf '[{"number":7,"title":"the fix","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE","labels":[],"createdAt":"%s","headRefOid":"headsha0001","statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS","name":"lint"}]}]' "$(date -u -d '5 minutes ago' +%Y-%m-%dT%H:%M:%SZ)")
 if RS_AUTHOR="$DB" RS_ASSOC=NONE RS_FILES="$LOCKS" RS_BODY='Bumps [hono](https://x) from 4.13.5 to 4.13.7.' \
    RS_PRS="$young_prs" run_sweep success '' 1; then
   [ "$(merges)" -eq 0 ] \
@@ -898,6 +898,25 @@ for receipt in 1 2; do
       || no "rollout gate exit $receipt holds a green PR"
   fi
 done
+
+# A lockfile is merged as text: a PR that changes one merges only on CI that
+# ran after the base tip landed (bitbaum/kivvi #289 + #290, 2026-11-15).
+if RS_FILES='pnpm-lock.yaml' RS_PRCI_AT='2026-01-01T09:00:00Z' RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(merges)" -eq 0 ] && grep -q 'update-branch' "$GH_LOG" && grep -q 'changes a lockfile' <<<"$SWEEP_OUT" \
+    && ok 'a lockfile PR whose CI predates the base is refreshed, not merged' \
+    || no 'a lockfile PR whose CI predates the base is refreshed, not merged'
+fi
+if RS_FILES='apps/web/package.json
+pnpm-lock.yaml' RS_PRCI_AT='2026-01-01T10:05:00Z' RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(merges)" -ge 1 ] && ! grep -q 'update-branch' "$GH_LOG" \
+    && ok 'a lockfile PR with CI newer than the base merges' \
+    || no 'a lockfile PR with CI newer than the base merges'
+fi
+if RS_FILES='src/page.tsx' RS_PRCI_AT='2026-01-01T09:00:00Z' RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(merges)" -ge 1 ] \
+    && ok 'a PR without a lockfile is not held for a stale base' \
+    || no 'a PR without a lockfile is not held for a stale base'
+fi
 
 # ── Verdict: LAST, so it counts every test above and IS the exit status ──────
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

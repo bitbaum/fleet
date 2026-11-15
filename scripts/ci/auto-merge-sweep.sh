@@ -896,6 +896,41 @@ INNER_EOF
     fi
   fi
 
+  # A LOCKFILE IS MERGED AS TEXT. Two PRs that each change pnpm-lock.yaml can
+  # each be green alone and merge, one after the other, into a lockfile that
+  # is not YAML: bitbaum/kivvi, 2026-11-15, #289 then #290 left a duplicated
+  # mapping key on main, every install failed in 12 seconds, the deploy failed,
+  # and kivvi is the canary that six packages' rollouts wait on. With no
+  # "require up to date" rule GitHub never reports such a PR as BEHIND, so the
+  # green-base path above does not catch it. A PR that changes a lockfile must
+  # have CI that ran after the current base tip landed; otherwise its branch is
+  # refreshed so that CI runs on the merge it will actually make.
+  lock_changes=$(gh api "repos/${REPO}/pulls/${number}/files?per_page=100" --paginate --jq '.[].filename' 2>/dev/null || echo "?unreadable")
+  if [ "$lock_changes" = "?unreadable" ]; then
+    echo "[auto-merge] #${number} skip: its changed files could not be read, so a lockfile change cannot be ruled out — ${title}"
+    continue
+  fi
+  if grep -qE '(^|/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock)$' <<<"$lock_changes"; then
+    lock_head=$(printf '%s' "$pr" | jq -r '.headRefOid // empty')
+    lock_base_time=$(gh api "repos/${REPO}/commits/${base_sha}" --jq '.commit.committer.date' 2>/dev/null || true)
+    lock_proven_at=""
+    if [ -n "$lock_head" ]; then
+      lock_proven_at=$(gh api "repos/${REPO}/actions/runs?head_sha=${lock_head}&event=pull_request&per_page=20" \
+        --jq "[.workflow_runs[] | select(.path | endswith(\"/${CI_WORKFLOW}\"))] | sort_by(.created_at) | last | (.created_at // empty)" 2>/dev/null || true)
+    fi
+    if [ -z "$lock_proven_at" ] || [ -z "$lock_base_time" ] || [[ "$lock_proven_at" < "$lock_base_time" ]]; then
+      echo "[auto-merge] #${number} changes a lockfile and its CI (${lock_proven_at:-unknown}) predates ${BASE_BRANCH} ${base_sha:0:8} (${lock_base_time:-unknown}) — refreshing it so CI checks the merged lockfile: ${title}"
+      if [ -z "${MERGE_TOKEN:-}" ]; then
+        echo "[auto-merge] #${number} needs the shared write token to refresh its branch — leaving it untouched" >&2
+      elif GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/${REPO}/pulls/${number}/update-branch" --silent 2>/dev/null; then
+        echo "[auto-merge] #${number} refreshed; it merges once CI passes on the new head"
+      else
+        echo "[auto-merge] #${number} update-branch failed — leaving for the next sweep" >&2
+      fi
+      continue
+    fi
+  fi
+
   echo "[auto-merge] #${number} green and ready — merging: ${title}"
   if [ -n "$REARM_IF_FILES" ] && [ -n "$REARM_IF_WORKFLOWS" ]; then
     changed_files=$(gh api "repos/${REPO}/pulls/${number}/files?per_page=100" \
