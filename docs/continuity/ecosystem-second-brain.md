@@ -98,6 +98,12 @@ the owner to paste a whole conversation.
 
 ## Next actions
 
+Publication: [fleet PR #542](https://github.com/bitbaum/fleet/pull/542) contains
+this documentation and the dated interactive concept. The branch is published;
+merge, CI and any later implementation must be checked from that PR rather
+than inferred from this preparation record. No production application change
+or private graph query has shipped in this batch.
+
 For this documentation batch: run the fleet docs-truth check and diff check,
 publish the branch and open a non-draft PR; record publication below. CI and the
 sweep establish later stages. The visual preview is a concept, not an app
