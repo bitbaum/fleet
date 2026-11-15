@@ -29,20 +29,29 @@ The implementation owner for this slice is Codex; check its PR before another
 agent edits the same files. The active application is `bitbaum/loki`, branch
 `feat/knowledge-map`, initial
 implementation commit `36c9bc60`. Read the saved
-[application checkpoint](https://github.com/bitbaum/loki/blob/ecc0d25534e2b64ba273858fe2c0d6b3f68c43fc/docs/handoffs/2026-11-15-knowledge-map.md)
+[application checkpoint](https://github.com/bitbaum/loki/blob/c3709a8e22f7a2fca6f9dde170c47b9d119fe1cd/docs/handoffs/2026-11-15-knowledge-map.md)
 for changed files, scope, checks and remaining acceptance criteria. Its
-[architecture note](https://github.com/bitbaum/loki/blob/ecc0d25534e2b64ba273858fe2c0d6b3f68c43fc/docs/architecture/knowledge-map.md)
+[architecture note](https://github.com/bitbaum/loki/blob/c3709a8e22f7a2fca6f9dde170c47b9d119fe1cd/docs/architecture/knowledge-map.md)
 defines the model, adapters, ownership boundary, exports and package extraction
 condition. The existing Memory page is the first product surface; the earlier
 HTML concept remains historical design material.
 
-The implementation is published in
-[Loki PR #1735](https://github.com/bitbaum/loki/pull/1735), head `ecc0d255`.
-The final equal-date correction and its regression are included. Full local
-verification and normal push gates passed; the application PR's CI and the
-fleet merge/deploy path remain the next stages. The saved checkpoint is the
-published implementation record. Production authentication is not configured
-in this sandbox, so no authenticated production journey is claimed.
+[Map PR #1735](https://github.com/bitbaum/loki/pull/1735) merged as
+`85192684`; PR and merged-main CI passed. The app and bridge built in Deploy
+run `43733398548`, but both the first attempt and one bounded retry stopped at
+the repository-visibility API lookup because its installation quota was
+exhausted, before shipping.
+
+The active prerequisite is
+[Loki PR #1737](https://github.com/bitbaum/loki/pull/1737), branch
+`fix/receipt-visibility-from-event`, commit `c3709a8e`. It reuses the existing
+visibility resolver and prefers matching, typed GitHub event metadata while
+preserving API fallback and rejection of unknown scope. Focused regression and
+normal push ops gates passed; full verification is running. The saved
+application checkpoint now includes this prerequisite and the resume steps.
+Check the live commit rather than treating the merged map as already deployed.
+No authenticated production journey is claimed; this sandbox has no Loki
+session/private PIN configured.
 
 Check the current PR and deployed revision before assuming the feature is live.
 No concurrent orchestration edits are authorized by this record. The outcome
