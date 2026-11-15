@@ -58,9 +58,28 @@ recognized only static routes; it now resolves a real matching article through
 the existing dynamic Thoughts route. [Loki PR #1740](https://github.com/bitbaum/loki/pull/1740)
 contains corrected head `e60ad589`. Its normal push checks passed 640/640 unit
 test files and 130 home/runtime checks. Real-shell render/interaction checks,
-TypeScript, lint, design and docs-truth audits passed. The full local verify
-command and GitHub CI are still running. Record merge, deployed revision and
-the corrected authenticated production walkthrough before closing the slice.
+TypeScript, lint, design and docs-truth audits passed. Full `pnpm run verify` also passed on the committed correction, including
+all deployment/operations and mailgate checks. The local source tree is clean.
+
+Publishing is blocked before CI starts: no checks attached to PR #1740. CI
+dispatch through the CLI and direct API returned HTTP 500 (`Failed to run
+workflow dispatch`); dispatching the existing auto-merge workflow also returned
+500. The workflow is active and the branch resolves to the expected head. One
+close/reopen through the connector did not produce CI. The connector accepted
+retrying existing sweep run `43754844782`, which remains queued. This is not a
+merged or deployed correction. Do not manufacture statuses or bypass the fleet
+merge path.
+
+Resume by checking the PR and queued run, then starting existing `ci.yml` for
+`feat/knowledge-map-overview` when workflow dispatch works. Let the fleet sweep
+merge; confirm `/api/health` contains the merged commit. Through the official
+public demo, confirm sandbox identity and exercise the new Memory overview,
+project detail/back, actual project destination, focused brief, both new public
+articles and canonical roadmap at 390/1440. Run the standard ship report with
+the deliberately public demo session; do not mint an owner's session. The old
+interface's successful demo check does not verify this correction. Record the
+merged/deployed revisions and actual screenshots before closing the slice.
+Owner account and acceptance remain unverified.
 
 The execution repairs remain separate work, explicitly listed beside the
 workspace in the canonical roadmap. No runner release, honest-outcome fix,
