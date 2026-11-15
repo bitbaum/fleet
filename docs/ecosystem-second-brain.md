@@ -1,9 +1,10 @@
 # A visual second brain across the ecosystem
 
-Status: proposed experience and implementation sequence. No production map,
-new integration, migrated capability or cross-product data permission is shipped
-by this document. The working state is in the
-[continuation record](continuity/ecosystem-second-brain.md).
+Status: the owner approved starting the working map in Loki on 2026-11-15.
+The first authenticated implementation is tracked by the
+[continuation record](continuity/ecosystem-second-brain.md). The broader lenses
+and public/investor projection below remain an implementation sequence, not a
+claim that every source and view is already built.
 
 The [dated concept source](concepts/2026-11-14-ecosystem-second-brain.html)
 is a small interactive snapshot for design discussion, not the future data
