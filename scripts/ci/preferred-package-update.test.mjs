@@ -232,6 +232,13 @@ test('actual workflow mutation rejects a stale declaration, survives a moved bra
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /main moved since planning/);
     assert.equal(JSON.parse(readFileSync(file, 'utf8')).optionalDependencies[row.name], row.to);
+    // Already at the target: another run got there first (a release is
+    // announced twice). Nothing to raise, and not a failure (ai-kit 1.30,
+    // 2026-11-15: six bump jobs went red on "Stale declaration" for this).
+    result = run(row);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /already/);
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).optionalDependencies[row.name], row.to);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
