@@ -18,11 +18,12 @@ an orchestration repair alone.
 
 ## Current ownership and scope
 
-Codex is preparing shared documentation and a concept preview. No concurrent
-orchestration edits are authorized by this record. Check current PRs and the
+Codex is documenting the recommended placement after completing the shared
+documentation and concept preview. No concurrent orchestration edits are
+authorized by this record. Check current PRs and the
 application's existing coordination mechanism before claiming implementation.
 The active repository for this documentation scope is `bitbaum/fleet`; its
-working branch is `docs/ecosystem-second-brain`.
+working branch is `docs/second-brain-placement`.
 
 The proposed interface and implementation sequence are in
 [the design note](../ecosystem-second-brain.md). Design remains proposed; no
@@ -98,26 +99,18 @@ the owner to paste a whole conversation.
 
 ## Next actions
 
-Publication: [fleet PR #542](https://github.com/bitbaum/fleet/pull/542) contains
-this documentation and the dated interactive concept. The branch is published;
-merge, CI and any later implementation must be checked from that PR rather
-than inferred from this preparation record. No production application change
-or private graph query has shipped in this batch.
+[Fleet PR #542](https://github.com/bitbaum/fleet/pull/542) merged as
+`7fffc1595318037b6bfb00067523f2e1c67b2bdf`. Its shared documentation and dated
+interactive concept are published; that documentation batch is closed. The
+visual preview remains a concept, not an application deployment.
 
-For this documentation batch, the remaining action is to inspect CI and the
-fleet sweep on PR #542. Publication and local checks are complete; the sweep
-establishes the merge stage. The visual preview is a concept, not an app
-deployment. Do not repeat publication or local checks unless a change or a
-failure requires it.
-
-Subsequent observation: PR #542 merged as
-`7fffc1595318037b6bfb00067523f2e1c67b2bdf`. That documentation batch is closed.
 The next question from the owner concerns placement: Bitbaum, OrangeCat or Loki.
 The recommendation, with inspected source references, is in the design note's
 Placement recommendation section: Loki hosts the private working map first;
 Bitbaum and OrangeCat show appropriate projections while owning their existing
 experiences and records. This remains a proposal, not an accepted user decision.
-The current documentation branch is `docs/second-brain-placement`.
+The placement proposal is published on `docs/second-brain-placement`; inspect
+its PR checks and the owner's response before treating placement as accepted.
 
 Local preparation checks completed: fleet docs-truth audit and git diff check;
 the interactive concept was exercised in Chromium at widths 1024, 390 and
