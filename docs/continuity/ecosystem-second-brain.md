@@ -29,18 +29,20 @@ The implementation owner for this slice is Codex; check its PR before another
 agent edits the same files. The active application is `bitbaum/loki`, branch
 `feat/knowledge-map`, initial
 implementation commit `36c9bc60`. Read the saved
-[application checkpoint](https://github.com/bitbaum/loki/blob/36c9bc60379da9909bde4f0ad2d3d27fe9f68c94/docs/handoffs/2026-11-15-knowledge-map.md)
+[application checkpoint](https://github.com/bitbaum/loki/blob/ecc0d25534e2b64ba273858fe2c0d6b3f68c43fc/docs/handoffs/2026-11-15-knowledge-map.md)
 for changed files, scope, checks and remaining acceptance criteria. Its
-[architecture note](https://github.com/bitbaum/loki/blob/36c9bc60379da9909bde4f0ad2d3d27fe9f68c94/docs/architecture/knowledge-map.md)
+[architecture note](https://github.com/bitbaum/loki/blob/ecc0d25534e2b64ba273858fe2c0d6b3f68c43fc/docs/architecture/knowledge-map.md)
 defines the model, adapters, ownership boundary, exports and package extraction
 condition. The existing Memory page is the first product surface; the earlier
 HTML concept remains historical design material.
 
-The [implementation branch](https://github.com/bitbaum/loki/tree/feat/knowledge-map)
-is saved remotely. The equal-date handoff correction `ecc0d255` is committed
-locally and passing through normal push gates before the application PR opens.
-The saved checkpoint link above is the initial published snapshot; inspect the
-branch's current checkpoint and PR for later stages.
+The implementation is published in
+[Loki PR #1735](https://github.com/bitbaum/loki/pull/1735), head `ecc0d255`.
+The final equal-date correction and its regression are included. Full local
+verification and normal push gates passed; the application PR's CI and the
+fleet merge/deploy path remain the next stages. The saved checkpoint is the
+published implementation record. Production authentication is not configured
+in this sandbox, so no authenticated production journey is claimed.
 
 Check the current PR and deployed revision before assuming the feature is live.
 No concurrent orchestration edits are authorized by this record. The outcome
