@@ -1,0 +1,171 @@
+From 7f44491c016fcbffa43f3268e3434a59cbc21158 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 23:22:31 +0000
+Subject: [PATCH] feat(templates): client repos pin shared workflows; a
+ builder's guide
+
+render-app.sh --workflow-ref v1 pins the merge sweep, composition check and
+deploy to a release tag instead of @main, so a change to bitbaum's workflows
+reaches a client's repository as an update it can see. Not a new placeholder:
+Loki renders the same template with its own four. test-app-template.sh checks
+both the pinning and that only a release tag is accepted (48 passed).
+docs/builders.md: what applies to a builder invited to one project, linking
+each fact to where it lives.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ docs/builders.md                       | 47 ++++++++++++++++++++++++++
+ scripts/templates/render-app.sh        | 23 +++++++++++--
+ scripts/templates/test-app-template.sh | 14 ++++++++
+ 3 files changed, 82 insertions(+), 2 deletions(-)
+ create mode 100644 docs/builders.md
+
+diff --git a/docs/builders.md b/docs/builders.md
+new file mode 100644
+index 0000000..d4cf641
+--- /dev/null
++++ b/docs/builders.md
+@@ -0,0 +1,47 @@
++# Building on a bitbaum project
++
++For a builder invited to work on one project: a client's, or one of
++bitbaum's own. What applies to you, in the order you meet it. Where a fact
++already has a home, this links to it rather than restating it.
++
++## 1. You are invited to one project
++
++Joining bitbaum is not an organisation membership. You get a builder profile
++in Loki, and a project owner invites you to their project
++(`loki: docs/architecture/builders-and-booking.md`). On GitHub you become a
++collaborator on that project's repository and on nothing else. A client's
++project may live in the client's own GitHub account; it is theirs, and they
++can remove your access at any time.
++
++## 2. You build on your own runner
++
++Projects are built by agents on the builder's own Fleet Runner, not on
++bitbaum's cloud builder, and builders' projects are not deployed onto the
++studio's server (`loki: docs/architecture/multitenancy-execution-plan.md`).
++
++## 3. The rules in the repository are the rules
++
++Every repository's `AGENTS.md` starts with the org rules block
++(`templates/agent-rules.md`): use the `@bitbaum/*` packages, keep the
++experience in the package, one shape per kind, nothing made up. Read it once;
++it is short. The shared packages and what each owns are in `SHARED.md`.
++
++## 4. Your pull request is reviewed
++
++The merge sweep merges a pull request when its CI is green. Yours also needs:
++
++- **A sign-off on every commit** (`git commit -s`): it certifies the Developer
++  Certificate of Origin. The terms are in `bitbaum/.github` `CONTRIBUTING.md`.
++- **An approving review on its latest commit** from the project's owner (a
++  client with admin rights on their repository) or a bitbaum maintainer.
++  With roles switched on (the organisation variable `FLEET_TRUSTED_AUTHORS`),
++  another builder's approval does not count, and neither does your own
++  (`scripts/ci/auto-merge-sweep.sh`, "roles").
++
++Changes to `.github/workflows/` always wait for that review: a workflow runs
++with the repository's secrets.
++
++## 5. Payment
++
++Bookings and payment go through OrangeCat. bitbaum takes no cut
++(`loki: docs/architecture/builders-and-booking.md`, "Decisions taken").
+diff --git a/scripts/templates/render-app.sh b/scripts/templates/render-app.sh
+index 5700434..6b7f02e 100755
+--- a/scripts/templates/render-app.sh
++++ b/scripts/templates/render-app.sh
+@@ -3,7 +3,7 @@
+ # Render templates/app — the one starter every new bitbaum product is created
+ # from — into a directory, with its placeholders filled in.
+ #
+-#   scripts/templates/render-app.sh <slug> <dest> [--title "Name"] [--host h] [--owner o]
++#   scripts/templates/render-app.sh <slug> <dest> [--title "Name"] [--host h] [--owner o] [--workflow-ref v1]
+ #
+ # Placeholders (the same four Loki's new-site.sh substitutes):
+ #   __SLUG__            repo + package name, DNS label  (a-z0-9-, required)
+@@ -11,6 +11,13 @@
+ #   __HOST__            public host                     (default: <slug>.orangecat.ch)
+ #   __WORKFLOW_OWNER__  GitHub owner of the repo/loki   (default: bitbaum)
+ #
++# --workflow-ref pins the shared workflows (the merge sweep, the composition
++# check, the deploy) to a release tag instead of `@main`. A repository bitbaum
++# does not own (a client's) uses it, so a change to bitbaum's workflows reaches
++# that client through an update PR it can see, not on bitbaum's next push. Not a
++# placeholder: Loki renders this template with its own list of four, and a new
++# one it does not know would ship unrendered.
++#
+ # `gitignore` is shipped without its dot (a file named .gitignore inside a
+ # template would ignore the template's own files) and renamed here.
+ #
+@@ -26,12 +33,13 @@ TEMPLATE="$HERE/../../templates/app"
+ SLUG="${1:-}"; DEST="${2:-}"
+ [ -n "$SLUG" ] && [ -n "$DEST" ] || { sed -n '2,20p' "$0" >&2; exit 2; }
+ shift 2
+-TITLE="$SLUG"; HOST=""; OWNER="bitbaum"
++TITLE="$SLUG"; HOST=""; OWNER="bitbaum"; WORKFLOW_REF=""
+ while [ $# -gt 0 ]; do
+   case "$1" in
+     --title) TITLE="$2"; shift 2 ;;
+     --host)  HOST="$2"; shift 2 ;;
+     --owner) OWNER="$2"; shift 2 ;;
++    --workflow-ref) WORKFLOW_REF="$2"; shift 2 ;;
+     *) echo "unknown argument: $1" >&2; exit 2 ;;
+   esac
+ done
+@@ -41,6 +49,8 @@ HOST="${HOST:-$SLUG.orangecat.ch}"
+   || { echo "slug must be lowercase letters, digits and hyphens" >&2; exit 2; }
+ [[ "$HOST" =~ ^[a-z0-9.-]+$ ]] || { echo "host must be a plain hostname" >&2; exit 2; }
+ [[ "$OWNER" =~ ^[A-Za-z0-9-]+$ ]] || { echo "owner must be a GitHub login" >&2; exit 2; }
++[ -z "$WORKFLOW_REF" ] || [[ "$WORKFLOW_REF" =~ ^v[0-9]+(\.[0-9]+){0,2}$ ]] \
++  || { echo "workflow ref must be a release tag such as v1 or v1.2.0" >&2; exit 2; }
+ case "$TITLE" in
+   *'"'*|*"\\"*|*'`'*|*'$'*|*'<'*|*'>'*|*'|'*|*'&'*)
+     echo "title may not contain \" \\ \` \$ < > | &" >&2; exit 2 ;;
+@@ -63,6 +73,15 @@ grep -rlZ --exclude-dir=node_modules -e '__SLUG__' -e '__TITLE__' -e '__HOST__'
+       -e "s|__HOST__|$(esc "$HOST")|g" \
+       -e "s|__WORKFLOW_OWNER__|$(esc "$OWNER")|g"
+ 
++if [ -n "$WORKFLOW_REF" ]; then
++  # Only the shared workflows' own references move; nothing else says @main.
++  sed -i -E "s#(uses: [A-Za-z0-9-]+/(fleet|loki)/\.github/workflows/[A-Za-z0-9._-]+\.ya?ml)@main#\1@${WORKFLOW_REF}#" \
++    "$DEST"/.github/workflows/*.yml
++  if grep -nE 'uses: [A-Za-z0-9-]+/(fleet|loki)/\.github/workflows/.*@main' "$DEST"/.github/workflows/*.yml; then
++    echo "a shared workflow is still on @main" >&2; exit 1
++  fi
++fi
++
+ if left=$(grep -rln --exclude-dir=node_modules -e '__SLUG__' -e '__TITLE__' -e '__HOST__' -e '__WORKFLOW_OWNER__' "$DEST"); then
+   echo "placeholders left unfilled in: $left" >&2; exit 1
+ fi
+diff --git a/scripts/templates/test-app-template.sh b/scripts/templates/test-app-template.sh
+index c7756f8..e50c7f1 100755
+--- a/scripts/templates/test-app-template.sh
++++ b/scripts/templates/test-app-template.sh
+@@ -41,6 +41,20 @@ else
+ fi
+ 
+ # The renderer must refuse a title that could close a string literal.
++# A client's repository pins bitbaum's shared workflows to a release tag.
++if bash "$HERE/render-app.sh" pinned "$WORK/pinned" --workflow-ref v1 >/dev/null \
++   && ! grep -q '/\.github/workflows/.*@main' "$WORK/pinned"/.github/workflows/*.yml \
++   && [ "$(grep -c '@v1' "$WORK/pinned"/.github/workflows/*.yml | awk -F: '{s+=$2} END {print s}')" -ge 3 ]; then
++  ok "--workflow-ref pins every shared workflow, and nothing is left on @main"
++else
++  bad "--workflow-ref left a shared workflow on @main, or pinned fewer than three"
++fi
++if bash "$HERE/render-app.sh" pinned2 "$WORK/pinned2" --workflow-ref main >/dev/null 2>&1; then
++  bad "--workflow-ref accepted a branch name; it must be a release tag"
++else
++  ok "--workflow-ref refuses anything but a release tag"
++fi
++
+ if bash "$HERE/render-app.sh" bad-title "$WORK/bad" --title 'x"; evil()' >/dev/null 2>&1; then
+   bad "the renderer accepted a title with a quote in it"
+ else
+-- 
+2.43.0
+

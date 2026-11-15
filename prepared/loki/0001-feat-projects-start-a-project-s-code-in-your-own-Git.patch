@@ -1,0 +1,198 @@
+From e6c368979b183e5dc40851f2bf8b06d9cd576302 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 23:21:18 +0000
+Subject: [PATCH] feat(projects): start a project's code in your own GitHub
+ account
+
+create-with-github takes place: "loki" (default, unchanged: the organisation,
+kept by Loki, handover later) or "mine": the repository is created in the
+person's own account with their own token, never the server-held org token,
+and the project's custody is "own". A client who already has GitHub keeps
+the code from day one; bitbaum and builders get only what they grant. Without
+a connected GitHub the answer names the way forward and the Loki fallback.
+scripts/test/repo-in-own-account.ts pins where each create goes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ scripts/test/repo-in-own-account.ts           | 42 +++++++++++++++++++
+ .../api/projects/create-with-github/route.ts  | 29 +++++++++++--
+ src/lib/github-provision.ts                   | 22 ++++++++--
+ 3 files changed, 86 insertions(+), 7 deletions(-)
+ create mode 100644 scripts/test/repo-in-own-account.ts
+
+diff --git a/scripts/test/repo-in-own-account.ts b/scripts/test/repo-in-own-account.ts
+new file mode 100644
+index 0000000..7d97089
+--- /dev/null
++++ b/scripts/test/repo-in-own-account.ts
+@@ -0,0 +1,42 @@
++/**
++ * A client who already has GitHub can keep the code from day one: Loki creates
++ * the repository in the person's own account, with their own token, and the
++ * organisation stays the default. These pin where each request goes and that
++ * a refusal in the person's account says what to do next.
++ *
++ * Run: npx tsx scripts/test/repo-in-own-account.ts
++ */
++import { provisionGithubRepo, provisionUrl } from "@/lib/github-provision";
++import { GITHUB_REPO_OWNER } from "@/config/github-owner";
++
++if (!provisionUrl(true).endsWith("/user/repos"))
++  throw new Error("own account creates at /user/repos");
++if (!provisionUrl(false).endsWith(`/orgs/${GITHUB_REPO_OWNER}/repos`))
++  throw new Error("default is the organisation");
++
++async function main() {
++  const calls: string[] = [];
++  const realFetch = globalThis.fetch;
++  globalThis.fetch = (async (url: string | URL) => {
++    calls.push(String(url));
++    return new Response(JSON.stringify({ message: "Resource not accessible" }), { status: 403 });
++  }) as typeof fetch;
++  try {
++    const mine = await provisionGithubRepo("user-token", { name: "Bakery", inOwnAccount: true });
++    if (mine.ok) throw new Error("a 403 is not a success");
++    if (!calls[0].endsWith("/user/repos"))
++      throw new Error(`own-account create went to ${calls[0]}`);
++    if (!/handover|take it over/i.test(mine.error))
++      throw new Error("the refusal should offer the way forward");
++    const org = await provisionGithubRepo("org-token", { name: "Bakery" });
++    if (org.ok || !calls[1].endsWith(`/orgs/${GITHUB_REPO_OWNER}/repos`))
++      throw new Error("default create goes to the org");
++  } finally {
++    globalThis.fetch = realFetch;
++  }
++  console.log("repo-in-own-account: ok");
++}
++main().catch((e) => {
++  console.error(e);
++  process.exit(1);
++});
+diff --git a/src/app/api/projects/create-with-github/route.ts b/src/app/api/projects/create-with-github/route.ts
+index 9bd594a..bc04d2d 100644
+--- a/src/app/api/projects/create-with-github/route.ts
++++ b/src/app/api/projects/create-with-github/route.ts
+@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
+ import { z } from "zod";
+ import { getSessionUserId } from "@/lib/session";
+ import { getRepoWriteToken } from "@/lib/github-org-token";
++import { getGithubToken } from "@/lib/github-token";
+ import { NO_PLACE_FOR_CODE } from "@/lib/kickoff/steps";
+ import { isFleetInfrastructureAllowed } from "@/lib/execution-access";
+ import { getUserProjectByEntityId, updateUserProject } from "@/db/queries/user-projects";
+@@ -32,6 +33,12 @@ const Body = z.object({
+   template: z
+     .enum(["bare", "nextjs-tailwind", "python-fastapi", "hono-cloudflare", "html-tailwind"])
+     .default("bare"),
++  /**
++   * Where the code lives. "loki" (default): the organisation, kept by Loki, the
++   * person can take it over later (handover). "mine": the person's own GitHub
++   * account from day one, created with their own token.
++   */
++  place: z.enum(["loki", "mine"]).default("loki"),
+ });
+ 
+ export async function POST(req: NextRequest) {
+@@ -45,13 +52,26 @@ export async function POST(req: NextRequest) {
+       { status: 400 },
+     );
+   }
+-  const { name, description, visibility, init_readme, template } = parsed.data;
++  const { name, description, visibility, init_readme, template, place } = parsed.data;
+ 
+-  // A brand-new repository is Loki's to keep, for any signed-in account.
+-  const write = await getRepoWriteToken(userId, { lokiKept: true });
++  // In the person's own account: their token only, never the server-held one.
++  const write =
++    place === "mine"
++      ? await getGithubToken(userId).then((t) => (t ? { token: t, source: "user" as const } : null))
++      : await getRepoWriteToken(userId, { lokiKept: true });
+   const token = write?.token ?? null;
+   if (!token) {
+-    return NextResponse.json({ error: NO_PLACE_FOR_CODE, hasGithub: false }, { status: 400 });
++    return NextResponse.json(
++      place === "mine"
++        ? {
++            error:
++              "Connect your GitHub account to start the code there, or start it in Loki and take it over later.",
++            hasGithub: false,
++            fallback: "loki",
++          }
++        : { error: NO_PLACE_FOR_CODE, hasGithub: false },
++      { status: 400 },
++    );
+   }
+ 
+   const result = await provisionGithubRepo(token, {
+@@ -61,6 +81,7 @@ export async function POST(req: NextRequest) {
+     visibility,
+     initReadme: init_readme,
+     template,
++    inOwnAccount: place === "mine",
+   });
+   if (!result.ok) {
+     return NextResponse.json(
+diff --git a/src/lib/github-provision.ts b/src/lib/github-provision.ts
+index 032cbdd..c622f8c 100644
+--- a/src/lib/github-provision.ts
++++ b/src/lib/github-provision.ts
+@@ -195,6 +195,13 @@ export function orgCreateRefusedMessage(owner: string, status: number, detail: s
+  * no fallback to the personal account: a repo in the wrong place is a defect
+  * that costs more than a failed create with a clear message.
+  */
++/** Where a repository is created: the organisation, or the token owner's own account. */
++export function provisionUrl(inOwnAccount: boolean): string {
++  return inOwnAccount
++    ? `${GITHUB_API_BASE}/user/repos`
++    : `${GITHUB_API_BASE}/orgs/${GITHUB_REPO_OWNER}/repos`;
++}
++
+ export async function provisionGithubRepo(
+   token: string,
+   opts: {
+@@ -204,6 +211,13 @@ export async function provisionGithubRepo(
+     initReadme?: boolean;
+     template?: TemplateId;
+     feedback?: { token: string; appUrl: string };
++    /**
++     * Create in the TOKEN OWNER'S own account instead of the organisation: a
++     * client who already has GitHub keeps the repository from day one, and
++     * bitbaum gets only what they grant. Requires the person's own token, never
++     * the server-held org token (that would create on the org admin's account).
++     */
++    inOwnAccount?: boolean;
+   },
+ ): Promise<ProvisionResult> {
+   const name = repoSlug(opts.name);
+@@ -217,7 +231,7 @@ export async function provisionGithubRepo(
+   const description = opts.description ?? `Started from Loki · ${opts.name}`;
+   let res: Response;
+   try {
+-    res = await fetch(`${GITHUB_API_BASE}/orgs/${GITHUB_REPO_OWNER}/repos`, {
++    res = await fetch(provisionUrl(opts.inOwnAccount === true), {
+       method: "POST",
+       headers: {
+         Authorization: `Bearer ${token}`,
+@@ -252,14 +266,16 @@ export async function provisionGithubRepo(
+       return {
+         ok: false,
+         status: res.status,
+-        error: orgCreateRefusedMessage(GITHUB_REPO_OWNER, res.status, detail),
++        error: opts.inOwnAccount
++          ? `GitHub refused to create the repository in your account (${res.status}). Reconnect GitHub with the repo scope, or start it in Loki and take it over later (handover).`
++          : orgCreateRefusedMessage(GITHUB_REPO_OWNER, res.status, detail),
+         detail,
+       };
+     }
+     return {
+       ok: false,
+       status: res.status,
+-      error: `GitHub rejected the create in ${GITHUB_REPO_OWNER} (${res.status})`,
++      error: `GitHub rejected the create in ${opts.inOwnAccount ? "your account" : GITHUB_REPO_OWNER} (${res.status})`,
+       detail,
+     };
+   }
+-- 
+2.43.0
+
