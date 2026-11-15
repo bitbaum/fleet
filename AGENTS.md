@@ -1,5 +1,10 @@
 # For every agent
 
+For the ecosystem map, visual second brain and cross-agent development handoff,
+start with [the continuation record](docs/continuity/ecosystem-second-brain.md)
+and [the proposed experience](docs/ecosystem-second-brain.md). These point to
+the existing producers; they do not replace the registers or project profiles.
+
 For multi-repository work, follow [the repository completion procedure](docs/repository-completion.md):
 keep one application active, close its declared scope with deployment and journey
 evidence, and report the exact remaining work if execution stops. A completed PR
