@@ -1,0 +1,69 @@
+From 746caae9bc6f2f99405972925466ebb4137e7fc7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 21:57:17 +0000
+Subject: [PATCH] fix(experience-audit): match kebab-case and lowercase file
+ names
+
+CHROME, COMPOSER, COMMENTS and ARTICLE_EDITOR matched PascalCase names only, so
+site-header.tsx, header.tsx, footer.tsx, sidebar.tsx and navigation.tsx were
+never counted: heidi, kivvi, skif, solon, surf-your-life and evig read as zero
+local chrome while rendering their own. File names are now compared in one
+spelling. heidi and solon set localChrome: 0, so they report 2 each once this
+lands: merge after they adopt sitekit or raise the ceiling in a reviewed PR.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ scripts/ci/experience-audit.mjs      | 10 +++++++++-
+ scripts/ci/experience-audit.test.mjs | 16 ++++++++++++++++
+ 2 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/ci/experience-audit.mjs b/scripts/ci/experience-audit.mjs
+index 534c521..69e1de6 100644
+--- a/scripts/ci/experience-audit.mjs
++++ b/scripts/ci/experience-audit.mjs
+@@ -109,8 +109,16 @@ function* walk(dir, root = dir) {
+ }
+ 
+ /** What this file counts as, if anything. Pure on (path, source). */
++// Files are named both ways across the fleet: SiteHeader.tsx and
++// site-header.tsx, Header.tsx and header.tsx. Matching only the first missed
++// six products' own headers, footers and sidebars (heidi, kivvi, skif, solon,
++// surf-your-life, evig on 2026-11-15), so they read as zero local chrome while
++// rendering their own. Compare in one spelling.
++export const pascalName = (file) =>
++  file.replace(/^[^.]+/, (stem) => stem.split(/[-_]/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(''));
++
+ export function classify(path, source) {
+-  const name = basename(path);
++  const name = pascalName(basename(path));
+   const firstLines = source.split('\n', 3).join('\n');
+   if (EXEMPT.test(firstLines.replace(/^\s*['"]use (client|server)['"];?\s*\n/, ''))) return [];
+   const kinds = [];
+diff --git a/scripts/ci/experience-audit.test.mjs b/scripts/ci/experience-audit.test.mjs
+index f725559..8a52e43 100644
+--- a/scripts/ci/experience-audit.test.mjs
++++ b/scripts/ci/experience-audit.test.mjs
+@@ -100,3 +100,19 @@ test('mutedChats fails only a product whose ceiling names it', () => {
+   assert.equal(over.length, 1);
+   assert.match(over[0], /mutedChats: 2 above the ceiling of 0/);
+ });
++
++test('kebab-case and lowercase file names count the same as PascalCase', () => {
++  const plain = 'export const H = () => null;';
++  assert.deepEqual(classify('app/[locale]/_components/site-header.tsx', plain), ['localChrome']);
++  assert.deepEqual(classify('src/components/header.tsx', plain), ['localChrome']);
++  assert.deepEqual(classify('src/components/nav-bar.tsx', plain), ['localChrome']);
++  assert.deepEqual(classify('src/components/comment-list.tsx', plain), ['localComments']);
++  assert.deepEqual(classify('src/components/article-editor.tsx', plain), ['localArticleEditors']);
++  // Still judged by what the file imports, whatever its spelling.
++  assert.deepEqual(
++    classify('src/components/site-footer.tsx', "import { Footer } from '@bitbaum/sitekit';"),
++    [],
++  );
++  // A name that only contains a chrome word is not chrome.
++  assert.deepEqual(classify('src/components/section-nav.tsx', plain), []);
++});
+-- 
+2.43.0
+

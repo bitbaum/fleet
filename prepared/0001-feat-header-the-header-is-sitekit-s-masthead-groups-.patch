@@ -1,0 +1,909 @@
+From 80fc372d45160a3f11cdf6dadbc7a8e3ee2deb42 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 22:40:12 +0000
+Subject: [PATCH] feat(header): the header is sitekit's masthead, groups in the
+ bar
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+site-header.tsx is now @bitbaum/sitekit's SiteMasthead with navLayout="bar":
+Start and Chat and one dropdown per group in the bar on a wide screen, one
+menu on a phone, "Über Heidi" keeping its three subheadings, the entry a
+nested page lives under still marked. Heidi supplies words, destinations,
+the brand, the language switcher and the account control; the package owns
+the bar, the menus, dismissal, focus and targets. --sk-* in globals.css theme
+it from Heidi's tokens; --sk-z-masthead: 45 keeps it above the chat dock.
+
+The phone sheet's account slot is gone (sign-in and the settings gear are in
+the bar at every width, and settings is in the footer); nav-icon.tsx had no
+other user. The responsive audit opens <details> menus as well as buttons,
+and skips what the browser reports as not visible (the inside of a closed
+menu is laid out 22px wide). The footer stays local for now: the plan's
+shell gap says why and what replaces it; localChrome is 1, which the fleet
+experience audit reports once it reads kebab-case file names.
+
+Needs released packages before it can merge:
+  pnpm add @bitbaum/sitekit@^0.8.0 @bitbaum/chatkit@^0.45.1
+(sitekit: navLayout, sections, brandHref, --sk-z-masthead, --sk-control-line;
+chatkit: findBrokenWords skips hidden text). Checked locally against those
+builds: type-check, lint, 1284 tests, audit:responsive 594 renders clean.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ app/[locale]/_components/account-control.tsx |  29 +-
+ app/[locale]/_components/header.test.ts      |  14 +-
+ app/[locale]/_components/nav-icon.tsx        |  48 --
+ app/[locale]/_components/site-header.tsx     | 536 +++----------------
+ app/[locale]/layout.tsx                      |   3 +-
+ app/globals.css                              |  19 +
+ lib/config/layers.test.ts                    |   7 +-
+ package-plan.json                            |  16 +-
+ scripts/audit/responsive.mjs                 |  14 +-
+ 9 files changed, 123 insertions(+), 563 deletions(-)
+ delete mode 100644 app/[locale]/_components/nav-icon.tsx
+
+diff --git a/app/[locale]/_components/account-control.tsx b/app/[locale]/_components/account-control.tsx
+index 0419a6c..ef9bcd8 100644
+--- a/app/[locale]/_components/account-control.tsx
++++ b/app/[locale]/_components/account-control.tsx
+@@ -41,12 +41,9 @@ import { AccountMenu } from "./account-menu";
+ export async function AccountControl({
+   locale,
+   dict,
+-  placement,
+ }: {
+   locale: Locale;
+   dict: Dictionary;
+-  /** `bar` is the top-right corner; `sheet` is the mobile menu panel. */
+-  placement: "bar" | "sheet";
+ }) {
+   /*
+     REQUEST TIME, ALWAYS — the bug `app/[locale]/page.tsx` fixed for itself,
+@@ -68,19 +65,10 @@ export async function AccountControl({
+   const session = await auth();
+ 
+   if (!session?.actorId) {
+-    // Signed out: the sheet owns it on a phone, the bar from `lg` up. Two
+-    // slots, one visible at a time, decided in CSS because the server cannot
+-    // know the viewport.
+-    // Sign-in is in the BAR at every width now — see `SignInCorner`. The sheet
+-    // keeps only what does not fit in a phone's bar: the settings link.
+-    if (placement === "bar") return <SignInCorner locale={locale} dict={dict} />;
+-    return <SettingsInSheet locale={locale} dict={dict} />;
++    // Signed out: sign-in and the settings gear, in the bar at every width.
++    return <SignInCorner locale={locale} dict={dict} />;
+   }
+ 
+-  // Signed in: the bar, always. Nothing in the sheet, so there is no second
+-  // dropdown sharing this one's ids.
+-  if (placement === "sheet") return null;
+-
+   return (
+     <AccountMenu
+       name={session.user?.name}
+@@ -159,19 +147,6 @@ function SignInCorner({ locale, dict }: { locale: Locale; dict: Dictionary }) {
+  * room for the gear in the bar beside the sign-in icon, so it lives here —
+  * labelled, which the gear alone never was.
+  */
+-function SettingsInSheet({ locale, dict }: { locale: Locale; dict: Dictionary }) {
+-  return (
+-    <Link
+-      prefetch={false}
+-      href={href(locale, "settings")}
+-      className="inline-flex min-h-11 items-center gap-2 text-base text-fg-primary lg:hidden"
+-    >
+-      <GearIcon />
+-      {dict.nav.settings}
+-    </Link>
+-  );
+-}
+-
+ function PersonIcon() {
+   return (
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+diff --git a/app/[locale]/_components/header.test.ts b/app/[locale]/_components/header.test.ts
+index 8521a10..f4e63a8 100644
+--- a/app/[locale]/_components/header.test.ts
++++ b/app/[locale]/_components/header.test.ts
+@@ -25,12 +25,14 @@ const HEADER = readFileSync(fileURLToPath(new URL("./site-header.tsx", import.me
+ 
+ describe("the desktop header", () => {
+   test("accounts for every navigation group", () => {
+-    for (const group of NAV_GROUPS) {
+-      assert.ok(
+-        HEADER.includes(`"${group}"`),
+-        `site-header.tsx never mentions the "${group}" group, so its pages cannot reach the desktop bar`,
+-      );
+-    }
++    // The header is sitekit's masthead fed from navGroups(): "use" becomes the
++    // plain links in the bar and every OTHER group, named or not, becomes a
++    // dropdown. So a fifth group reaches the bar by construction; what can
++    // break that is a filter by name, which this forbids.
++    assert.ok(HEADER.includes("navGroups()"), "site-header.tsx no longer builds the menu from navGroups()");
++    const named = [...HEADER.matchAll(/g\.group\s*[!=]==\s*"(\w+)"/g)].map((m) => m[1]);
++    assert.deepEqual([...new Set(named)], ["use"], "only the plain-link group may be picked out by name");
++    assert.ok(NAV_GROUPS.includes("use"));
+   });
+ 
+   test("the bar does not grow past what the narrowest desktop fits", () => {
+diff --git a/app/[locale]/_components/nav-icon.tsx b/app/[locale]/_components/nav-icon.tsx
+deleted file mode 100644
+index 17f7325..00000000
+--- a/app/[locale]/_components/nav-icon.tsx
++++ /dev/null
+@@ -1,48 +0,0 @@
+-/**
+- * One small line icon per page in the navigation — drawn in `currentColor`
+- * so it follows the text colour and the theme, like everything else here.
+- *
+- * Keyed by route key. A route without its own icon gets the generic page
+- * icon rather than nothing, so a new route never renders a hole.
+- */
+-const PATHS: Record<string, string> = {
+-  home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z",
+-  chat: "M4 5h16v11H9l-5 4z",
+-  situations: "M5 6h14v12H5zM5 10h14M9 6V4m6 2V4",
+-  grammar: "M5 5h10a4 4 0 0 1 0 8H5zM5 13h11a4 4 0 0 1 0 8H5z",
+-  dialect: "M12 3a6 6 0 0 1 6 6c0 5-6 11-6 11S6 14 6 9a6 6 0 0 1 6-6zm0 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+-  vocabulary: "M4 5h7v14H4zM13 5h7v14h-7zM6 9h3m6 0h3M6 12h3m6 0h3",
+-  speaking: "M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3",
+-  practice: "M5 12l4 4 10-10M5 4h8M5 20h14",
+-  listen: "M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z",
+-  essays: "M6 4h9l3 3v13H6zM9 10h6M9 14h6M9 18h4",
+-  paper: "M6 3h12v18H6zM9 7h6M9 11h6M9 15h3",
+-  roadmap: "M4 18 9 6l6 10 5-8M4 18h16",
+-  changelog: "M12 5v7l4 2M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z",
+-  method: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
+-  technology: "M7 7h10v10H7zM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4",
+-  contribute: "M12 5v14M5 12h14",
+-  about: "M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM5 20a7 7 0 0 1 14 0",
+-  organisations: "M4 20V8l6-4v16M10 20V10l10 3v7M4 20h16M7 10h0M7 14h0M14 15h3",
+-};
+-
+-const FALLBACK = "M6 3h9l3 3v15H6z";
+-
+-export function NavIcon({ route, className = "" }: { route: string; className?: string }) {
+-  return (
+-    <svg
+-      aria-hidden="true"
+-      viewBox="0 0 24 24"
+-      width="20"
+-      height="20"
+-      fill="none"
+-      stroke="currentColor"
+-      strokeWidth="1.8"
+-      strokeLinecap="round"
+-      strokeLinejoin="round"
+-      className={`shrink-0 ${className}`}
+-    >
+-      <path d={PATHS[route] ?? FALLBACK} />
+-    </svg>
+-  );
+-}
+diff --git a/app/[locale]/_components/site-header.tsx b/app/[locale]/_components/site-header.tsx
+index b1f155c..c7c3991 100644
+--- a/app/[locale]/_components/site-header.tsx
++++ b/app/[locale]/_components/site-header.tsx
+@@ -1,88 +1,37 @@
+ "use client";
+ 
+-import { useCallback, useEffect, useRef, useState } from "react";
++import type { ReactNode } from "react";
+ import Link from "next/link";
+ import { usePathname } from "next/navigation";
++import { SiteMasthead } from "@bitbaum/sitekit/react";
++import "@bitbaum/sitekit/styles.css";
+ import type { Dictionary } from "@/lib/i18n";
+ import type { Locale } from "@/lib/i18n/locales";
+ import { href, navGroups, NAV_SECTIONS, type NavGroup } from "@/lib/i18n/routes";
+ import { LanguageSwitcher } from "./language-switcher";
+ import { CowMark } from "./cow-mark";
+-import { NavIcon } from "./nav-icon";
+-import { useDismiss } from "./use-dismiss";
+-import { SessionLink } from "./session/links";
+-import { DISPLAY } from "@/lib/variety/display";
+-import { ALL } from "@/lib/domain/practice/scope";
+ 
+ /**
+- * The site header: brand, navigation, language, account.
++ * Heidi's header is @bitbaum/sitekit's application masthead (fleet AGENTS.md,
++ * "The experience belongs to the package"): the bar, its dropdowns, the phone
++ * menu, dismissal, focus and 44px targets are the package's. Heidi supplies the
++ * words, the destinations and their order, the brand and the two controls.
+  *
+- * The navigation was five peers in a row — Methode · Forschung · Dialekt-Check
+- * · Mitmachen · Über uns — which told a reader nothing about what any of them
+- * was. You had to already know the product to tell a tool from an essay.
+- *
+- * Now the menu has shape: things you DO, why it works this way, and who is
+- * doing it. Grouping is the cheapest possible fix and it is honest — those
+- * really are three different kinds of page. On a phone the groups are headed
+- * sections; on a wide screen they are clusters with a rule between them, which
+- * is enough structure for six links and less machinery than a dropdown.
++ * `navLayout="bar"`: on a wide screen Start and Chat sit in the bar beside one
++ * dropdown per group, as Heidi's own header had them; on a phone one menu holds
++ * everything. "Über Heidi" keeps its three subheadings (`sections`).
+  */
+ export function SiteHeader({
+   locale,
+   dict,
+   account,
+-  accountSheet,
+ }: {
+   locale: Locale;
+   dict: Dictionary;
+-  /** Rendered on the server (it reads the session) and passed in as a slot,
+-   *  because a client component cannot render a server component as a child. */
+-  account?: React.ReactNode;
+-  /** The same control, for the mobile menu sheet. See `account-control.tsx`. */
+-  accountSheet?: React.ReactNode;
++  account: ReactNode;
+ }) {
+-  const [open, setOpen] = useState(false);
+-  const pathname = usePathname();
+-  const groups = navGroups();
+-  const bar = useRef<HTMLElement>(null);
+-  const menuButton = useRef<HTMLButtonElement>(null);
+-
+-  /**
+-   * The mobile menu could not be dismissed.
+-   *
+-   * It had `aria-expanded` and no way to close short of pressing the button
+-   * again or following a link: Escape did nothing, a tap on the page behind it
+-   * did nothing, and a browser Back left it hanging open over the new page.
+-   * The two dropdowns in this same header both handled all three. Found by the
+-   * test that asserts every `aria-expanded` control uses this hook.
+-   */
+-  const dismiss = useCallback(() => setOpen(false), []);
+-  useDismiss({ open, onDismiss: dismiss, containerRef: bar, focusRef: menuButton });
+-
+-  /**
+-   * ONE PANEL FOR THE WHOLE BAR, not a popover per button.
+-   *
+-   * The three groups used to open three small boxes of bare links, anchored
+-   * to their buttons, with nothing to say what is behind each page. Now the
+-   * bar opens one full-width panel under itself: every page a card with an
+-   * icon and a line saying what is there, a dimmed page behind so "tap
+-   * outside to close" is obvious, and moving to another trigger while it is
+-   * open swaps the contents in place instead of closing and reopening.
+-   */
+-  const [mega, setMega] = useState<NavGroup | null>(null);
+-  const closeMega = useCallback(() => setMega(null), []);
+-  useDismiss({ open: mega !== null, onDismiss: closeMega, containerRef: bar });
+-
+-  // The page behind a full-screen phone menu must not scroll under it.
+-  useEffect(() => {
+-    if (!open) return;
+-    const previous = document.body.style.overflow;
+-    document.body.style.overflow = "hidden";
+-    return () => {
+-      document.body.style.overflow = previous;
+-    };
+-  }, [open]);
+-
++  const pathname = usePathname() ?? href(locale, "");
++  const blurbs = dict.nav.blurbs as Record<string, string>;
+   const groupLabel = (group: NavGroup) =>
+     group === "use"
+       ? dict.nav.groupUse
+@@ -91,420 +40,65 @@ export function SiteHeader({
+         : group === "practise"
+           ? dict.nav.groupPractise
+           : dict.nav.groupAbout;
+-
+-  const isCurrent = (segment: string) => {
+-    const target = href(locale, segment);
+-    return segment === "" ? pathname === target : pathname.startsWith(target);
+-  };
++  const groups = navGroups();
++  const item = (route: (typeof groups)[number]["routes"][number]) => ({
++    path: href(locale, route.segment),
++    label: dict.nav[route.key],
++    description: blurbs[route.key],
++  });
++
++  // sitekit marks a page whose path equals `currentPath`; Heidi marks the
++  // entry a nested page lives under (a single situation marks "Situationen").
++  // So the page tells sitekit which entry it is under: the longest match.
++  const paths = groups.flatMap((g) => g.routes.map((r) => href(locale, r.segment)));
++  const currentPath =
++    paths
++      .filter((p) => pathname === p || (p !== href(locale, "") && pathname.startsWith(p + "/")))
++      .sort((a, b) => b.length - a.length)[0] ?? pathname;
++
++  const navItems = (groups.find((g) => g.group === "use")?.routes ?? []).map((route) => ({
++    path: href(locale, route.segment),
++    label: dict.nav[route.key],
++  }));
++  const navGroupsData = groups
++    .filter((g) => g.group !== "use")
++    .map((g) => ({
++      label: groupLabel(g.group),
++      items: g.routes.filter((r) => r.section === undefined).map(item),
++      sections: NAV_SECTIONS.map((section) => ({
++        label: dict.nav.sections[section],
++        items: g.routes.filter((r) => r.section === section).map(item),
++      })),
++    }));
+ 
+   return (
+-    <header
+-      ref={bar}
+-      /* The height is `--header-height` (globals.css) rather than whatever the
+-         tallest child happens to make it, because three other things have to
+-         clear this bar and were each guessing. Content is 44px + py-3, so the
+-         token is the height it already had — now by construction. */
+-      /* `z-45`: above every layer a PAGE may use (40 and below) and below the
+-         real overlays (50). At 30 it tied with the chat's conversation list,
+-         which comes later in the document and so painted over every panel
+-         this header opens. `layers.test.ts` holds the scale. */
+-      className="sticky top-0 z-45 h-[var(--header-height)] border-b border-border-strong bg-surface-page"
+-    >
+-      <div className="mx-auto flex w-full max-w-shell items-center justify-between gap-4 px-5 py-3 sm:px-8">
+-        <Link
+-          href={href(locale, "")}
+-          /* `min-h-11` rather than the mark's own 30px: the link back to the
+-             start page is on every page, and was the most-missed target on
+-             the site — one finding per page in the responsive audit. The
+-             row does not get taller; the header's padding already exceeds
+-             it. Only the hit area grows. */
+-          className="inline-flex min-h-11 min-w-11 items-center gap-2.5 whitespace-nowrap text-fg-primary"
+-        >
+-          <CowMark size={30} title="Heidi" />
+-          {/*
+-            THE WORDMARK STANDS DOWN UNDER 380px, and the mark stays.
+-
+-            Adding the avatar to the bar bought the one control people look for
+-            without being told where it is, and it cost 60px the narrowest
+-            phones did not have: at 320px in Russian the row measured 342px
+-            inside 320 — brand, avatar, language, «Меню». Something had to give
+-            and the word "Heidi" is the cheapest of them, because the cow is
+-            still there and the link still announces itself. The alternative
+-            was a hamburger icon in place of the menu's word, which trades a
+-            label everybody reads for a glyph some people guess at.
+-
+-            `xs` is a project breakpoint, not a Tailwind default — see the
+-            theme. It exists because 320 and 390 genuinely want different
+-            headers and `sm` at 640 is far too late to decide that.
+-          */}
+-          <span className="hidden font-heading text-xl font-bold tracking-display xs:inline sm:text-2xl">Heidi</span>
+-        </Link>
+-
+-        {/*
+-          THE BAR NAMES WHAT YOU DO; EVERYTHING ELSE IS BEHIND TWO PANELS.
+-
+-          It was ten targets in a row — five verbs, a panel, and four pages
+-          about the project — and it had stopped fitting. At 1024px in French
+-          the nav was 836px, against roughly 930px of usable width once the
+-          brand and the account controls are paid for. Adding `practice` is
+-          what spent the headroom the previous note here recorded.
+-
+-          After: 648px, which fits with about 80px to spare. See the note below
+-          on why that margin needed the nav's own spacing tightened too.
+-
+-          So the pages ABOUT the project fold together the way the reference
+-          pages already had. `why` and `project` stay distinct inside the panel
+-          — two headed columns, because "why it works this way" and "who is
+-          doing this" really are different questions — but they cost one slot
+-          between them instead of four.
+-
+-          What is left in the bar is the product: the chat, practice, listening,
+-          speaking rounds. That is the right thing to have spent the width on.
+-        */}
+-        <nav aria-label={dict.nav.menu} className="hidden lg:flex lg:items-center">
+-          {/*
+-            Things you DO, named in full.
+-
+-            `gap-4` and `mx-3` below, not `gap-5` and `mx-4`, and the four
+-            pixels are load-bearing. Folding the project pages into a panel cut
+-            the nav from 836px to 648px, which was not quite enough: measured on
+-            the deployed site at 1024px in French, SIGNED OUT, the real account
+-            control is 226px — `Se connecter` plus the language button, which a
+-            dev server without auth configured never renders and which I had
+-            therefore estimated at 124px. 96 + 648 + 226 + two 16px gaps + 64px
+-            of padding is 1066 in a 1024 box, and the page scrolled sideways by
+-            10px.
+-
+-            Tightening the nav's own spacing gives back 32px, so it fits with
+-            room rather than by a pixel. Measured in all seven languages.
+-          */}
+-          <ul className="flex items-center gap-4">
+-            {groups
+-              .filter(({ group }) => group === "use")
+-              .flatMap(({ routes }) => routes)
+-              .map((route) => (
+-                /*
+-                  `Start` steps out between 1024 and 1280, and only there.
+-
+-                  Tightening the spacing was not enough on its own: measured
+-                  per language, the nav still wanted 616px in French, 618 in
+-                  Romansh and 629 in Russian against a 606px budget at 1024
+-                  once the real 226px account controls are paid for. Three of
+-                  seven languages scrolling sideways is a broken header, not a
+-                  tight one.
+-
+-                  This is the item to drop because it is the only one whose
+-                  destination is already on screen — the wordmark to its left
+-                  is the same link. The note above the nav defends NAMING it,
+-                  against a wordmark nobody realises is clickable, and that
+-                  argument still holds at 1280 where it still appears. It just
+-                  stops outranking a language that does not fit.
+-                */
+-                <li key={route.key} className={route.key === "home" ? "hidden xl:block" : undefined}>
+-                  <Link
+-                    href={href(locale, route.segment)}
+-                    /* Prefetch on INTENT, not on arrival. Next prefetches
+-                       every visible Link, so six nav routes (plus settings)
+-                       fired 13 requests before the page a visitor actually
+-                       opened had finished — measured at 1.1–1.9s each on a
+-                       real slow connection. prefetch={false} keeps the
+-                       hover/touch prefetch, so anyone moving toward a link
+-                       still gets it instantly; a reader who never aims at
+-                       one pays nothing. */
+-                    prefetch={false}
+-                    aria-current={isCurrent(route.segment) ? "page" : undefined}
+-                    /* `min-h-11 min-w-11`: rule 3 of the fleet's navigation
+-                       contract. These were 16-20px tall — measured at 1440px,
+-                       the one width this repo's audit never rendered. The bar
+-                       does not grow; the header is a fixed token height and
+-                       44px fits inside it. Only the hit area does. */
+-                    className={`inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-sm transition-colors ${
+-                      isCurrent(route.segment)
+-                        ? "font-semibold text-fg-primary underline decoration-accent decoration-2 underline-offset-8"
+-                        : "text-fg-secondary hover:text-fg-primary"
+-                    }`}
+-                  >
+-                    {dict.nav[route.key]}
+-                  </Link>
+-                </li>
+-              ))}
+-          </ul>
+-
+-          <span aria-hidden="true" className="mx-3 h-4 w-px bg-border-subtle" />
+-
+-          {/* The material, what you do with it, and why it works this way. */}
+-          {(["learn", "practise", "about"] as const).map((group) => {
+-            const isOpen = mega === group;
+-            const current = groups.some((g) => g.group === group && g.routes.some((r) => isCurrent(r.segment)));
+-            return (
+-              <button
+-                key={group}
+-                type="button"
+-                aria-expanded={isOpen}
+-                aria-controls="mega-menu"
+-                onClick={() => setMega(isOpen ? null : group)}
+-                onPointerEnter={() => mega !== null && setMega(group)}
+-                className={`mx-1.5 inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap px-1.5 text-sm transition-colors ${
+-                  current || isOpen
+-                    ? "font-semibold text-fg-primary underline decoration-accent decoration-2 underline-offset-8"
+-                    : "text-fg-secondary hover:text-fg-primary"
+-                }`}
+-              >
+-                {groupLabel(group)}
+-                <svg
+-                  aria-hidden="true"
+-                  width="10"
+-                  height="10"
+-                  viewBox="0 0 12 12"
+-                  fill="none"
+-                  stroke="currentColor"
+-                  strokeWidth="2"
+-                  className={`transition-transform ${isOpen ? "rotate-180" : ""}`}
+-                >
+-                  <path d="M2 4.5 6 8.5 10 4.5" strokeLinecap="round" strokeLinejoin="round" />
+-                </svg>
+-              </button>
+-            );
+-          })}
+-        </nav>
+-
+-        {/* `relative` is the anchor every control in this row hangs its panel
+-            from. Without it a dropdown anchors to its own button, which is
+-            correct only for the last control in the row — see the note in
+-            `account-menu.tsx` for what that cost. */}
+-        <div className="relative flex items-center gap-2">
+-          {/* On a phone the bar was brand · gear · Anmelden · DE · MENÜ —
+-              five controls in 390px, each in its own box, none of them the
+-              thing anyone came for, so all of it moved into the sheet.
+-              That was right for the signed-OUT bar and wrong for the signed-in
+-              one: an avatar is 44px, it fits, and "log out" is the control
+-              people look for in the corner without being told. The slot no
+-              longer hides itself — `AccountControl` decides what belongs here
+-              at which width, because only it knows whether there is a session. */}
+-          {/* Language, then the account: the avatar is the corner control
+-              people look for, and a setting of the page sits before it. */}
++    <SiteMasthead
++      appearance="application"
++      navLayout="bar"
++      chrome={{ name: "Heidi", tagline: "", footerNote: "" }}
++      brandHref={href(locale, "")}
++      brand={
++        <span className="inline-flex items-center gap-2">
++          <CowMark />
++          <span className="text-xl font-semibold tracking-tight">Heidi</span>
++        </span>
++      }
++      navItems={navItems}
++      navGroups={navGroupsData}
++      currentPath={currentPath}
++      Link={Link}
++      navLabel={dict.nav.menu}
++      menuLabel={dict.nav.menu}
++      actions={
++        <span className="flex items-center gap-2">
+           <LanguageSwitcher
+             current={locale}
+             label={dict.nav.language}
+             groupLabels={{ national: dict.nav.langNational, dialect: dict.nav.langDialect, other: dict.nav.langOther }}
+           />
+-          <div className="flex items-center gap-2">{account}</div>
+-          <button
+-            ref={menuButton}
+-            type="button"
+-            onClick={() => setOpen((v) => !v)}
+-            aria-expanded={open}
+-            aria-controls="site-menu"
+-            aria-label={open ? dict.nav.closeMenu : undefined}
+-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border border-border-strong px-3 font-mono text-caption uppercase tracking-caps text-fg-primary lg:hidden"
+-          >
+-            {open ? "✕" : dict.nav.menu}
+-          </button>
+-        </div>
+-      </div>
+-
+-      {mega && (
+-        <>
+-          {/* The dimmed page: pressing it closes the panel. */}
+-          <div
+-            aria-hidden="true"
+-            onClick={closeMega}
+-            className="fixed inset-x-0 bottom-0 top-[var(--header-height)] z-20 hidden bg-scrim/30 lg:block"
+-          />
+-          <div
+-            id="mega-menu"
+-            className="absolute inset-x-0 top-full z-30 hidden border-b border-border-strong bg-surface-page shadow-lg lg:block"
+-          >
+-            <nav aria-label={groupLabel(mega)} className="mx-auto w-full max-w-shell px-8 py-7">
+-              <MegaGroup group={mega} locale={locale} dict={dict} isCurrent={isCurrent} onPick={closeMega} />
+-            </nav>
+-          </div>
+-        </>
+-      )}
+-
+-      {open && (
+-        <div
+-          id="site-menu"
+-          className="fixed inset-x-0 bottom-0 top-[var(--header-height)] z-50 overflow-y-auto overscroll-contain bg-surface-page lg:hidden"
+-        >
+-          <nav aria-label={dict.nav.menu} className="mx-auto w-full max-w-shell px-5 pb-10 pt-5 sm:px-8">
+-            {/* The two things people open the menu for, as buttons. */}
+-            <div className="grid grid-cols-2 gap-3">
+-              <Link
+-                href={href(locale, "chat")}
+-                prefetch={false}
+-                onClick={() => setOpen(false)}
+-                className="flex min-h-14 items-center justify-center gap-2 rounded-control bg-action px-3 text-center font-medium text-on-action"
+-              >
+-                <NavIcon route="chat" />
+-                {dict.chat.dock.open}
+-              </Link>
+-              <SessionLink
+-                locale={locale}
+-                scope={ALL}
+-                onClick={() => setOpen(false)}
+-                className="flex min-h-14 items-center justify-center gap-2 rounded-control border border-border-strong px-3 text-center font-medium text-fg-primary"
+-              >
+-                <NavIcon route="practice" />
+-                {dict.nav.quickPractice}
+-              </SessionLink>
+-            </div>
+-
+-            {groups
+-              .filter(({ group }) => group !== "use")
+-              .map(({ group, routes }) => (
+-                <section key={group} className="mt-7">
+-                  <h2 className="font-mono text-caption uppercase tracking-caps text-fg-muted">{groupLabel(group)}</h2>
+-                  <ul className="mt-3 grid grid-cols-safe gap-2 xs:grid-cols-2">
+-                    {routes.map((route) => (
+-                      <li key={route.key} className="min-w-0">
+-                        <Link
+-                          href={href(locale, route.segment)}
+-                          prefetch={false}
+-                          onClick={() => setOpen(false)}
+-                          aria-current={isCurrent(route.segment) ? "page" : undefined}
+-                          className={`flex min-h-12 items-center gap-2.5 rounded-control border px-3 py-2 text-base ${
+-                            isCurrent(route.segment)
+-                              ? "border-border-strong font-semibold text-fg-primary"
+-                              : "border-border-subtle text-fg-secondary"
+-                          }`}
+-                        >
+-                          <NavIcon route={route.key} className="text-fg-muted" />
+-                          <span className="min-w-0 wrap-anywhere">{dict.nav[route.key]}</span>
+-                        </Link>
+-                      </li>
+-                    ))}
+-                  </ul>
+-                </section>
+-              ))}
+-
+-            {/* Signed out only: the sign-in button and the gear, which do not
+-                fit in the bar beside everything else. Signed in this renders
+-                nothing at all, so the dropdown exists once in the document. */}
+-            {accountSheet && (
+-              <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-5">
+-                {accountSheet}
+-              </div>
+-            )}
+-          </nav>
+-        </div>
+-      )}
+-    </header>
+-  );
+-}
+-
+-/**
+- * The reference panel, with the weight the right way up.
+- *
+- * WHAT WAS WRONG. Three pages sat in a narrow left column and eleven dialect
+- * endonyms filled a two-column grid beside them, so four fifths of the panel
+- * was the part that matters least — sub-pages of one of the three links next
+- * to them. A reader opening "look things up" met a wall of names for dialects
+- * this product does not teach yet, and the three pages that ARE the reference
+- * section read as a caption to it.
+- *
+- * WHAT IT IS NOW. The three pages lead, at reading size. The dialects follow
+- * underneath as one quiet wrapped line, which is a list you scan rather than a
+- * grid you read — and the one Heidi actually teaches is marked, because
+- * "eleven areas exist, we teach this one" is the true shape and the grid said
+- * all eleven were equal.
+- *
+- * Every dialect is still one tap from anywhere, which is why they were put
+- * here in the first place. Nothing was removed; the hierarchy was.
+- */
+-/**
+- * A panel that is just its group's routes.
+- *
+- * No heading inside it: the trigger the reader just pressed already says
+- * «Üben», and repeating it one line below is the menu explaining itself to
+- * somebody who is looking at the answer.
+- */
+-/**
+- * One group's pages as cards — icon, name, and what is behind it — with the
+- * dialect areas under "learn" and the project pages under "about" in their
+- * headed columns. `onPick` closes the panel when a card is followed.
+- */
+-function MegaGroup({
+-  group,
+-  locale,
+-  dict,
+-  isCurrent,
+-  onPick,
+-}: {
+-  group: NavGroup;
+-  locale: Locale;
+-  dict: Dictionary;
+-  isCurrent: (segment: string) => boolean;
+-  onPick: () => void;
+-}) {
+-  const routes = navGroups().find((g) => g.group === group)?.routes ?? [];
+-  const blurbs = dict.nav.blurbs as Record<string, string>;
+-
+-  const card = (route: (typeof routes)[number]) => (
+-    <li key={route.key} className="min-w-0">
+-      <Link
+-        href={href(locale, route.segment)}
+-        prefetch={false}
+-        onClick={onPick}
+-        aria-current={isCurrent(route.segment) ? "page" : undefined}
+-        className={`group flex h-full gap-3 rounded-control border p-4 transition-colors hover:border-border-strong hover:bg-surface-raised ${
+-          isCurrent(route.segment) ? "border-border-strong" : "border-border-subtle"
+-        }`}
+-      >
+-        <NavIcon route={route.key} className="mt-0.5 text-fg-muted group-hover:text-accent" />
+-        <span className="min-w-0">
+-          <span className="block font-medium text-fg-primary">{dict.nav[route.key]}</span>
+-          {blurbs[route.key] && (
+-            <span className="mt-0.5 block text-sm leading-snug text-fg-secondary">{blurbs[route.key]}</span>
+-          )}
++          {account}
+         </span>
+-      </Link>
+-    </li>
+-  );
+-
+-  if (group === "about") {
+-    return (
+-      <div className="grid grid-cols-3 gap-6">
+-        {NAV_SECTIONS.map((section) => {
+-          const inSection = routes.filter((route) => route.section === section);
+-          if (inSection.length === 0) return null;
+-          return (
+-            <div key={section}>
+-              <h3 className="font-mono text-caption uppercase tracking-caps text-fg-muted">{dict.nav.sections[section]}</h3>
+-              <ul className="mt-3 flex flex-col gap-2">{inSection.map(card)}</ul>
+-            </div>
+-          );
+-        })}
+-        {routes.some((route) => route.section === undefined) && (
+-          <ul className="flex flex-col gap-2">{routes.filter((r) => r.section === undefined).map(card)}</ul>
+-        )}
+-      </div>
+-    );
+-  }
+-
+-  return (
+-    <div>
+-      <ul className={`grid gap-3 ${routes.length >= 4 ? "grid-cols-4" : "grid-cols-3"}`}>{routes.map(card)}</ul>
+-      {group === "learn" && (
+-        <div className="mt-5 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-border-subtle pt-4">
+-          <span className="font-mono text-caption uppercase tracking-caps text-fg-muted">{dict.dialect.areasTitle}</span>
+-          {DISPLAY.areas.map((area) => (
+-            <Link
+-              key={area.id}
+-              href={`${href(locale, "dialect")}/${area.id}`}
+-              prefetch={false}
+-              onClick={onPick}
+-              lang={DISPLAY.tag}
+-              title={area.taught ? dict.dialect.taught : undefined}
+-              className={`whitespace-nowrap text-sm ${
+-                area.taught ? "font-semibold text-dialect hover:text-accent" : "text-fg-secondary hover:text-fg-primary"
+-              }`}
+-            >
+-              {area.endonym}
+-            </Link>
+-          ))}
+-        </div>
+-      )}
+-    </div>
++      }
++    />
+   );
+ }
+diff --git a/app/[locale]/layout.tsx b/app/[locale]/layout.tsx
+index 1a53997..87271c5 100644
+--- a/app/[locale]/layout.tsx
++++ b/app/[locale]/layout.tsx
+@@ -126,8 +126,7 @@ export default async function LocaleLayout({
+           // session — see the note in `account-control.tsx`. Signed in the
+           // avatar is in the corner at every width; signed out the sheet keeps
+           // it on a phone, because five controls do not fit in 320px.
+-          account={<AccountControl locale={locale} dict={dict} placement="bar" />}
+-          accountSheet={<AccountControl locale={locale} dict={dict} placement="sheet" />}
++          account={<AccountControl locale={locale} dict={dict} />}
+         />
+ 
+         <main id="main" className="flex-1">
+diff --git a/app/globals.css b/app/globals.css
+index 92e098b..574b083 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -248,6 +248,25 @@
+   --acct-font: var(--font-sans);
+ }
+ 
++/* The header is @bitbaum/sitekit's masthead; it takes its look from these,
++   the same way the chat and the account screens do. --sk-z-masthead puts the
++   header above every page layer (the chat dock is z-40), so its menus never
++   open underneath one; lib/config/layers.test.ts holds the number. */
++:root {
++  --sk-bg: var(--color-surface-page);
++  --sk-fg: var(--color-fg-primary);
++  --sk-muted: var(--color-fg-secondary);
++  --sk-line: var(--color-border-subtle);
++  --sk-raised: var(--color-surface-raised);
++  --sk-radius: var(--radius-control);
++  --sk-focus: var(--color-action);
++  --sk-font: var(--font-sans);
++  --sk-mono: var(--font-mono);
++  --sk-width: var(--spacing-shell);
++  --sk-control-line: var(--color-border-strong);
++  --sk-z-masthead: 45;
++}
++
+ /* The chat is @bitbaum/chatkit; it takes its look from these. Each points at
+    a token above, so dark mode flips it with nothing else to keep in sync.
+    The send button is the action colour (black), like every button here. */
+diff --git a/lib/config/layers.test.ts b/lib/config/layers.test.ts
+index fa3b25d..58f0aca 100644
+--- a/lib/config/layers.test.ts
++++ b/lib/config/layers.test.ts
+@@ -55,8 +55,11 @@ const layers = sources(join(ROOT, "app")).flatMap((file) => {
+ });
+ 
+ test("the header sits above every layer a page uses", () => {
+-  const header = layers.filter((l) => l.file.endsWith("site-header.tsx"));
+-  assert.ok(header.some((l) => l.z === HEADER), `the header is no longer z-${HEADER}`);
++  // The header is sitekit's masthead, so its level is the package's variable,
++  // set in globals.css rather than as a class in site-header.tsx.
++  const css = readFileSync(join(ROOT, "app", "globals.css"), "utf8");
++  const level = /--sk-z-masthead:\s*(\d+)/.exec(css)?.[1];
++  assert.equal(Number(level), HEADER, `the header is no longer at ${HEADER} (--sk-z-masthead in globals.css)`);
+ 
+   const tooHigh = layers.filter((l) => l.z >= HEADER && !(l.file in OVERLAYS));
+   assert.deepEqual(
+diff --git a/package-plan.json b/package-plan.json
+index da3f1a2..1dca3cd 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -2,12 +2,16 @@
+   "blocks": {
+     "shell": {
+       "package": "@bitbaum/sitekit",
+-      "status": "pending",
+-      "bindings": [],
++      "bindings": [
++        {
++          "file": "app/[locale]/_components/site-header.tsx",
++          "symbols": ["SiteMasthead"]
++        }
++      ],
+       "gap": {
+-        "owner": "fleet-remediation",
+-        "reason": "Existing product header/footer still render locally. Migrate through shared slots in a separate UI wave; do not couple account recovery with a shell replacement.",
+-        "replacementCondition": "Shared renderer/theme adopted and browser/domain fixtures pass in its own UI wave."
++        "owner": "heidi",
++        "reason": "The footer still renders locally. Its language links save the reader's choice to the account (language-link.tsx), and sitekit's footer renders every link through one shared component, so it cannot carry that per link yet.",
++        "replacementCondition": "sitekit's footer takes per-link attributes (lang, hrefLang, current) and a host link component per group; then site-footer.tsx becomes SiteFooter with brand, intro and groups, and localChrome returns to 0."
+       }
+     },
+     "identity": {
+@@ -147,7 +151,7 @@
+   "experience": {
+     "ceiling": {
+       "bareTextareas": 0,
+-      "localChrome": 0,
++      "localChrome": 1,
+       "localComposers": 0,
+       "localComments": 0,
+       "localArticleEditors": 0
+diff --git a/scripts/audit/responsive.mjs b/scripts/audit/responsive.mjs
+index 6319830..120b55f 100644
+--- a/scripts/audit/responsive.mjs
++++ b/scripts/audit/responsive.mjs
+@@ -157,6 +157,9 @@ function findOverflow(viewport) {
+   const over = [];
+   const clipped = [];
+   for (const el of document.querySelectorAll("body *")) {
++    // A closed <details> (sitekit's menus) still lays its inside out, 22px
++    // wide; that is nothing anyone sees. The browser's own answer decides.
++    if (typeof el.checkVisibility === "function" && !el.checkVisibility()) continue;
+     const box = el.getBoundingClientRect();
+     const visible = box.width > 0 || box.height > 0;
+ 
+@@ -247,6 +250,8 @@ function measureHeader() {
+   for (const el of header.querySelectorAll("*")) {
+     const cs = getComputedStyle(el);
+     if (cs.position === "absolute" || cs.position === "fixed" || cs.display === "none") continue;
++    // The inside of a closed menu is laid out but not shown (see findOverflow).
++    if (typeof el.checkVisibility === "function" && !el.checkVisibility()) continue;
+     const r = el.getBoundingClientRect();
+     if (r.height > 0) content = Math.max(content, r.bottom - header.getBoundingClientRect().top);
+   }
+@@ -347,7 +352,12 @@ for (const theme of THEMES) {
+ 
+         // Then again with each header disclosure open, one at a time.
+         if (PROBE.includes(path)) {
+-          const toggles = page.locator("header button[aria-expanded]:visible");
++          // Buttons (the language switcher, the account menu) AND native
++          // disclosures: the header is sitekit's masthead, whose menu and
++          // group dropdowns are <details>/<summary>. Opening only buttons
++          // would measure sitekit's menus at rest, the miss this file exists
++          // to prevent.
++          const toggles = page.locator("header button[aria-expanded]:visible, header details > summary:visible");
+           for (let i = 0; i < (await toggles.count()); i += 1) {
+             const toggle = toggles.nth(i);
+             const name = (await toggle.getAttribute("aria-label")) ?? (await toggle.innerText()).trim().slice(0, 16);
+@@ -416,6 +426,8 @@ for (const width of [834, 1440]) {
+       for (const el of document.querySelectorAll("header a, header button")) {
+         const r = el.getBoundingClientRect();
+         if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === "hidden") continue;
++        // Inside a closed menu: laid out, not shown (see findOverflow).
++        if (typeof el.checkVisibility === "function" && !el.checkVisibility()) continue;
+         const name = (el.innerText || el.getAttribute("aria-label") || el.tagName).trim().slice(0, 24);
+         if (r.width < 43.5 || r.height < 43.5) out.push(`SMALL ${name} ${Math.round(r.width)}x${Math.round(r.height)}`);
+         if (r.right > w + 0.5 || r.left < -0.5) out.push(`EDGE  ${name} L${Math.round(r.left)} R${Math.round(r.right)}`);
+-- 
+2.43.0
+

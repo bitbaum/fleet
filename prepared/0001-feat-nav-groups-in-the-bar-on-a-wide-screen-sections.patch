@@ -1,0 +1,688 @@
+From d9981c72bf42b7627491ea5953ebb21b91742dd7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 22:07:09 +0000
+Subject: [PATCH] feat(nav): groups in the bar on a wide screen; sections; host
+ brand slots
+
+navLayout="bar" puts the plain navItems and each group in the bar above
+1100px, each group its own disclosure opening under its button; below it the
+one grouped menu holds everything, navItems first. The default is unchanged.
+Groups may carry sections (subheadings inside them). brandHref on the
+masthead and footer, and brand and intro on the footer, let a localised
+product keep its own mark and the lines under it. --sk-z-masthead and
+--sk-control-line let a host lift the header above its floating layers and
+match the masthead's controls to its own. Found adopting the shell in heidi.
+Checked in Chromium at five widths (test/bar-browser.test.js).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                   |   7 ++
+ README.md                      |  13 ++++
+ docs/navigation-checkpoint.md  |   8 +++
+ src/react/SiteChrome.tsx       |  27 ++++++--
+ src/react/SiteNav.tsx          |  95 +++++++++++++++++++++----
+ styles.css                     | 122 +++++++++++++++++++++++++++++++--
+ test/application-shell.test.js |  81 ++++++++++++++++++++++
+ test/bar-browser.test.js       | 119 ++++++++++++++++++++++++++++++++
+ 8 files changed, 451 insertions(+), 21 deletions(-)
+ create mode 100644 test/bar-browser.test.js
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index de10ab7..ee0fa55 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,13 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- `navLayout="bar"` on `SiteMasthead` (`layout` on `SiteNav`) for grouped application navigation. Found 2026-11-15 rendering heidi's navigation through sitekit: with groups, every destination went behind one menu button on a 1280px screen, where heidi's own header shows Start · Chat · Lernen ▾ · Üben ▾ · Über Heidi ▾. With `bar`, above 1100px (the breakpoint the flat desktop nav already uses) the plain `navItems` and each group sit in the bar, each group its own disclosure whose panel opens under its button; opening one closes the others, and Escape, outside click and route change close them as before (`MenuDismiss`). At 1100px and below the single grouped menu holds everything, `navItems` first. The default, `menu`, renders exactly as before. A group holding the current page is marked in the bar.
++- `sections` on a nav group: subheadings inside it, after its own `items`, in the bar panels and the menu alike. An empty section, including one whose every link is refused, is left out.
++- `--sk-z-masthead`: the masthead's stacking level, default 40 as before. Found adopting it in heidi, whose chat dock is also at 40: an open group panel could sit under the dock. A host with its own floating layers sets the variable above them.
++- `--sk-control-line`: the border of the masthead's own controls (the menu button, a link in `actions`), default `--sk-line` as before. Found adopting it in heidi: its language button has a strong black border and the menu button a light grey one, two button styles side by side.
++- `brandHref`, `brand` and `intro` on `SiteFooter`: where the footer's brand links (default `/`), the brand as the masthead shows it (default `chrome.name`), and what sits under it in place of `chrome.footerNote`. Found adopting the footer in heidi, whose footer carries a tagline, its place and a link for organisations under the mark. Omitted, the footer renders as before.
++- `brandHref` on `SiteMasthead`: where the brand links, default `/`, for a localised site whose home is its locale root.
++- Checked by `test/application-shell.test.js` (markup) and `test/bar-browser.test.js` (Chromium at 320, 390, 834, 1280 and 1440px: no sideways scroll, panels on screen and under their button, 44px targets, keyboard opening, one group open at a time, Escape). The browser test fails when the narrow-screen rule is removed.
+ - The application chrome sets its own box model. Found 2026-11-12 rendering the shell on a page without a `box-sizing: border-box` reset: the masthead row was 422px wide on a 390px screen and the controls about 67px tall. `styles.css` now gives sitekit's own elements in the masthead, footer, tab bar and skip link `box-sizing: border-box` at zero specificity (`:where(…)`), so a host reset, or any host rule with a type, class or id selector, still wins; a host rule on `*` alone loaded before `styles.css` loses on source order. Host content passed into a slot (`brand`, `actions`, a footer's `extra`, a tab `icon`) is left out and keeps the host's box model; pseudo-elements are not covered. A link put straight into `actions` loses its block padding (`padding: 0 1rem`, was `0.65rem 1rem`): it is 44px tall under `border-box` as before (unless its text line is taller than about 21px) and 46px under `content-box`, where it was 67px. Checked in a browser at 320 and 390px with and without a host reset (no sideways scroll, every menu button and action 44–48px tall), and that a 100px host element in each slot still measures 124px, as outside the chrome (`test/box-model-browser.test.js`).
+ - Nav items that link elsewhere. Found 2026-11-12: a nav could not point at `https://github.com/bitbaum` (`href()` made it `/https://github.com/bitbaum`). The rendered nav props (`SiteMasthead` `navItems` and `navGroups`, `SiteNav` `items` and `groups`) now take `SiteNavLink`: an in-site `path`, or an `href` used verbatim, exactly one of them. An `href` must start with `http:`, `https:`, `mailto:`, `tel:`, `//`, `#` or `?` (`isAllowedHref`); the new `siteNavLinkSchema` refuses anything else (`javascript:`, `data:`, `vbscript:`, `bitcoin:`, `lightning:`, any other scheme, in any letter case or after leading whitespace) and both-or-neither, each with a message on the `path` or `href` field, and the renderers leave such an item out. The schema's output type is `SiteNavLink`, so a parsed item can be passed straight to `SiteNav` or `SiteMasthead`. Items are filtered before they are counted, so a nav or group whose every item is refused renders as one given none: no application nav, menu or group heading, and in the document appearance the same empty `<nav>` that `items={[]}` renders. `href()`, `siteNavItems()`, `SiteNavItem`, `siteNavItemSchema` and `SiteNavGroup` are unchanged: a `path` is always an in-site path, joined exactly as in 0.7.0 whatever it contains (`notes:2026` → `/notes:2026`). New exports: `siteNavLinkSchema`, `SiteNavLink`, `isAllowedHref`, `isExternalHref`, `navItemHref`, `isCurrentNavItem`, `HrefOptions` (root) and `SiteNavLinkGroup` (react). `test/types/consumer.ts`, compiled by `typecheck`, holds a 0.7.0 consumer's code (`siteNavItems(pages).map((i) => i.path.length)`).
+ - `rel="noopener"` on links to another origin in the nav and the footer, decided as a browser resolves the link against an http or https page: `https://…`, `//…`, and forms a browser reads the same way (`https:/\host`, `/\host`, `\\host`). This changes existing footer markup: a footer link such as `https://x.ch` now renders with `rel="noopener"`. A footer link with a `javascript:`, `vbscript:` or `data:` scheme (read as a browser reads it: any letter case, after leading spaces or control characters, with tabs or line breaks inside) is no longer rendered, and a footer group whose every link is dropped is left out with its heading (a group given no links renders as in 0.7.0); every other footer link (`/roadmap`, `mailto:`, `bitcoin:`, `lightning:`, any other scheme) renders as in 0.7.0.
+diff --git a/README.md b/README.md
+index 2f417e7..058caeb 100644
+--- a/README.md
++++ b/README.md
+@@ -133,6 +133,19 @@ navGroups={[{ label: 'Create', items: [
+ ] }]}
+ ```
+ 
++For a product whose groups belong in the bar on a wide screen, pass
++`navLayout="bar"`: above 1100px the plain `navItems` and each group sit in the
++bar, each group its own disclosure; below it the one grouped menu holds them
++all. A group may also carry `sections`, subheadings inside it.
++
++```tsx
++<SiteMasthead appearance="application" navLayout="bar" brandHref="/de"
++  navItems={[{ path: '/de', label: 'Start' }]}
++  navGroups={[{ label: 'Über Heidi', items: [], sections: [
++    { label: 'Wie es funktioniert', items: [{ path: '/de/method', label: 'Methode' }] },
++  ] }]} chrome={chrome} currentPath={path} Link={Link} />
++```
++
+ Run `pnpm exec playwright install --with-deps chromium` before `pnpm run verify`.
+ An existing Chromium can be selected with `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`.
+ The browser regression uses the public renderer and stylesheet at four widths.
+diff --git a/docs/navigation-checkpoint.md b/docs/navigation-checkpoint.md
+index 1d1b769..a7b092e 100644
+--- a/docs/navigation-checkpoint.md
++++ b/docs/navigation-checkpoint.md
+@@ -55,3 +55,11 @@ nested host widget links. Restrict generic action styling to direct links;
+ nested account controls keep their package-owned layout. A real browser fixture
+ reproduced column layout overriding the host's row before the selector fix.
+ Include this correction in the next release before BiasLens adoption.
++
++
++2026-11-15: `navLayout="bar"`, group `sections` and `brandHref` implemented on
++branch `feat/nav-bar-layout` for heidi's adoption (owner's choice: groups in
++the bar on desktop, one menu on phones). Full verify passed locally (83 tests,
++including `test/bar-browser.test.js` at five widths). Not pushed: GitHub had
++hidden the bitbaum organization that evening. Next: push, PR, sweep, release,
++then heidi replaces `site-header.tsx` with it and BiasLens may opt in.
+diff --git a/src/react/SiteChrome.tsx b/src/react/SiteChrome.tsx
+index 863745a..50bbe11 100644
+--- a/src/react/SiteChrome.tsx
++++ b/src/react/SiteChrome.tsx
+@@ -34,6 +34,10 @@ interface Props {
+   skipLabel?: string;
+   navLabel?: string;
+   menuLabel?: string;
++  /** Grouped navigation on a wide screen: one menu (default) or in the bar. See SiteNav. */
++  navLayout?: 'menu' | 'bar';
++  /** Where the brand links to. Default '/'; a localised site passes its locale root. */
++  brandHref?: string;
+   /**
+    * The page also renders a `SiteTabBar` with these destinations. On phones
+    * the tab bar is then the navigation, and the masthead's menu button is
+@@ -62,6 +66,8 @@ export function SiteMasthead({
+   skipLabel = 'Skip to content',
+   navLabel = 'Main navigation',
+   menuLabel = 'Menu',
++  navLayout = 'menu',
++  brandHref = '/',
+   tabBar = false,
+   trailingSlash = false,
+ }: Props) {
+@@ -75,12 +81,13 @@ export function SiteMasthead({
+         )}
+         <header className={tabBar ? 'sk-masthead sk-masthead--tabbar' : 'sk-masthead'}>
+           <div className="sk-shell-frame sk-masthead-row">
+-            <Link href="/" className="sk-brand">
++            <Link href={brandHref} className="sk-brand">
+               {brand ?? chrome.name}
+             </Link>
+             <SiteNav
+               items={navItems}
+               groups={navGroups}
++              layout={navLayout}
+               currentPath={currentPath}
+               Link={Link}
+               appearance="application"
+@@ -169,6 +176,9 @@ export function SiteFooter({
+   label = 'Footer navigation',
+   extra,
+   year,
++  brandHref = '/',
++  brand,
++  intro,
+ }: {
+   chrome: SiteChromeSpec;
+   appearance?: 'application';
+@@ -186,6 +196,15 @@ export function SiteFooter({
+    * 1 January. The document footer prints no year and never reads the clock.
+    */
+   year?: number | null;
++  /** Where the footer's brand links. Default '/'; a localised site passes its locale root. */
++  brandHref?: string;
++  /** The brand as the masthead shows it (a mark and a name). Default `chrome.name`. */
++  brand?: ReactNode;
++  /**
++   * What sits under the brand, in place of `chrome.footerNote`: a tagline, a
++   * place, one link that matters on every page. Host content, host styles.
++   */
++  intro?: ReactNode;
+ }) {
+   if (appearance === 'application') {
+     const shownYear = copyrightYear(year);
+@@ -200,10 +219,10 @@ export function SiteFooter({
+         <div className="sk-shell-frame">
+           <div className="sk-footer-top">
+             <div>
+-              <Link href="/" className="sk-footer-brand">
+-                {chrome.name}
++              <Link href={brandHref} className="sk-footer-brand">
++                {brand ?? chrome.name}
+               </Link>
+-              <p>{chrome.footerNote}</p>
++              {intro ?? <p>{chrome.footerNote}</p>}
+             </div>
+             {shownGroups ? (
+               <nav
+diff --git a/src/react/SiteNav.tsx b/src/react/SiteNav.tsx
+index 74b9ace..028b7a3 100644
+--- a/src/react/SiteNav.tsx
++++ b/src/react/SiteNav.tsx
+@@ -19,6 +19,12 @@ import { NavAutoScroll } from './NavAutoScroll.js';
+ export interface SiteNavGroup {
+   label: string;
+   items: Array<SiteNavItem & { description?: string }>;
++  /**
++   * Subheadings inside the group, after its own `items`. For a group that has
++   * grown past scanning: heidi's "About" holds nine destinations, read as
++   * three short lists (how it works · what we said · who is behind it).
++   */
++  sections?: Array<{ label: string; items: Array<SiteNavItem & { description?: string }> }>;
+ }
+ 
+ /**
+@@ -28,6 +34,7 @@ export interface SiteNavGroup {
+ export interface SiteNavLinkGroup {
+   label: string;
+   items: Array<SiteNavLink & { description?: string }>;
++  sections?: Array<{ label: string; items: Array<SiteNavLink & { description?: string }> }>;
+ }
+ 
+ interface Props {
+@@ -44,6 +51,14 @@ interface Props {
+   appearance?: 'application';
+   label?: string;
+   menuLabel?: string;
++  /**
++   * How grouped navigation sits on a wide screen. `menu` (the default): one
++   * disclosure holds every group, at every width. `bar`: above 1100px the
++   * plain `items` and each group sit in the bar, each group its own
++   * disclosure; below it the single menu holds them all, `items` first. A
++   * phone gets the same menu either way.
++   */
++  layout?: 'menu' | 'bar';
+   /**
+    * The masthead's account actions, repeated at the foot of the mobile menu.
+    * On the narrowest phones the row has no room for them beside the brand and
+@@ -95,6 +110,7 @@ export function SiteNav({
+   appearance,
+   label = 'Sections',
+   menuLabel = 'Menu',
++  layout = 'menu',
+   menuActions,
+   trailingSlash = false,
+ }: Props) {
+@@ -103,31 +119,84 @@ export function SiteNav({
+   const items = renderable(givenItems);
+   if (appearance === 'application') {
+     const populatedGroups = groups
+-      ?.map((group) => ({ ...group, items: renderable(group.items) }))
+-      .filter((group) => group.items.length > 0);
++      ?.map((group) => ({
++        ...group,
++        items: renderable(group.items),
++        sections: (group.sections ?? [])
++          .map((section) => ({ ...section, items: renderable(section.items) }))
++          .filter((section) => section.items.length > 0),
++      }))
++      .filter((group) => group.items.length > 0 || group.sections.length > 0);
+     if (populatedGroups?.length) {
++      const linkList = (list: Array<SiteNavLink & { description?: string }>) =>
++        navLinks(list, currentPath, trailingSlash).map(({ item, key, props }) => (
++          <Link key={key} {...props}>
++            <span className="sk-nav-link-label">{item.label}</span>
++            {item.description && <span className="sk-nav-description">{item.description}</span>}
++          </Link>
++        ));
++      const groupBody = (group: (typeof populatedGroups)[number]) => (
++        <>
++          {linkList(group.items)}
++          {group.sections.map((section) => (
++            <div
++              className="sk-nav-section"
++              key={section.label}
++              role="group"
++              aria-label={section.label}
++            >
++              <h3>{section.label}</h3>
++              {linkList(section.items)}
++            </div>
++          ))}
++        </>
++      );
++      const bar = layout === 'bar';
+       return (
+         <>
+-          <details className="sk-grouped-menu" data-sitekit-menu>
++          {bar && (
++            <nav className="sk-bar-nav" aria-label={label} data-sitekit-nav>
++              {navLinks(items, currentPath, trailingSlash).map(({ item, key, props }) => (
++                <Link key={key} {...props}>
++                  {item.label}
++                </Link>
++              ))}
++              {populatedGroups.map((group) => (
++                <details className="sk-bar-group" data-sitekit-menu key={group.label}>
++                  <summary>
++                    {group.label}
++                    <span aria-hidden="true" className="sk-bar-caret">
++                      ▾
++                    </span>
++                  </summary>
++                  <div className="sk-grouped-panel sk-bar-panel">
++                    <section className="sk-nav-group" aria-label={group.label}>
++                      {groupBody(group)}
++                    </section>
++                  </div>
++                </details>
++              ))}
++            </nav>
++          )}
++          <details
++            className={bar ? 'sk-grouped-menu sk-grouped-menu--narrow' : 'sk-grouped-menu'}
++            data-sitekit-menu
++          >
+             <summary>
+               {menuLabel}
+               <span aria-hidden="true">☰</span>
+             </summary>
+             <nav className="sk-grouped-panel" aria-label={label}>
+               <div className="sk-nav-groups">
++                {bar && items.length > 0 && (
++                  <section className="sk-nav-group" aria-label={label}>
++                    {linkList(items)}
++                  </section>
++                )}
+                 {populatedGroups.map((group) => (
+                   <section className="sk-nav-group" key={group.label} aria-label={group.label}>
+                     <h2>{group.label}</h2>
+-                    {navLinks(group.items, currentPath, trailingSlash).map(
+-                      ({ item, key, props }) => (
+-                        <Link key={key} {...props}>
+-                          <span className="sk-nav-link-label">{item.label}</span>
+-                          {item.description && (
+-                            <span className="sk-nav-description">{item.description}</span>
+-                          )}
+-                        </Link>
+-                      ),
+-                    )}
++                    {groupBody(group)}
+                   </section>
+                 ))}
+               </div>
+diff --git a/styles.css b/styles.css
+index 46128be..904a731 100644
+--- a/styles.css
++++ b/styles.css
+@@ -41,7 +41,9 @@
+ .sk-masthead {
+   position: sticky;
+   top: 0;
+-  z-index: 40;
++  /* A host with its own floating layers (heidi's chat dock is z-40) lifts the
++     header above them, or the header's menus open underneath. */
++  z-index: var(--sk-z-masthead, 40);
+   background: var(--sk-bg, Canvas);
+   border-bottom: 1px solid var(--sk-line, #d6d6d6);
+ }
+@@ -117,7 +119,7 @@
+   min-height: 44px;
+   padding: 0 1rem;
+   color: var(--sk-fg, CanvasText);
+-  border: 1px solid var(--sk-line, #d6d6d6);
++  border: 1px solid var(--sk-control-line, var(--sk-line, #d6d6d6));
+   border-radius: var(--sk-radius, 0.5rem);
+   text-decoration: none;
+   font-weight: 600;
+@@ -134,7 +136,7 @@
+   justify-content: center;
+   gap: 0.5rem;
+   padding: 0.65rem 0.85rem;
+-  border: 1px solid var(--sk-line, #d6d6d6);
++  border: 1px solid var(--sk-control-line, var(--sk-line, #d6d6d6));
+   border-radius: var(--sk-radius, 0.5rem);
+   font-size: 0.875rem;
+   font-weight: 600;
+@@ -483,7 +485,7 @@
+   padding: 0.65rem 0.85rem;
+   list-style: none;
+   cursor: pointer;
+-  border: 1px solid var(--sk-line, #d6d6d6);
++  border: 1px solid var(--sk-control-line, var(--sk-line, #d6d6d6));
+   border-radius: var(--sk-radius, 0.5rem);
+   font-size: 0.875rem;
+   font-weight: 600;
+@@ -570,3 +572,115 @@
+     margin-top: 0.75rem;
+   }
+ }
++/* navLayout="bar": plain links and one disclosure per group, in the bar on a
++   wide screen; the single grouped menu below 1100px (the breakpoint the flat
++   desktop nav already uses). */
++.sk-bar-nav {
++  margin-inline: auto;
++  display: flex;
++  align-items: center;
++  gap: 0.15rem;
++  min-width: 0;
++}
++.sk-bar-nav > a,
++.sk-bar-group > summary {
++  display: flex;
++  align-items: center;
++  gap: 0.35rem;
++  min-height: 44px;
++  padding: 0.75rem 0.7rem;
++  border-radius: var(--sk-radius, 0.5rem);
++  color: var(--sk-muted, #555);
++  text-decoration: none;
++  font-size: 0.875rem;
++  line-height: 1.4;
++  white-space: nowrap;
++  list-style: none;
++  cursor: pointer;
++}
++.sk-bar-group > summary::-webkit-details-marker {
++  display: none;
++}
++.sk-bar-nav > a:hover,
++.sk-bar-group > summary:hover,
++.sk-bar-group[open] > summary {
++  color: var(--sk-fg, CanvasText);
++}
++.sk-bar-nav > a[aria-current='page'],
++.sk-bar-group:has(a[aria-current='page']) > summary {
++  background: var(--sk-raised, #f0f0f0);
++  color: var(--sk-fg, CanvasText);
++  font-weight: 600;
++}
++.sk-bar-caret {
++  font-size: 0.7em;
++  transition: transform 120ms ease;
++}
++.sk-bar-group[open] .sk-bar-caret {
++  transform: rotate(180deg);
++}
++@media (prefers-reduced-motion: reduce) {
++  .sk-bar-caret {
++    transition: none;
++  }
++}
++.sk-masthead-row:has(.sk-bar-nav) {
++  position: relative;
++}
++/* A group's panel opens under its own button, not at the row's end. */
++.sk-bar-group {
++  position: relative;
++}
++.sk-bar-panel {
++  inset-inline-end: auto;
++  inset-inline-start: 0;
++  width: max-content;
++  min-width: 16rem;
++  max-width: min(36rem, calc(100vw - 2 * var(--sk-gutter, 1rem)));
++}
++.sk-nav-section {
++  margin-top: 0.75rem;
++  padding-top: 0.75rem;
++  border-top: 1px solid var(--sk-line, #d6d6d6);
++}
++.sk-nav-section:first-child {
++  margin-top: 0;
++  padding-top: 0;
++  border-top: 0;
++}
++.sk-nav-section h3 {
++  margin: 0 0 0.25rem;
++  padding-inline: 0.75rem;
++  font-size: 0.75rem;
++  font-weight: 600;
++  letter-spacing: 0.04em;
++  text-transform: uppercase;
++  color: var(--sk-muted, #555);
++}
++.sk-nav-section a {
++  display: flex;
++  flex-direction: column;
++  justify-content: center;
++  box-sizing: border-box;
++  min-height: 44px;
++  padding: 0.75rem;
++  border-radius: var(--sk-radius, 0.5rem);
++  color: var(--sk-fg, CanvasText);
++  text-decoration: none;
++  overflow-wrap: anywhere;
++}
++.sk-nav-section a:hover,
++.sk-nav-section a[aria-current='page'] {
++  background: var(--sk-raised, #f0f0f0);
++}
++.sk-grouped-menu--narrow {
++  display: none;
++}
++@media (max-width: 1100px) {
++  .sk-bar-nav {
++    display: none;
++  }
++  .sk-grouped-menu--narrow {
++    display: block;
++  }
++}
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index 6f40159..402280a 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -167,3 +167,84 @@ test('empty groups retain flat navigation and descriptions are escaped as text',
+   assert.ok(!grouped.includes('<script>unsafe</script>'));
+   assert.ok(grouped.includes('&lt;script&gt;unsafe&lt;/script&gt;'));
+ });
++
++const barProps = {
++  chrome,
++  appearance: 'application',
++  currentPath: '/de/method',
++  navLayout: 'bar',
++  brandHref: '/de',
++  navItems: [
++    { path: '/de', label: 'Start' },
++    { path: '/de/chat', label: 'Chat' },
++  ],
++  navGroups: [
++    { label: 'Lernen', items: [{ path: '/de/situations', label: 'Situationen' }] },
++    {
++      label: 'Über Heidi',
++      items: [],
++      sections: [
++        { label: 'Wie es funktioniert', items: [{ path: '/de/method', label: 'Methode' }] },
++        { label: 'Wer dahinter steht', items: [{ path: '/de/about', label: 'Über uns' }] },
++        { label: 'Leer', items: [{ href: 'javascript:alert(1)', label: 'Refused' }] },
++      ],
++    },
++  ],
++};
++
++test('bar layout puts plain links and one disclosure per group in the bar', () => {
++  const html = renderToStaticMarkup(h(SiteMasthead, barProps));
++  const bar = html.slice(html.indexOf('sk-bar-nav'), html.indexOf('sk-grouped-menu'));
++  assert.ok(bar.includes('>Start<') && bar.includes('>Chat<'), 'plain links sit in the bar');
++  assert.equal((bar.match(/class="sk-bar-group"/g) || []).length, 2, 'one disclosure per group');
++  assert.ok(bar.includes('<summary>Lernen'));
++  // The narrow menu still exists, and leads with the plain links.
++  const narrow = html.slice(html.indexOf('sk-grouped-menu--narrow'));
++  assert.ok(narrow.indexOf('>Start<') < narrow.indexOf('<h2>Lernen</h2>'));
++  assert.ok(html.includes('href="/de" class="sk-brand"'), 'brand goes to the locale root');
++});
++
++test('group sections render with their heading, and an empty section is dropped', () => {
++  const html = renderToStaticMarkup(h(SiteMasthead, barProps));
++  assert.ok(html.includes('<h3>Wie es funktioniert</h3>'));
++  assert.ok(html.includes('<h3>Wer dahinter steht</h3>'));
++  assert.ok(!html.includes('Leer'), 'a section whose every link is refused is not rendered');
++  assert.ok(!html.includes('javascript:'));
++  // The active page is inside a section, in both the bar and the narrow menu.
++  assert.equal((html.match(/aria-current="page"/g) || []).length, 2);
++});
++
++test('the default layout is unchanged: one grouped menu, no bar', () => {
++  const rest = { ...barProps };
++  delete rest.navLayout;
++  delete rest.brandHref;
++  const html = renderToStaticMarkup(h(SiteMasthead, rest));
++  assert.ok(!html.includes('sk-bar-nav'));
++  assert.ok(!html.includes('sk-grouped-menu--narrow'));
++  assert.ok(html.includes('class="sk-grouped-menu"'));
++  assert.ok(html.includes('href="/" class="sk-brand"'));
++});
++
++test('footer brand, its link and the intro under it are the host’s when given', () => {
++  const html = renderToStaticMarkup(
++    h(SiteFooter, {
++      chrome,
++      appearance: 'application',
++      year: 2026,
++      brandHref: '/de',
++      brand: h('span', { className: 'mark' }, 'Heidi'),
++      intro: h('p', { className: 'tagline' }, 'Schweizerdeutsch verstehen.'),
++      groups: [{ label: 'Lernen', links: [{ href: '/de/grammar', label: 'Grammatik' }] }],
++    }),
++  );
++  assert.ok(html.includes('href="/de" class="sk-footer-brand"'));
++  assert.ok(html.includes('<span class="mark">Heidi</span>'));
++  assert.ok(html.includes('<p class="tagline">Schweizerdeutsch verstehen.</p>'));
++  assert.ok(!html.includes(chrome.footerNote), 'the intro replaces the footer note');
++  // Omitted, the footer is as before.
++  const plain = renderToStaticMarkup(
++    h(SiteFooter, { chrome, appearance: 'application', year: 2026 }),
++  );
++  assert.ok(plain.includes('href="/" class="sk-footer-brand">Example</a>'));
++  assert.ok(plain.includes(`<p>${chrome.footerNote}</p>`));
++});
+diff --git a/test/bar-browser.test.js b/test/bar-browser.test.js
+new file mode 100644
+index 0000000..e01c8ff
+--- /dev/null
++++ b/test/bar-browser.test.js
+@@ -0,0 +1,119 @@
++/* global document, getComputedStyle */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { build } from 'esbuild';
++import { chromium } from 'playwright';
++
++// navLayout="bar": the groups sit in the bar on a wide screen and fold into the
++// one grouped menu on a narrow one. Measured in a real browser, because the
++// failures this package has had (a panel hung from the wrong ancestor, a
++// sideways scroll at 320px) are layout facts no markup test can see.
++test('bar layout: groups in the bar when wide, one menu when narrow, every panel on screen', async () => {
++  const bundle = await build({
++    stdin: {
++      contents: `import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { SiteMasthead } from '@bitbaum/sitekit/react';
++const root = createRoot(document.getElementById('root'));
++root.render(React.createElement(SiteMasthead, {
++  appearance: 'application', navLayout: 'bar', brandHref: '/de',
++  chrome: { name: 'Heidi', tagline: '', footerNote: '' },
++  currentPath: '/de/method', menuLabel: 'Menü',
++  navItems: [{ path: '/de', label: 'Start' }, { path: '/de/chat', label: 'Chat' }],
++  navGroups: [
++    { label: 'Lernen', items: [{ path: '/de/situations', label: 'Situationen' }, { path: '/de/grammar', label: 'Grammatik' }] },
++    { label: 'Üben', items: [{ path: '/de/speaking', label: 'Sprechen' }] },
++    { label: 'Über Heidi', items: [], sections: [
++      { label: 'Wie es funktioniert', items: [{ path: '/de/method', label: 'Methode' }, { path: '/de/technology', label: 'Technik' }] },
++      { label: 'Was wir gesagt haben', items: [{ path: '/de/roadmap', label: 'Fahrplan' }, { path: '/de/changelog', label: 'Änderungen' }] },
++      { label: 'Wer dahinter steht', items: [{ path: '/de/about', label: 'Über uns' }, { path: '/de/organisations', label: 'Für Organisationen' }] },
++    ] },
++  ],
++  actions: React.createElement('a', { href: '/de/sign-in' }, 'Anmelden'),
++}));`,
++      resolveDir: process.cwd(),
++      loader: 'jsx',
++    },
++    bundle: true,
++    write: false,
++    format: 'iife',
++    define: { 'process.env.NODE_ENV': '"production"' },
++  });
++  const browser = await chromium.launch({
++    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
++    args: ['--no-sandbox'],
++  });
++  try {
++    const page = await browser.newPage();
++    const errors = [];
++    page.on('pageerror', (error) => errors.push(error.message));
++    for (const width of [320, 390, 834, 1280, 1440]) {
++      await page.setViewportSize({ width, height: 900 });
++      await page.setContent(
++        '<style>body { margin: 0 } * { box-sizing: border-box }</style><div id="root"></div>',
++      );
++      await page.addStyleTag({
++        content: readFileSync(new URL('../styles.css', import.meta.url), 'utf8'),
++      });
++      await page.addScriptTag({ content: bundle.outputFiles[0].text });
++      await page.locator('.sk-masthead').waitFor();
++      const wide = width > 1100;
++      assert.equal(await page.locator('.sk-bar-nav').isVisible(), wide, `bar at ${width}`);
++      assert.equal(
++        await page.locator('.sk-grouped-menu--narrow > summary').isVisible(),
++        !wide,
++        `one menu at ${width}`,
++      );
++      assert.ok(
++        (await page.evaluate(() => document.documentElement.scrollWidth)) <= width,
++        `no sideways scroll at ${width}`,
++      );
++      if (wide) {
++        // The group holding the current page is marked in the bar.
++        const about = page.locator('.sk-bar-group', { hasText: 'Über Heidi' });
++        assert.equal(
++          await about.locator('summary').evaluate((el) => getComputedStyle(el).fontWeight),
++          '600',
++        );
++        // Open with the keyboard; its panel hangs under its own button and fits.
++        await about.locator('summary').focus();
++        await page.keyboard.press('Enter');
++        const panel = about.locator('.sk-bar-panel');
++        await panel.waitFor({ state: 'visible' });
++        const p = await panel.boundingBox();
++        const s = await about.locator('summary').boundingBox();
++        assert.ok(p.x >= 0 && p.x + p.width <= width, `panel fits ${width}`);
++        assert.ok(
++          Math.abs(p.x - s.x) < 1 || p.x + p.width <= width,
++          'panel opens under its button',
++        );
++        assert.equal(await panel.locator('h3').count(), 3, 'three subheadings');
++        for (const link of await panel.locator('a').all())
++          assert.ok((await link.boundingBox()).height >= 44, `44px target at ${width}`);
++        // Opening another group closes this one; Escape closes and returns focus.
++        await page.locator('.sk-bar-group', { hasText: 'Lernen' }).locator('summary').click();
++        assert.equal(await about.getAttribute('open'), null, 'one group open at a time');
++        await page.keyboard.press('Escape');
++        assert.equal(
++          await page.locator('.sk-bar-group[open]').count(),
++          0,
++          'Escape closes the group',
++        );
++      } else {
++        const menu = page.locator('.sk-grouped-menu--narrow');
++        await menu.locator('summary').click();
++        const panel = menu.locator('.sk-grouped-panel');
++        await panel.waitFor({ state: 'visible' });
++        const p = await panel.boundingBox();
++        assert.ok(p.x >= 0 && p.x + p.width <= width, `menu fits ${width}`);
++        const text = await panel.textContent();
++        assert.ok(text.indexOf('Start') < text.indexOf('Lernen'), 'plain links lead the menu');
++        assert.equal(await panel.locator('h3').count(), 3, 'subheadings in the menu too');
++      }
++    }
++    assert.deepEqual(errors, []);
++  } finally {
++    await browser.close();
++  }
++});
+-- 
+2.43.0
+

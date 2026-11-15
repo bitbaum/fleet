@@ -1,0 +1,110 @@
+From 023c36fa64a5cad3dd79cf5c3e645d59a9b01f21 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 21:26:39 +0000
+Subject: [PATCH] feat(currency): one package train a day, with an urgent lane
+
+Every trigger used to refresh the rolling update PR in every behind repo. On
+2026-11-15 chatkit released 12 times and each release fanned out to ~25 repos,
+each push running CI, browser smoke, the sweep and a deploy; 742 floor raises
+merged in the 30 days before, a quarter of all merges. Now a run inside 20 hours
+of the last run whose plan actually ran stops at its first step, so at most one
+train a day carries every package that moved. The schedules and the release
+dispatch stay as chances to run, since GitHub drops scheduled runs. A manual
+run with urgent=true skips the wait for a fix that cannot.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ .github/workflows/internal-currency.yml | 50 +++++++++++++++++++++++++
+ 1 file changed, 50 insertions(+)
+
+diff --git a/.github/workflows/internal-currency.yml b/.github/workflows/internal-currency.yml
+index 8e926ee..cc7abeb 100644
+--- a/.github/workflows/internal-currency.yml
++++ b/.github/workflows/internal-currency.yml
+@@ -54,6 +54,10 @@ on:
+         description: "Actually open the pull requests (false = print the plan only)."
+         type: boolean
+         default: true
++      urgent:
++        description: "Skip the daily train: run now even if a train already ran in the last 20 hours (a security or outage fix)."
++        type: boolean
++        default: false
+ 
+ concurrency:
+   group: internal-package-currency
+@@ -66,25 +70,71 @@ jobs:
+   plan:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
++    # Reading this workflow's own run history decides whether the train is due.
++    permissions:
++      contents: read
++      actions: read
+     outputs:
+       matrix: ${{ steps.plan.outputs.matrix }}
+       any: ${{ steps.plan.outputs.any }}
+     steps:
++      # THE DAILY TRAIN. Every trigger used to push to every behind repo: on
++      # 2026-11-15 chatkit released 12 times, and each release refreshed the
++      # rolling update PR in ~25 repos, each running CI, browser smoke, the
++      # sweep and a deploy. 742 floor raises merged in the 30 days before, a
++      # quarter of all merges, and the org was flagged by GitHub that evening.
++      # Now at most one train a day carries every package that moved. The
++      # triggers stay (schedules are dropped often, so several chances a day are
++      # kept); a run inside 20 hours of the last successful one stops here.
++      # `urgent` on a manual run is the lane for a fix that cannot wait.
++      - name: Is the daily train due?
++        id: due
++        env:
++          GH_TOKEN: ${{ github.token }}
++          URGENT: ${{ github.event_name == 'workflow_dispatch' && inputs.urgent == true }}
++        run: |
++          set -euo pipefail
++          if [ "$URGENT" = "true" ]; then
++            echo "due=true" >> "$GITHUB_OUTPUT"; echo "Urgent run: the daily train is skipped." >> "$GITHUB_STEP_SUMMARY"; exit 0
++          fi
++          since=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
++          # Only a run whose plan actually ran is a train: a run that stopped at
++          # this step also succeeds, and counting it would push the next train
++          # back forever.
++          last=""
++          for row in $(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/internal-currency.yml/runs?status=success&per_page=20" \
++              --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID} and .created_at >= \"${since}\") | \"\(.id),\(.created_at)\""); do
++            id=${row%%,*}
++            ran=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs" \
++              --jq '[.jobs[] | select(.name == "plan") | .steps[] | select(.name == "What is behind?" and .conclusion == "success")] | length')
++            if [ "${ran:-0}" != "0" ]; then last=${row#*,}; break; fi
++          done
++          if [ -n "$last" ]; then
++            echo "due=false" >> "$GITHUB_OUTPUT"
++            echo "Daily train already ran at ${last}; the next one goes 20 hours after it. Use a manual run with **urgent** for a fix that cannot wait." >> "$GITHUB_STEP_SUMMARY"
++          else
++            echo "due=true" >> "$GITHUB_OUTPUT"
++          fi
++
+       - uses: actions/checkout@v7
++        if: steps.due.outputs.due == 'true'
+ 
+       - uses: actions/setup-node@v7
++        if: steps.due.outputs.due == 'true'
+         with:
+           node-version: 24
+ 
+       # The deciding half is pure and network-free, so it is proved before it
+       # is trusted — same practice as every other audit in this directory.
+       - name: Self-test the reconciler first
++        if: steps.due.outputs.due == 'true'
+         run: |
+           node scripts/ci/test-currency-reconciler.mjs
+           node --test scripts/ci/currency-branch-policy.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
+ 
+       - name: What is behind?
+         id: plan
++        if: steps.due.outputs.due == 'true'
+         env:
+           # Only explicitly public repositories may enter this public matrix.
+           # Private consumers need automation in their own private context.
+-- 
+2.43.0
+

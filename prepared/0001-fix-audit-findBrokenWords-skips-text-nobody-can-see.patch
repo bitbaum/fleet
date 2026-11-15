@@ -1,0 +1,149 @@
+From a06f81f05aab8fb348727255c246f54ac66cca58 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 22:24:38 +0000
+Subject: [PATCH] fix(audit): findBrokenWords skips text nobody can see
+
+The inside of a closed <details> is still laid out at whatever width is left
+(22px in sitekit's closed menu), so every word in it read as cut. A text node
+whose parent fails checkVisibility() is no longer judged; open it and it is.
+Found adopting sitekit's masthead in heidi: 64 false findings per sweep.
+test/browser-audit.mjs fails without the change.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md           |  4 ++++
+ dist/audit.d.ts.map    |  2 +-
+ dist/audit.js          |  7 +++++++
+ dist/audit.js.map      |  2 +-
+ package.json           |  2 +-
+ src/audit.ts           |  7 +++++++
+ test/browser-audit.mjs | 35 +++++++++++++++++++++++++++++++++++
+ 7 files changed, 56 insertions(+), 3 deletions(-)
+ create mode 100644 test/browser-audit.mjs
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 8f9fe97..5d5ff99 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,9 @@
+ # Changelog
+ 
++## Unreleased
++
++- **`findBrokenWords` skips text nobody can see.** The inside of a closed `<details>` is still laid out, at whatever width is left (22px in sitekit's closed menu), so every word in it read as cut across two lines. Found 2026-11-15 adopting sitekit's masthead in heidi, whose responsive sweep then reported 64 false findings. A text node whose parent fails `checkVisibility()` (a closed disclosure, `display: none`, `content-visibility: hidden`) is not judged; open the disclosure and it is judged again. `test/browser-audit.mjs` checks both and fails without the change.
++
+ ## 0.45.0 — `DictationField` with no state in the app: a native form, react-hook-form
+ 
+ Owner, 2026-11-15: anywhere a person types prose there is chatkit's microphone. Forms that post natively (server actions, `name` + `defaultValue`) or use react-hook-form could not take `DictationField` without becoming client state; most of the fleet's remaining hand-made textareas are such forms.
+diff --git a/dist/audit.d.ts.map b/dist/audit.d.ts.map
+index 7bca153..4417943 100644
+--- a/dist/audit.d.ts.map
++++ b/dist/audit.d.ts.map
+@@ -1 +1 @@
+-{"version":3,"file":"audit.d.ts","sourceRoot":"","sources":["../src/audit.ts"],"names":[],"mappings":"AAAA;;;;;;;;;;;;;;GAcG;AAEH;;;;;;;;;;GAUG;AACH,wBAAgB,eAAe,CAC7B,IAAI,GAAE,UAAqB,EAC3B,OAAO,GAAE;IAAE,OAAO,CAAC,EAAE,MAAM,CAAA;CAAO,GACjC,MAAM,EAAE,CA+BV;AAED,6DAA6D;AAC7D,eAAO,MAAM,mBAAmB,EAAE,MAAmC,CAAC"}
+\ No newline at end of file
++{"version":3,"file":"audit.d.ts","sourceRoot":"","sources":["../src/audit.ts"],"names":[],"mappings":"AAAA;;;;;;;;;;;;;;GAcG;AAEH;;;;;;;;;;GAUG;AACH,wBAAgB,eAAe,CAC7B,IAAI,GAAE,UAAqB,EAC3B,OAAO,GAAE;IAAE,OAAO,CAAC,EAAE,MAAM,CAAA;CAAO,GACjC,MAAM,EAAE,CAsCV;AAED,6DAA6D;AAC7D,eAAO,MAAM,mBAAmB,EAAE,MAAmC,CAAC"}
+\ No newline at end of file
+diff --git a/dist/audit.js b/dist/audit.js
+index 03502ac..8848875 100644
+--- a/dist/audit.js
++++ b/dist/audit.js
+@@ -33,6 +33,13 @@ export function findBrokenWords(root = document, options = {}) {
+     const walker = document.createTreeWalker(root instanceof Document ? root.body : root, NodeFilter.SHOW_TEXT);
+     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+         const text = n.nodeValue ?? "";
++        // Text the reader cannot see is not text they cannot read: the inside of
++        // a closed <details> (sitekit's menus) is still laid out, at whatever
++        // width is left, and every word in it reads as cut. Found 2026-11-15
++        // adopting sitekit's masthead in heidi: 64 false findings per sweep.
++        const parent = n.parentElement;
++        if (parent && typeof parent.checkVisibility === "function" && !parent.checkVisibility())
++            continue;
+         for (const { segment: word, index, isWordLike } of words.segment(text)) {
+             if (!isWordLike || characterWrapping.test(word) || word.length > maxWord)
+                 continue;
+diff --git a/dist/audit.js.map b/dist/audit.js.map
+index 16092cd..32aa46e 100644
+--- a/dist/audit.js.map
++++ b/dist/audit.js.map
+@@ -1 +1 @@
+-{"version":3,"file":"audit.js","sourceRoot":"","sources":["../src/audit.ts"],"names":[],"mappings":"AAAA;;;;;;;;;;;;;;GAcG;AAEH;;;;;;;;;;GAUG;AACH,MAAM,UAAU,eAAe,CAC7B,OAAmB,QAAQ,EAC3B,UAAgC,EAAE;IAElC,MAAM,OAAO,GAAG,OAAO,CAAC,OAAO,IAAI,EAAE,CAAC;IACtC,MAAM,KAAK,GAAa,EAAE,CAAC;IAC3B,MAAM,IAAI,GAAG,cAAc,CAAC;IAC5B,MAAM,iBAAiB,GACrB,0EAA0E,CAAC;IAC7E,MAAM,KAAK,GAAG,IAAI,IAAI,CAAC,SAAS,CAAC,SAAS,EAAE,EAAE,WAAW,EAAE,MAAM,EAAE,CAAC,CAAC;IACrE,MAAM,MAAM,GAAG,QAAQ,CAAC,gBAAgB,CACtC,IAAI,YAAY,QAAQ,CAAC,CAAC,CAAC,IAAI,CAAC,IAAI,CAAC,CAAC,CAAE,IAAa,EACrD,UAAU,CAAC,SAAS,CACrB,CAAC;IACF,KAAK,IAAI,CAAC,GAAG,MAAM,CAAC,QAAQ,EAAE,EAAE,CAAC,EAAE,CAAC,GAAG,MAAM,CAAC,QAAQ,EAAE,EAAE,CAAC;QACzD,MAAM,IAAI,GAAG,CAAC,CAAC,SAAS,IAAI,EAAE,CAAC;QAC/B,KAAK,MAAM,EAAE,OAAO,EAAE,IAAI,EAAE,KAAK,EAAE,UAAU,EAAE,IAAI,KAAK,CAAC,OAAO,CAAC,IAAI,CAAC,EAAE,CAAC;YACvE,IAAI,CAAC,UAAU,IAAI,iBAAiB,CAAC,IAAI,CAAC,IAAI,CAAC,IAAI,IAAI,CAAC,MAAM,GAAG,OAAO;gBAAE,SAAS;YACnF,IACE,IAAI,CAAC,IAAI,CAAC,IAAI,CAAC;gBACf,IAAI,CAAC,IAAI,CAAC,IAAI,CAAC,KAAK,GAAG,CAAC,CAAC,IAAI,EAAE,CAAC;gBAChC,IAAI,CAAC,IAAI,CAAC,IAAI,CAAC,KAAK,GAAG,IAAI,CAAC,MAAM,CAAC,IAAI,EAAE,CAAC;gBAE1C,SAAS;YACX,MAAM,KAAK,GAAG,QAAQ,CAAC,WAAW,EAAE,CAAC;YACrC,KAAK,CAAC,QAAQ,CAAC,CAAC,EAAE,KAAK,CAAC,CAAC;YACzB,KAAK,CAAC,MAAM,CAAC,CAAC,EAAE,KAAK,GAAG,IAAI,CAAC,MAAM,CAAC,CAAC;YACrC,MAAM,IAAI,GAAG,KAAK,CAAC,IAAI,CAAC,KAAK,CAAC,cAAc,EAAE,CAAC;iBAC5C,MAAM,CAAC,CAAC,CAAC,EAAE,EAAE,CAAC,CAAC,CAAC,KAAK,GAAG,CAAC,CAAC;iBAC1B,GAAG,CAAC,CAAC,CAAC,EAAE,EAAE,CAAC,IAAI,CAAC,KAAK,CAAC,CAAC,CAAC,GAAG,CAAC,CAAC,CAAC;YACjC,IAAI,IAAI,CAAC,MAAM,GAAG,CAAC,IAAI,IAAI,CAAC,GAAG,CAAC,GAAG,IAAI,CAAC,GAAG,IAAI,CAAC,GAAG,CAAC,GAAG,IAAI,CAAC,GAAG,CAAC;gBAAE,KAAK,CAAC,IAAI,CAAC,IAAI,CAAC,CAAC;QACrF,CAAC;IACH,CAAC;IACD,OAAO,KAAK,CAAC;AACf,CAAC;AAED,6DAA6D;AAC7D,MAAM,CAAC,MAAM,mBAAmB,GAAW,eAAe,CAAC,QAAQ,EAAE,CAAC"}
+\ No newline at end of file
++{"version":3,"file":"audit.js","sourceRoot":"","sources":["../src/audit.ts"],"names":[],"mappings":"AAAA;;;;;;;;;;;;;;GAcG;AAEH;;;;;;;;;;GAUG;AACH,MAAM,UAAU,eAAe,CAC7B,OAAmB,QAAQ,EAC3B,UAAgC,EAAE;IAElC,MAAM,OAAO,GAAG,OAAO,CAAC,OAAO,IAAI,EAAE,CAAC;IACtC,MAAM,KAAK,GAAa,EAAE,CAAC;IAC3B,MAAM,IAAI,GAAG,cAAc,CAAC;IAC5B,MAAM,iBAAiB,GACrB,0EAA0E,CAAC;IAC7E,MAAM,KAAK,GAAG,IAAI,IAAI,CAAC,SAAS,CAAC,SAAS,EAAE,EAAE,WAAW,EAAE,MAAM,EAAE,CAAC,CAAC;IACrE,MAAM,MAAM,GAAG,QAAQ,CAAC,gBAAgB,CACtC,IAAI,YAAY,QAAQ,CAAC,CAAC,CAAC,IAAI,CAAC,IAAI,CAAC,CAAC,CAAE,IAAa,EACrD,UAAU,CAAC,SAAS,CACrB,CAAC;IACF,KAAK,IAAI,CAAC,GAAG,MAAM,CAAC,QAAQ,EAAE,EAAE,CAAC,EAAE,CAAC,GAAG,MAAM,CAAC,QAAQ,EAAE,EAAE,CAAC;QACzD,MAAM,IAAI,GAAG,CAAC,CAAC,SAAS,IAAI,EAAE,CAAC;QAC/B,yEAAyE;QACzE,sEAAsE;QACtE,qEAAqE;QACrE,qEAAqE;QACrE,MAAM,MAAM,GAAG,CAAC,CAAC,aAAa,CAAC;QAC/B,IAAI,MAAM,IAAI,OAAO,MAAM,CAAC,eAAe,KAAK,UAAU,IAAI,CAAC,MAAM,CAAC,eAAe,EAAE;YACrF,SAAS;QACX,KAAK,MAAM,EAAE,OAAO,EAAE,IAAI,EAAE,KAAK,EAAE,UAAU,EAAE,IAAI,KAAK,CAAC,OAAO,CAAC,IAAI,CAAC,EAAE,CAAC;YACvE,IAAI,CAAC,UAAU,IAAI,iBAAiB,CAAC,IAAI,CAAC,IAAI,CAAC,IAAI,IAAI,CAAC,MAAM,GAAG,OAAO;gBAAE,SAAS;YACnF,IACE,IAAI,CAAC,IAAI,CAAC,IAAI,CAAC;gBACf,IAAI,CAAC,IAAI,CAAC,IAAI,CAAC,KAAK,GAAG,CAAC,CAAC,IAAI,EAAE,CAAC;gBAChC,IAAI,CAAC,IAAI,CAAC,IAAI,CAAC,KAAK,GAAG,IAAI,CAAC,MAAM,CAAC,IAAI,EAAE,CAAC;gBAE1C,SAAS;YACX,MAAM,KAAK,GAAG,QAAQ,CAAC,WAAW,EAAE,CAAC;YACrC,KAAK,CAAC,QAAQ,CAAC,CAAC,EAAE,KAAK,CAAC,CAAC;YACzB,KAAK,CAAC,MAAM,CAAC,CAAC,EAAE,KAAK,GAAG,IAAI,CAAC,MAAM,CAAC,CAAC;YACrC,MAAM,IAAI,GAAG,KAAK,CAAC,IAAI,CAAC,KAAK,CAAC,cAAc,EAAE,CAAC;iBAC5C,MAAM,CAAC,CAAC,CAAC,EAAE,EAAE,CAAC,CAAC,CAAC,KAAK,GAAG,CAAC,CAAC;iBAC1B,GAAG,CAAC,CAAC,CAAC,EAAE,EAAE,CAAC,IAAI,CAAC,KAAK,CAAC,CAAC,CAAC,GAAG,CAAC,CAAC,CAAC;YACjC,IAAI,IAAI,CAAC,MAAM,GAAG,CAAC,IAAI,IAAI,CAAC,GAAG,CAAC,GAAG,IAAI,CAAC,GAAG,IAAI,CAAC,GAAG,CAAC,GAAG,IAAI,CAAC,GAAG,CAAC;gBAAE,KAAK,CAAC,IAAI,CAAC,IAAI,CAAC,CAAC;QACrF,CAAC;IACH,CAAC;IACD,OAAO,KAAK,CAAC;AACf,CAAC;AAED,6DAA6D;AAC7D,MAAM,CAAC,MAAM,mBAAmB,GAAW,eAAe,CAAC,QAAQ,EAAE,CAAC"}
+\ No newline at end of file
+diff --git a/package.json b/package.json
+index 5e6fe62..5ecf786 100644
+--- a/package.json
++++ b/package.json
+@@ -90,7 +90,7 @@
+     "format": "prettier --write .",
+     "format:check": "prettier --check .",
+     "demo": "esbuild demo/demo.tsx --bundle --jsx=automatic --format=iife --define:process.env.NODE_ENV='\"production\"' --outfile=demo/dist/demo.js --log-level=warning && esbuild demo/demo.tsx --bundle --jsx=automatic --format=iife --define:process.env.NODE_ENV='\"development\"' --outfile=demo/dist/demo-dev.js --log-level=warning",
+-    "test:browser": "pnpm run demo && node test/browser.mjs && node test/browser-scroll.mjs && node test/browser-app.mjs && node test/browser-pdf.mjs && node test/browser-field.mjs && node test/browser-messenger.mjs && node test/browser-voice.mjs"
++    "test:browser": "pnpm run demo && node test/browser.mjs && node test/browser-scroll.mjs && node test/browser-app.mjs && node test/browser-pdf.mjs && node test/browser-field.mjs && node test/browser-messenger.mjs && node test/browser-voice.mjs && node test/browser-audit.mjs"
+   },
+   "devDependencies": {
+     "@bitbaum/design-tokens": "^1.7.1",
+diff --git a/src/audit.ts b/src/audit.ts
+index 4452e6b..f3a2c7f 100644
+--- a/src/audit.ts
++++ b/src/audit.ts
+@@ -41,6 +41,13 @@ export function findBrokenWords(
+   );
+   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+     const text = n.nodeValue ?? "";
++    // Text the reader cannot see is not text they cannot read: the inside of
++    // a closed <details> (sitekit's menus) is still laid out, at whatever
++    // width is left, and every word in it reads as cut. Found 2026-11-15
++    // adopting sitekit's masthead in heidi: 64 false findings per sweep.
++    const parent = n.parentElement;
++    if (parent && typeof parent.checkVisibility === "function" && !parent.checkVisibility())
++      continue;
+     for (const { segment: word, index, isWordLike } of words.segment(text)) {
+       if (!isWordLike || characterWrapping.test(word) || word.length > maxWord) continue;
+       if (
+diff --git a/test/browser-audit.mjs b/test/browser-audit.mjs
+new file mode 100644
+index 0000000..820da51
+--- /dev/null
++++ b/test/browser-audit.mjs
+@@ -0,0 +1,35 @@
++// findBrokenWords in a real browser: it still finds a word drawn across two
++// lines, and it ignores text nobody can see. The second half is the
++// regression: the inside of a closed <details> is laid out at whatever width
++// is left (22px in sitekit's closed menu, measured 2026-11-15), so every word
++// in it read as cut, and heidi's responsive sweep reported 64 false findings.
++//
++//   pnpm run build && node test/browser-audit.mjs
++import assert from "node:assert/strict";
++import { chromium } from "playwright";
++import { BROKEN_WORDS_SOURCE } from "../dist/audit.js";
++
++const browser = await chromium.launch({
++  executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
++  args: ["--no-sandbox"],
++});
++try {
++  const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
++  await page.setContent(`<!doctype html><body style="margin:0;font:16px sans-serif">
++    <div id="seen" style="width:22px;overflow-wrap:anywhere">Schwiizerdütsch</div>
++    <details id="closed"><summary>Menü</summary>
++      <div style="width:22px;overflow-wrap:anywhere">Situationen Grammatik</div>
++    </details>
++    <div id="none" style="display:none;width:22px;overflow-wrap:anywhere">Wortschatz</div>
++  </body>`);
++  const found = await page.evaluate(`(${BROKEN_WORDS_SOURCE})(document.body)`);
++  assert.deepEqual(found, ["Schwiizerdütsch"], "a visible cut word is found; hidden text is not");
++
++  // Opened, the same words are on screen, so they are judged again.
++  await page.click("summary");
++  const open = await page.evaluate(`(${BROKEN_WORDS_SOURCE})(document.body)`);
++  assert.ok(open.includes("Situationen"), "an open disclosure's words are judged");
++  console.log("browser-audit: ok");
++} finally {
++  await browser.close();
++}
+-- 
+2.43.0
+

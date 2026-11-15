@@ -1,0 +1,69 @@
+From 2669c60a2370618fc3e741d70a0baa11eaaf43d4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 21:27:47 +0000
+Subject: [PATCH] fix(deploy): take the deploy tooling from the box when GitHub
+ will not serve it
+
+selfhost-deploy.yml cloned bitbaum/loki anonymously for its scripts. On
+2026-11-15 GitHub hid the bitbaum org, and an anonymous clone of a hidden org
+fails, which stops every app's deploy at its second step. A failed clone now
+only warns; after SSH is set up, the same scripts/hetzner tree is taken from the
+box's own Loki checkout, and the deploy fails only if neither source serves it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ .github/workflows/selfhost-deploy.yml | 28 +++++++++++++++++++++++++--
+ 1 file changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/selfhost-deploy.yml b/.github/workflows/selfhost-deploy.yml
+index 7aac9e7..1d01523 100644
+--- a/.github/workflows/selfhost-deploy.yml
++++ b/.github/workflows/selfhost-deploy.yml
+@@ -95,10 +95,18 @@ jobs:
+       # Cloned rather than checked out: actions/checkout can only write inside
+       # the workspace, and a second repo there would end up inside the app's own
+       # build/lint globs.
++      #
++      # The clone is anonymous. On 2026-11-15 GitHub hid the bitbaum org, and an
++      # anonymous clone of a hidden org fails, which would stop every deploy. So a
++      # failed clone is not fatal here: the next step after SSH takes the same
++      # scripts from the box's own Loki checkout instead.
+       - name: Fetch fleet tooling
+         run: |
+-          git clone --quiet --depth 1 https://github.com/bitbaum/loki.git "$RUNNER_TEMP/fleet-tooling"
+-          echo "tooling at $(git -C "$RUNNER_TEMP/fleet-tooling" rev-parse --short HEAD)"
++          if git clone --quiet --depth 1 https://github.com/bitbaum/loki.git "$RUNNER_TEMP/fleet-tooling"; then
++            echo "tooling at $(git -C "$RUNNER_TEMP/fleet-tooling" rev-parse --short HEAD)"
++          else
++            echo "::warning::could not clone bitbaum/loki anonymously; the deploy tooling will come from the box"
++          fi
+ 
+       - name: Setup SSH
+         env:
+@@ -121,6 +129,22 @@ jobs:
+           ssh-keyscan -H "$IP" >> ~/.ssh/known_hosts 2>/dev/null
+           ssh -o BatchMode=yes "ubuntu@$IP" 'echo "ssh to $(hostname) ok"'
+ 
++      - name: Fetch fleet tooling from the box (when GitHub would not serve it)
++        env:
++          IP: ${{ vars.HETZNER_IP }}
++        run: |
++          set -euo pipefail
++          if [ -f "$RUNNER_TEMP/fleet-tooling/scripts/hetzner/lib.sh" ]; then
++            echo "tooling came from GitHub"; exit 0
++          fi
++          mkdir -p "$RUNNER_TEMP/fleet-tooling"
++          ssh -o BatchMode=yes "ubuntu@$IP" 'tar -C /home/ubuntu/dev/loki -cz scripts/hetzner' \
++            | tar -xz -C "$RUNNER_TEMP/fleet-tooling"
++          [ -f "$RUNNER_TEMP/fleet-tooling/scripts/hetzner/lib.sh" ] \
++            || { echo "::error::neither GitHub nor the box served the deploy tooling"; exit 1; }
++          rev=$(ssh -o BatchMode=yes "ubuntu@$IP" 'git -C /home/ubuntu/dev/loki rev-parse --short HEAD' || echo unknown)
++          echo "::notice::deploy tooling taken from the box's Loki checkout at ${rev}"
++
+       - name: Resolve app from manifest
+         id: app
+         run: |
+-- 
+2.43.0
+
