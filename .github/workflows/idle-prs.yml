@@ -1,0 +1,40 @@
+# Idle pull requests — scripts/ci/idle-pr-report.mjs says why and what counts.
+#
+# Report only until the owner sets the repository variable IDLE_PR_CLOSE=1
+# (Settings → Secrets and variables → Actions → Variables). Read a few daily
+# reports first: agents push under the owner's account, so the rule judges
+# activity, not authorship.
+name: Idle PRs
+
+on:
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: idle-prs
+  cancel-in-progress: true
+
+jobs:
+  idle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: The rule still keeps what it should
+        run: node --test scripts/ci/idle-pr-report.test.mjs
+
+      - name: Idle PRs across the org
+        env:
+          # Searching and closing PRs in other repos needs FLEET_PAT.
+          GH_TOKEN: ${{ secrets.FLEET_PAT }}
+          CLOSE: ${{ vars.IDLE_PR_CLOSE == '1' && '--close' || '' }}
+        run: node scripts/ci/idle-pr-report.mjs $CLOSE | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"

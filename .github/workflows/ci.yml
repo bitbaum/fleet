@@ -229,6 +229,9 @@ jobs:
       - name: Generated PR ownership and workflow admission
         run: node --test scripts/ci/generated-pr.test.mjs
 
+      - name: Idle PRs are judged by activity, and kept when they say so
+        run: node --test scripts/ci/idle-pr-report.test.mjs
+
       - name: Registry publication concurrency and recovery
         run: node --test scripts/ci/publish-package-registry.test.mjs
 
