@@ -1,31 +1,31 @@
 {
-  "generatedAt": "2026-11-14T11:42:56.860Z",
+  "generatedAt": "2026-11-15T12:12:15.603Z",
   "org": "bitbaum",
   "current": {
-    "date": "2026-11-14",
+    "date": "2026-11-15",
     "stars": 3,
     "forks": 1,
     "downloads": {
-      "lastMonth": 128838,
+      "lastMonth": 138022,
       "byPackage": {
-        "@bitbaum/design-tokens": 10272,
-        "@bitbaum/mail-kit": 13710,
-        "@bitbaum/accountkit": 16340,
-        "@bitbaum/ai-kit": 15624,
-        "@bitbaum/chatkit": 19638,
-        "@bitbaum/bip-kit": 1978,
-        "@bitbaum/limitkit": 1315,
-        "@bitbaum/whenkit": 6445,
-        "@bitbaum/chartkit": 5887,
-        "@bitbaum/listkit": 4881,
-        "@bitbaum/searchkit": 6095,
-        "ai-forms": 12851,
-        "@bitbaum/sitekit": 5232,
-        "@bitbaum/threadkit": 1796,
-        "@bitbaum/geo-kit": 3976,
-        "@bitbaum/writingkit": 712,
-        "@bitbaum/speechkit": 904,
-        "@bitbaum/paykit": 1182
+        "@bitbaum/design-tokens": 10996,
+        "@bitbaum/mail-kit": 14470,
+        "@bitbaum/accountkit": 17558,
+        "@bitbaum/ai-kit": 16610,
+        "@bitbaum/chatkit": 20818,
+        "@bitbaum/bip-kit": 2406,
+        "@bitbaum/limitkit": 1646,
+        "@bitbaum/whenkit": 6859,
+        "@bitbaum/chartkit": 6264,
+        "@bitbaum/listkit": 5212,
+        "@bitbaum/searchkit": 6451,
+        "ai-forms": 13575,
+        "@bitbaum/sitekit": 5449,
+        "@bitbaum/threadkit": 2507,
+        "@bitbaum/geo-kit": 4130,
+        "@bitbaum/writingkit": 833,
+        "@bitbaum/speechkit": 934,
+        "@bitbaum/paykit": 1304
       }
     },
     "clients": {
@@ -427,6 +427,15 @@
       "stars": 3,
       "forks": 1,
       "downloads": 128838,
+      "payingClients": 0,
+      "mrrChf": 0,
+      "originatorSharePaid": 0
+    },
+    {
+      "date": "2026-11-15",
+      "stars": 3,
+      "forks": 1,
+      "downloads": 138022,
       "payingClients": 0,
       "mrrChf": 0,
       "originatorSharePaid": 0
