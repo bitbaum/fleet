@@ -1,0 +1,45 @@
+From dfdabced13e50ca093c21e58a6e3a21b69471b79 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 23:24:23 +0000
+Subject: [PATCH] chore(plan): record Solon's local chrome honestly; what
+ sitekit must gain
+
+The fleet experience audit is learning to read kebab-case file names, and then
+counts navigation.tsx and footer.tsx: 2 against Solon's implicit ceiling of 0.
+The count is not new, only newly seen, so the ceiling records it (2) and the
+shell block says what replaces it: sitekit featured panels and an over-photo
+appearance, then SiteMasthead and SiteFooter with render.spec.ts passing.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ package-plan.json | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/package-plan.json b/package-plan.json
+index 33d48c5..ef99baa 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -6,8 +6,8 @@
+       "bindings": [],
+       "gap": {
+         "owner": "fleet-remediation",
+-        "reason": "Existing product header/footer still render locally. Migrate through shared slots in a separate UI wave; do not couple account recovery with a shell replacement.",
+-        "replacementCondition": "Shared renderer/theme adopted and browser/domain fixtures pass in its own UI wave."
++"reason": "navigation.tsx and footer.tsx render locally. Solon's header has full-width panels with a featured page and its photograph, turns transparent over a page's photograph, and carries the Find palette, the theme toggle and sign-in; sitekit 0.8's masthead has grouped dropdowns and host slots but neither featured panels nor an over-photo mode.",
++        "replacementCondition": "sitekit gains a featured item (image, title, line) per group panel and an over-photo appearance; then navigation.tsx and footer.tsx become SiteMasthead and SiteFooter, tests/e2e/render.spec.ts passes, and localChrome returns to 0."
+       }
+     },
+     "identity": {
+@@ -92,7 +92,7 @@
+     }
+   },
+   "experience": {
+-    "ceiling": {}
++    "ceiling": { "localChrome": 2 }
+   },
+   "productOwned": {
+     "domain": "Governance, legal sources, evidence and law-specific prompts remain Solon domain behavior."
+-- 
+2.43.0
+

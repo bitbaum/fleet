@@ -1,0 +1,159 @@
+From 3639740a6db9db6e9a1fcb2ca1bafe580ac970ff Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 23:23:32 +0000
+Subject: [PATCH] feat(local): fan-out, one change across many repositories in
+ one session
+
+scripts/local/fan-out.sh clones each named repository, runs one command in
+it, and opens one PR per repository that changed; a dry run by default, and
+paced (--pause, 60 s between pushes) so a fan-out is never a burst. On
+2026-11-15 one component swap took 24 sessions and 24 PRs. Tested against
+local bare repositories and a fake gh (test-fan-out.sh, in CI).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ .github/workflows/ci.yml      |  3 ++
+ scripts/local/fan-out.sh      | 65 +++++++++++++++++++++++++++++++++++
+ scripts/local/test-fan-out.sh | 43 +++++++++++++++++++++++
+ 3 files changed, 111 insertions(+)
+ create mode 100755 scripts/local/fan-out.sh
+ create mode 100755 scripts/local/test-fan-out.sh
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 002abb3..ac95a9c 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -229,6 +229,9 @@ jobs:
+       - name: Generated PR ownership and workflow admission
+         run: node --test scripts/ci/generated-pr.test.mjs
+ 
++      - name: One change across many repositories, paced and dry by default
++        run: bash scripts/local/test-fan-out.sh
++
+       - name: Registry publication concurrency and recovery
+         run: node --test scripts/ci/publish-package-registry.test.mjs
+ 
+diff --git a/scripts/local/fan-out.sh b/scripts/local/fan-out.sh
+new file mode 100755
+index 0000000..4602c0e
+--- /dev/null
++++ b/scripts/local/fan-out.sh
+@@ -0,0 +1,65 @@
++#!/usr/bin/env bash
++#
++# One change, many repositories, one session: clone each, run a command in it,
++# and open one pull request per repository that changed. On 2026-11-15 one
++# component swap (chatkit's DictationField) took 24 agent sessions and 24 PRs,
++# each session rediscovering the same steps; this is the one session.
++#
++#   scripts/local/fan-out.sh --branch b --title "t" [--body-file f] \
++#       [--owner bitbaum] [--pause 60] [--go] --repos "heidi solon …" -- <command…>
++#
++# The command runs inside each fresh clone with REPO set to its name. A repo
++# where it changes nothing is skipped; one where it fails is reported and left
++# alone. Without --go nothing is pushed: each repo's diff is summarised, so the
++# change can be read before anything leaves this machine.
++#
++# PACED ON PURPOSE (--pause, default 60 seconds between pushes). The evening
++# the org was flagged it had merged ~290 PRs that day; a fan-out that pushes
++# thirty branches in thirty seconds is the shape abuse detection looks for.
++# Each PR then merges through its own repository's sweep, like any other.
++set -euo pipefail
++OWNER=bitbaum; BRANCH=""; TITLE=""; BODY_FILE=""; PAUSE=60; GO=0; REPOS=""
++while [ $# -gt 0 ]; do
++  case "$1" in
++    --owner) OWNER="$2"; shift 2 ;;
++    --branch) BRANCH="$2"; shift 2 ;;
++    --title) TITLE="$2"; shift 2 ;;
++    --body-file) BODY_FILE="$2"; shift 2 ;;
++    --pause) PAUSE="$2"; shift 2 ;;
++    --repos) REPOS="$2"; shift 2 ;;
++    --go) GO=1; shift ;;
++    --) shift; break ;;
++    *) echo "unknown argument: $1" >&2; exit 2 ;;
++  esac
++done
++[ -n "$BRANCH" ] && [ -n "$TITLE" ] && [ -n "$REPOS" ] && [ $# -gt 0 ] \
++  || { sed -n '2,20p' "$0" >&2; exit 2; }
++[[ "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "branch name has odd characters" >&2; exit 2; }
++CLONE_BASE="${FAN_OUT_CLONE_BASE:-https://github.com}"
++WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
++changed=(); skipped=(); failed=(); pushed=0
++for repo in $REPOS; do
++  dir="$WORK/$repo"
++  if ! git clone -q --depth 50 "$CLONE_BASE/$OWNER/$repo" "$dir" 2>"$WORK/$repo.err"; then
++    failed+=("$repo: clone failed ($(tail -1 "$WORK/$repo.err"))"); continue
++  fi
++  git -C "$dir" checkout -q -b "$BRANCH"
++  if ! (cd "$dir" && REPO="$repo" "$@") >"$WORK/$repo.log" 2>&1; then
++    failed+=("$repo: command failed (last line: $(tail -1 "$WORK/$repo.log"))"); continue
++  fi
++  if [ -z "$(git -C "$dir" status --porcelain)" ]; then skipped+=("$repo"); continue; fi
++  git -C "$dir" add -A
++  git -C "$dir" commit -q -m "$TITLE"
++  changed+=("$repo: $(git -C "$dir" show --stat --format= HEAD | tail -1 | sed 's/^ *//')")
++  [ "$GO" = 1 ] || continue
++  [ "$pushed" -gt 0 ] && sleep "$PAUSE"
++  git -C "$dir" push -q -u origin "$BRANCH"
++  gh pr create --repo "$OWNER/$repo" --head "$BRANCH" --title "$TITLE" \
++    ${BODY_FILE:+--body-file "$BODY_FILE"} ${BODY_FILE:---body "$TITLE"} >/dev/null
++  pushed=$((pushed + 1))
++done
++echo "changed (${#changed[@]}):"; printf '  %s\n' "${changed[@]+"${changed[@]}"}"
++echo "nothing to change (${#skipped[@]}): ${skipped[*]+"${skipped[*]}"}"
++echo "failed (${#failed[@]}):"; printf '  %s\n' "${failed[@]+"${failed[@]}"}"
++[ "$GO" = 1 ] && echo "pull requests opened: $pushed" || echo "dry run: nothing pushed (add --go)"
++[ "${#failed[@]}" -eq 0 ]
+diff --git a/scripts/local/test-fan-out.sh b/scripts/local/test-fan-out.sh
+new file mode 100755
+index 0000000..76051b7
+--- /dev/null
++++ b/scripts/local/test-fan-out.sh
+@@ -0,0 +1,43 @@
++#!/usr/bin/env bash
++# fan-out.sh against local bare repositories and a fake gh: no network.
++set -euo pipefail
++HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
++W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
++pass=0; fail=0
++ok() { pass=$((pass + 1)); printf '  ✓ %s\n' "$1"; }
++bad() { fail=$((fail + 1)); printf '  ✗ %s\n' "$1"; }
++mkdir -p "$W/remote/acme" "$W/bin"
++for r in one two three; do
++  git init -q --bare "$W/remote/acme/$r"
++  git clone -q "$W/remote/acme/$r" "$W/seed-$r" 2>/dev/null
++  ( cd "$W/seed-$r" && git config user.email t@t && git config user.name t \
++    && printf 'old\n' > note.txt && { [ "$r" = three ] && printf 'new\n' > note.txt || true; } \
++    && git add -A && git commit -qm init && git push -q origin HEAD:main 2>/dev/null )
++  git -C "$W/remote/acme/$r" symbolic-ref HEAD refs/heads/main
++done
++printf '#!/usr/bin/env bash\necho "$*" >> "%s/gh.log"\n' "$W" > "$W/bin/gh"; chmod +x "$W/bin/gh"
++export PATH="$W/bin:$PATH" FAN_OUT_CLONE_BASE="file://$W/remote" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
++change='sed -i s/old/new/ note.txt'
++
++echo "fan-out"
++out=$(bash "$HERE/fan-out.sh" --owner acme --branch fix/note --title "fix: note" --repos "one two three" -- sh -c "$change")
++grep -q 'changed (2)' <<<"$out" && grep -q 'nothing to change (1): three' <<<"$out" && grep -q 'dry run' <<<"$out" \
++  && [ ! -s "$W/gh.log" ] && ! git -C "$W/remote/acme/one" rev-parse -q --verify fix/note >/dev/null \
++  && ok "a dry run changes two, skips the one already done, pushes nothing" || bad "dry run: $out"
++
++out=$(bash "$HERE/fan-out.sh" --owner acme --branch fix/note --title "fix: note" --pause 0 --go --repos "one two three" -- sh -c "$change")
++[ "$(grep -c 'pr create' "$W/gh.log")" -eq 2 ] && git -C "$W/remote/acme/one" rev-parse -q --verify fix/note >/dev/null \
++  && grep -q 'pull requests opened: 2' <<<"$out" \
++  && ok "--go pushes each changed repo's branch and opens one PR each" || bad "go: $out"
++
++if out=$(bash "$HERE/fan-out.sh" --owner acme --branch fix/x --title x --repos "one nope" -- sh -c "exit 0" 2>&1); then
++  bad "a missing repo should make the run fail"
++else
++  grep -q 'nope: clone failed' <<<"$out" && ok "a repo that cannot be cloned is reported, the others still run" || bad "$out"
++fi
++if out=$(bash "$HERE/fan-out.sh" --owner acme --branch fix/y --title y --repos "one" -- sh -c "echo boom; exit 3" 2>&1); then
++  bad "a failing command should make the run fail"
++else
++  grep -q 'one: command failed (last line: boom)' <<<"$out" && ok "a failing command is reported with its last line" || bad "$out"
++fi
++echo; echo "passed $pass, failed $fail"; [ "$fail" -eq 0 ]
+-- 
+2.43.0
+
