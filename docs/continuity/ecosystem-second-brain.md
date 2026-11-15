@@ -110,6 +110,15 @@ establishes the merge stage. The visual preview is a concept, not an app
 deployment. Do not repeat publication or local checks unless a change or a
 failure requires it.
 
+Subsequent observation: PR #542 merged as
+`7fffc1595318037b6bfb00067523f2e1c67b2bdf`. That documentation batch is closed.
+The next question from the owner concerns placement: Bitbaum, OrangeCat or Loki.
+The recommendation, with inspected source references, is in the design note's
+Placement recommendation section: Loki hosts the private working map first;
+Bitbaum and OrangeCat show appropriate projections while owning their existing
+experiences and records. This remains a proposal, not an accepted user decision.
+The current documentation branch is `docs/second-brain-placement`.
+
 Local preparation checks completed: fleet docs-truth audit and git diff check;
 the interactive concept was exercised in Chromium at widths 1024, 390 and
 320, checking selection, evidence details, view switching, node overlap,
