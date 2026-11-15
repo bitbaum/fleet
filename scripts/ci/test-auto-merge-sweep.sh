@@ -158,7 +158,7 @@ esac
 FAKE
   chmod +x "$dir/gh"
 
-  printf '#!/bin/sh\nexit %s\n' "${RS_ROLLOUT:-0}" > "$dir/rollout"
+  printf '#!/bin/sh\necho "%s"\nexit %s\n' "${RS_ROLLOUT_OUT:-}" "${RS_ROLLOUT:-0}" > "$dir/rollout"
   chmod +x "$dir/rollout"
   local out status
   out=$(PATH="$dir:$PATH" GH_REPO=bitbaum/fixture BASE_BRANCH=main \
@@ -898,6 +898,20 @@ for receipt in 1 2; do
       || no "rollout gate exit $receipt holds a green PR"
   fi
 done
+# A hold is said on the PR, with the gate's reason, once per head and reason.
+if RS_ROLLOUT=2 RS_ROLLOUT_OUT='Rollout evidence unavailable: bitbaum/kivvi: deployment receipt returned HTTP 404' \
+  RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(grep -c '^pr comment' "$GH_LOG")" -eq 1 ] && grep -q 'redeploy the canary' "$GH_LOG" \
+    && grep -q 'receipt returned HTTP 404' "$GH_LOG" \
+    && ok 'a rollout hold tells the PR why and what to do' \
+    || no 'a rollout hold tells the PR why and what to do'
+fi
+if RS_ROLLOUT=2 RS_ROLLOUT_OUT='waiting for canary' RS_DOCS_COMMENTS=1 \
+  RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+  [ "$(grep -c '^pr comment' "$GH_LOG")" -eq 0 ] && [ "$(merges)" -eq 0 ] \
+    && ok 'the same rollout hold is not commented twice' \
+    || no 'the same rollout hold is not commented twice'
+fi
 
 # ── Verdict: LAST, so it counts every test above and IS the exit status ──────
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
