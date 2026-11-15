@@ -1,0 +1,1166 @@
+From efffd6c378c5605724322f3f3424058cddf2e623 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 23:17:08 +0000
+Subject: [PATCH] feat(ci): fleet workflows prefer a short-lived GitHub App
+ token
+
+Each job that used secrets.FLEET_PAT first mints an app token when
+vars.FLEET_APP_ID is set and uses it, falling back to FLEET_PAT otherwise, so
+nothing changes until the owner creates the app (docs/fleet-app-token.md).
+FLEET_PAT is one person's token over every repository; an app token lasts an
+hour and carries only the app's permissions. 56 uses in 31 workflows;
+actionlint reports nothing on main or here.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ .github/workflows/agent-rules-sync.yml       | 22 ++++++++++++--
+ .github/workflows/app-repos.yml              | 11 ++++++-
+ .github/workflows/app-required-checks.yml    | 11 ++++++-
+ .github/workflows/audit-health.yml           | 11 ++++++-
+ .github/workflows/auto-merge.yml             | 11 ++++++-
+ .github/workflows/branch-policy-evidence.yml | 13 ++++++--
+ .github/workflows/bus-factor.yml             | 11 ++++++-
+ .github/workflows/business-facts.yml         | 11 ++++++-
+ .github/workflows/cicd-hygiene.yml           | 13 ++++++--
+ .github/workflows/dependabot-alerts.yml      | 15 +++++++--
+ .github/workflows/deploy-freshness.yml       | 13 ++++++--
+ .github/workflows/deploy-reconciler.yml      | 13 ++++++--
+ .github/workflows/docs-truth.yml             | 11 ++++++-
+ .github/workflows/entity-drift.yml           | 11 ++++++-
+ .github/workflows/google-fonts.yml           | 11 ++++++-
+ .github/workflows/hardcoded-values.yml       | 11 ++++++-
+ .github/workflows/hosted-supabase.yml        | 11 ++++++-
+ .github/workflows/internal-currency.yml      | 24 +++++++++++++--
+ .github/workflows/nav-contract.yml           | 11 ++++++-
+ .github/workflows/org-drift.yml              | 11 ++++++-
+ .github/workflows/origin-proof.yml           | 17 ++++++++---
+ .github/workflows/package-canaries.yml       | 11 ++++++-
+ .github/workflows/package-repos.yml          | 15 +++++++--
+ .github/workflows/readings.yml               | 15 +++++++--
+ .github/workflows/render-sweep.yml           | 11 ++++++-
+ .github/workflows/repo-metadata.yml          | 13 ++++++--
+ .github/workflows/secret-in-response.yml     | 11 ++++++-
+ .github/workflows/shared-inventory.yml       | 25 ++++++++++-----
+ .github/workflows/sweep-wake.yml             | 11 ++++++-
+ .github/workflows/verify-floor.yml           | 11 ++++++-
+ .github/workflows/version-currency.yml       | 13 ++++++--
+ docs/fleet-app-token.md                      | 32 ++++++++++++++++++++
+ 32 files changed, 385 insertions(+), 56 deletions(-)
+ create mode 100644 docs/fleet-app-token.md
+
+diff --git a/.github/workflows/agent-rules-sync.yml b/.github/workflows/agent-rules-sync.yml
+index 898bcef..b28606d 100644
+--- a/.github/workflows/agent-rules-sync.yml
++++ b/.github/workflows/agent-rules-sync.yml
+@@ -42,6 +42,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - uses: actions/setup-node@v7
+         with:
+@@ -53,7 +62,7 @@ jobs:
+           node scripts/packages/test-sync-agent-rules.mjs
+       - name: Does any repo's agent-file set drift from the one shape?
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/agent-files-audit.mjs --check
+ 
+   sync:
+@@ -61,13 +70,22 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 30
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - uses: actions/setup-node@v7
+         with:
+           node-version: "24"
+       - name: Offer every repo the current block
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: |
+           set -euo pipefail
+           if [ -z "${GH_TOKEN}" ]; then
+diff --git a/.github/workflows/app-repos.yml b/.github/workflows/app-repos.yml
+index 8f3c062..82fb11d 100644
+--- a/.github/workflows/app-repos.yml
++++ b/.github/workflows/app-repos.yml
+@@ -38,13 +38,22 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - uses: actions/setup-node@v7
+         with:
+           node-version: "24"
+       - name: Create the declared app repos that do not exist
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: |
+           set -euo pipefail
+           if [ -z "${GH_TOKEN}" ]; then
+diff --git a/.github/workflows/app-required-checks.yml b/.github/workflows/app-required-checks.yml
+index 2372a71..504e3e3 100644
+--- a/.github/workflows/app-required-checks.yml
++++ b/.github/workflows/app-required-checks.yml
+@@ -17,6 +17,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - uses: actions/setup-node@v7
+         with:
+@@ -24,6 +33,6 @@ jobs:
+       - run: node --test scripts/ci/app-required-checks.test.mjs
+       - name: Inspect or enforce exact app checks
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+           POLICY_ACTION: ${{ inputs.action }}
+         run: node scripts/ci/app-required-checks.mjs "$POLICY_ACTION"
+diff --git a/.github/workflows/audit-health.yml b/.github/workflows/audit-health.yml
+index c0c4584..27bbca3 100644
+--- a/.github/workflows/audit-health.yml
++++ b/.github/workflows/audit-health.yml
+@@ -55,6 +55,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - name: The rules bite, in both directions
+@@ -74,7 +83,7 @@ jobs:
+           # the audit then sweeps the fleet able to see one repo. That is the
+           # PHANTOM SECRET class this very script reports, and seven workflows
+           # in this repo were shipping it.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+           # NO `toJSON(secrets)` HERE. It was added to feed the phantom check
+           # the names of the secrets that exist, on the theory that only
+           # `pull_request` runs were gated. That theory was wrong, and the
+diff --git a/.github/workflows/auto-merge.yml b/.github/workflows/auto-merge.yml
+index 750e3fa..cf2435d 100644
+--- a/.github/workflows/auto-merge.yml
++++ b/.github/workflows/auto-merge.yml
+@@ -51,6 +51,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - name: Merge every green, ready PR
+@@ -61,7 +70,7 @@ jobs:
+           GH_TOKEN: ${{ github.token }}
+           # Branch refreshes and merges must start the resulting CI. Reads
+           # keep the repository quota; these two writes use the shared token.
+-          MERGE_TOKEN: ${{ secrets.FLEET_PAT }}
++          MERGE_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+           GH_REPO: ${{ github.repository }}
+           BASE_BRANCH: ${{ github.event.repository.default_branch }}
+           CI_WORKFLOW: ci.yml
+diff --git a/.github/workflows/branch-policy-evidence.yml b/.github/workflows/branch-policy-evidence.yml
+index f00a033..feebf7c 100644
+--- a/.github/workflows/branch-policy-evidence.yml
++++ b/.github/workflows/branch-policy-evidence.yml
+@@ -11,13 +11,22 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - uses: actions/setup-node@v7
+         with:
+           node-version: 24
+       - name: Inspect existing protection using the configured maintenance identity
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || github.token }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || github.token }}
+         shell: bash
+         run: |
+           set -euo pipefail
+@@ -41,5 +50,5 @@ jobs:
+ 
+       - name: Inspect app policy prerequisites without changing settings
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: node scripts/ci/app-required-checks.mjs inspect
+diff --git a/.github/workflows/bus-factor.yml b/.github/workflows/bus-factor.yml
+index dce4885..88184f5 100644
+--- a/.github/workflows/bus-factor.yml
++++ b/.github/workflows/bus-factor.yml
+@@ -26,6 +26,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - name: Who else could run this
+@@ -34,7 +43,7 @@ jobs:
+           # default token sees public repos only; a private app repo would be
+           # reported as missing its env example, which is wrong in the safe
+           # direction (red, not green-by-absence). FLEET_PAT sees them all.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           {
+diff --git a/.github/workflows/business-facts.yml b/.github/workflows/business-facts.yml
+index f507676..b425a79 100644
+--- a/.github/workflows/business-facts.yml
++++ b/.github/workflows/business-facts.yml
+@@ -18,8 +18,17 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - name: Registers agree with business facts
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: bash scripts/ci/business-facts-audit.sh
+diff --git a/.github/workflows/cicd-hygiene.yml b/.github/workflows/cicd-hygiene.yml
+index e0097c1..c3071b4 100644
+--- a/.github/workflows/cicd-hygiene.yml
++++ b/.github/workflows/cicd-hygiene.yml
+@@ -29,6 +29,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - name: Measure the fleet's pipelines
+@@ -37,7 +46,7 @@ jobs:
+           # token reads public repos only, so private ones are silently omitted.
+           # The script prints how many repos it inspected — a drop in that
+           # number is the tell. Set FLEET_READ_TOKEN to cover all of them.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           {
+@@ -54,5 +63,5 @@ jobs:
+       - name: The ratchet — pipeline hygiene may improve, never regress
+         if: ${{ inputs.strict != false }}
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: bash scripts/ci/cicd-hygiene-audit.sh --check
+diff --git a/.github/workflows/dependabot-alerts.yml b/.github/workflows/dependabot-alerts.yml
+index 59164d3..578073d 100644
+--- a/.github/workflows/dependabot-alerts.yml
++++ b/.github/workflows/dependabot-alerts.yml
+@@ -35,6 +35,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       # The detector before the measurement — a gate that cannot go red is not
+@@ -48,7 +57,7 @@ jobs:
+           # does not have it across the org. Without FLEET_ADMIN_TOKEN every
+           # repo lands in UNREADABLE — which fails loudly rather than passing
+           # silently, by design.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           {
+@@ -65,12 +74,12 @@ jobs:
+       - name: Enable alerts where they are missing
+         if: ${{ inputs.fix == true }}
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: bash scripts/ci/dependabot-alerts-audit.sh --fix
+ 
+       # A hard floor, not a ratchet. A repo that cannot report a CVE has no
+       # legitimate version of itself to baseline.
+       - name: Every repo must be able to report a vulnerability
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: bash scripts/ci/dependabot-alerts-audit.sh --check
+diff --git a/.github/workflows/deploy-freshness.yml b/.github/workflows/deploy-freshness.yml
+index 502c6f2..518e3c4 100644
+--- a/.github/workflows/deploy-freshness.yml
++++ b/.github/workflows/deploy-freshness.yml
+@@ -35,6 +35,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - uses: actions/setup-node@v5
+@@ -49,7 +58,7 @@ jobs:
+           # The default token reads public repos only; private ones would land
+           # in UNKNOWN, which this audit prints by name rather than counting as
+           # clean. FLEET_READ_TOKEN covers them all.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           {
+@@ -66,5 +75,5 @@ jobs:
+       - name: Merged but not live is a failure
+         if: ${{ !cancelled() && inputs.strict != false }}
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/deploy-freshness-audit.mjs --check
+diff --git a/.github/workflows/deploy-reconciler.yml b/.github/workflows/deploy-reconciler.yml
+index b731ac2..b22e270 100644
+--- a/.github/workflows/deploy-reconciler.yml
++++ b/.github/workflows/deploy-reconciler.yml
+@@ -44,6 +44,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       # The gate must be proven before it is trusted, and proven BEFORE the run
+@@ -58,7 +67,7 @@ jobs:
+           # Cross-repo: GITHUB_TOKEN cannot dispatch a workflow in another repo,
+           # and a missing token here fails every dispatch while the job still
+           # exits 0 — the automation would look healthy and ship nothing.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: |
+           if [ -z "${GH_TOKEN}" ]; then
+             echo "::error::FLEET_PAT is not set — the reconciler cannot dispatch across repos."
+@@ -79,7 +88,7 @@ jobs:
+       - name: Wake sweeps that have a green dependency PR waiting
+         continue-on-error: true
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+           WAKE_SKIP: ${{ vars.SWEEP_WAKE_SKIP }}
+         run: |
+           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.go }}" != "true" ]; then
+diff --git a/.github/workflows/docs-truth.yml b/.github/workflows/docs-truth.yml
+index 7572ac0..e2de111 100644
+--- a/.github/workflows/docs-truth.yml
++++ b/.github/workflows/docs-truth.yml
+@@ -28,6 +28,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       # A detector that silently stopped detecting reports a clean fleet.
+@@ -37,5 +46,5 @@ jobs:
+       # FLEET_PAT sees the private repos too; the default token sees this one.
+       - name: Every repo's docs agree with its tree
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/docs-truth-audit.mjs --sweep --check --list 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+diff --git a/.github/workflows/entity-drift.yml b/.github/workflows/entity-drift.yml
+index dd8bd7b..d95d6d1 100644
+--- a/.github/workflows/entity-drift.yml
++++ b/.github/workflows/entity-drift.yml
+@@ -31,6 +31,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - name: Prove the rules, both directions
+@@ -41,5 +50,5 @@ jobs:
+           # Reading PRIVATE repos needs the org PAT; GITHUB_TOKEN sees only this
+           # one. A sweep that silently skipped the private repos would report a
+           # smaller fleet as a clean one.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: python3 scripts/ci/entity-drift-audit.py --check | tee -a "$GITHUB_STEP_SUMMARY"
+diff --git a/.github/workflows/google-fonts.yml b/.github/workflows/google-fonts.yml
+index 4faa1d9..89974f3 100644
+--- a/.github/workflows/google-fonts.yml
++++ b/.github/workflows/google-fonts.yml
+@@ -24,6 +24,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       # Pure, no checkout of anything else. If the audit's own judgement breaks,
+@@ -41,7 +50,7 @@ jobs:
+           # default token reads public repos only, so private ones are silently
+           # omitted. The audit prints how many repos it swept — a drop in that
+           # number is the tell. Set FLEET_READ_TOKEN to cover all of them.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           mkdir -p "$RUNNER_TEMP/dev"
+diff --git a/.github/workflows/hardcoded-values.yml b/.github/workflows/hardcoded-values.yml
+index 9fc9ef3..60e3752 100644
+--- a/.github/workflows/hardcoded-values.yml
++++ b/.github/workflows/hardcoded-values.yml
+@@ -30,6 +30,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - name: Prove the rules, both directions
+@@ -40,5 +49,5 @@ jobs:
+           # Reading PRIVATE repos needs the org PAT; GITHUB_TOKEN sees only this
+           # one. A sweep that silently skipped the private repos would report a
+           # smaller fleet as a clean one.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: python3 scripts/ci/hardcoded-values-audit.py --check | tee -a "$GITHUB_STEP_SUMMARY"
+diff --git a/.github/workflows/hosted-supabase.yml b/.github/workflows/hosted-supabase.yml
+index 4068c54..86b2a1b 100644
+--- a/.github/workflows/hosted-supabase.yml
++++ b/.github/workflows/hosted-supabase.yml
+@@ -29,6 +29,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       # Pure, no checkout of anything else. If the audit's own judgement breaks,
+@@ -46,7 +55,7 @@ jobs:
+           # default token reads public repos only, so private ones are silently
+           # omitted. The audit prints how many repos it swept — a drop in that
+           # number is the tell. Set FLEET_READ_TOKEN to cover all of them.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           mkdir -p "$RUNNER_TEMP/dev"
+diff --git a/.github/workflows/internal-currency.yml b/.github/workflows/internal-currency.yml
+index 8e926ee..9c60e28 100644
+--- a/.github/workflows/internal-currency.yml
++++ b/.github/workflows/internal-currency.yml
+@@ -70,6 +70,15 @@ jobs:
+       matrix: ${{ steps.plan.outputs.matrix }}
+       any: ${{ steps.plan.outputs.any }}
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - uses: actions/setup-node@v7
+@@ -88,7 +97,7 @@ jobs:
+         env:
+           # Only explicitly public repositories may enter this public matrix.
+           # Private consumers need automation in their own private context.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -euo pipefail
+           matrix_file="$RUNNER_TEMP/internal-package-plan.json"
+@@ -133,6 +142,15 @@ jobs:
+       matrix:
+         target: ${{ fromJSON(needs.plan.outputs.matrix) }}
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - name: Check out ${{ matrix.target.repo }}
+         uses: actions/checkout@v7
+         with:
+@@ -141,7 +159,7 @@ jobs:
+           # cannot write to a sibling — and a PAT-pushed branch is also what
+           # makes the target's CI actually run on it, which a GITHUB_TOKEN push
+           # would not (see the no-cascade rule in loki's CLAUDE.md).
+-          token: ${{ secrets.FLEET_PAT }}
++          token: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+           fetch-depth: 0
+ 
+       - uses: actions/setup-node@v7
+@@ -265,7 +283,7 @@ jobs:
+ 
+       - name: Open or update the pull request
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+           REPO: ${{ matrix.target.repo }}
+           BRANCH: fleet/internal-currency
+         run: |
+diff --git a/.github/workflows/nav-contract.yml b/.github/workflows/nav-contract.yml
+index d8b53df..a0b976f 100644
+--- a/.github/workflows/nav-contract.yml
++++ b/.github/workflows/nav-contract.yml
+@@ -29,6 +29,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       # Runs BEFORE the sweep, deliberately — same reasoning as the
+@@ -52,7 +61,7 @@ jobs:
+           # only, so private ones are silently omitted. The audit prints how
+           # many repos it swept — a drop in that number is the tell. Set
+           # FLEET_READ_TOKEN to cover all of them.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           mkdir -p "$RUNNER_TEMP/dev"
+diff --git a/.github/workflows/org-drift.yml b/.github/workflows/org-drift.yml
+index 74a2c42..7390c20 100644
+--- a/.github/workflows/org-drift.yml
++++ b/.github/workflows/org-drift.yml
+@@ -35,8 +35,17 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - name: Check the organization documentation against shared truth
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: bash scripts/ci/org-drift-audit.sh --check
+diff --git a/.github/workflows/origin-proof.yml b/.github/workflows/origin-proof.yml
+index 7dec997..6c29c75 100644
+--- a/.github/workflows/origin-proof.yml
++++ b/.github/workflows/origin-proof.yml
+@@ -53,9 +53,18 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+         with:
+-          token: ${{ secrets.FLEET_PAT }}
++          token: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+ 
+       - name: OpenTimestamps client
+         run: pipx install opentimestamps-client
+@@ -68,7 +77,7 @@ jobs:
+           # script refuses to write a manifest that lists FEWER repos than the
+           # last one — a token that sees less is far likelier than repos
+           # vanishing, and a wrong manifest is in the chain forever.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+           # Optional. Lifts the Software Heritage save limit from 10/h to 1200/h.
+           SWH_TOKEN: ${{ secrets.SWH_TOKEN }}
+           # Empty on every scheduled run — only a deliberate dispatch can set
+@@ -98,10 +107,10 @@ jobs:
+       # bitbaum.orangecat.ch renders. generatedAt only moves when a fact does.
+       - name: Derive the origin register
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/origin-register.mjs --emit registers/origin.json | tee -a "$GITHUB_STEP_SUMMARY"
+ 
+       - name: Propose generated origin proofs through the normal merge gates
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: node scripts/ci/generated-pr.mjs origin
+diff --git a/.github/workflows/package-canaries.yml b/.github/workflows/package-canaries.yml
+index 7a41c96..d5c048e 100644
+--- a/.github/workflows/package-canaries.yml
++++ b/.github/workflows/package-canaries.yml
+@@ -15,6 +15,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - uses: actions/setup-node@v7
+         with:
+@@ -22,5 +31,5 @@ jobs:
+       - run: node --test scripts/ci/package-canary-audit.test.mjs
+       - name: Verify actual canary package bindings
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/package-canary-audit.mjs
+diff --git a/.github/workflows/package-repos.yml b/.github/workflows/package-repos.yml
+index e633cd8..c95c0d5 100644
+--- a/.github/workflows/package-repos.yml
++++ b/.github/workflows/package-repos.yml
+@@ -42,6 +42,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 20
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+       - uses: actions/setup-node@v7
+         with:
+@@ -50,7 +59,7 @@ jobs:
+         run: npm install -g pnpm@11.25.0
+       - name: Create the declared package repos that do not exist
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: |
+           set -euo pipefail
+           if [ -z "${GH_TOKEN}" ]; then
+@@ -65,7 +74,7 @@ jobs:
+       - name: Offer existing package repos the template files they are missing
+         if: ${{ !cancelled() }}
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: |
+           set -euo pipefail
+           if [ -z "${GH_TOKEN}" ]; then
+@@ -81,7 +90,7 @@ jobs:
+       - name: Reconcile package repository merge settings
+         if: ${{ !cancelled() }}
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: |
+           set -euo pipefail
+           if [ -z "${GH_TOKEN}" ]; then
+diff --git a/.github/workflows/readings.yml b/.github/workflows/readings.yml
+index 755ddda..97e5b89 100644
+--- a/.github/workflows/readings.yml
++++ b/.github/workflows/readings.yml
+@@ -26,16 +26,25 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+         with:
+-          token: ${{ secrets.FLEET_PAT }}
++          token: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+ 
+       - name: Take the readings
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/readings.mjs --emit registers/readings.json | tee -a "$GITHUB_STEP_SUMMARY"
+ 
+       - name: Propose generated readings through the normal merge gates
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: node scripts/ci/generated-pr.mjs readings
+diff --git a/.github/workflows/render-sweep.yml b/.github/workflows/render-sweep.yml
+index de63df3..c9376ea 100644
+--- a/.github/workflows/render-sweep.yml
++++ b/.github/workflows/render-sweep.yml
+@@ -31,6 +31,15 @@ jobs:
+     # ~24 sites x ~3 pages x 3 widths with a 4s settle each.
+     timeout-minutes: 45
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - uses: actions/setup-node@v7
+@@ -55,7 +64,7 @@ jobs:
+       - name: Sweep the fleet
+         env:
+           PLAYWRIGHT_FROM: ${{ runner.temp }}/pw
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+           SITES: ${{ inputs.sites }}
+         run: |
+           set -uo pipefail
+diff --git a/.github/workflows/repo-metadata.yml b/.github/workflows/repo-metadata.yml
+index 203d219..2e5f1cf 100644
+--- a/.github/workflows/repo-metadata.yml
++++ b/.github/workflows/repo-metadata.yml
+@@ -27,6 +27,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - name: The audit still detects, and still stays quiet
+@@ -35,10 +44,10 @@ jobs:
+       # Editing another repo's settings needs admin on it: FLEET_PAT.
+       - name: Homepages follow the register
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/repo-metadata-audit.mjs --fix 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+ 
+       - name: What is left needs a person
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/repo-metadata-audit.mjs --check 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+diff --git a/.github/workflows/secret-in-response.yml b/.github/workflows/secret-in-response.yml
+index 53e2c10..474052a 100644
+--- a/.github/workflows/secret-in-response.yml
++++ b/.github/workflows/secret-in-response.yml
+@@ -52,6 +52,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       # Both suites run BEFORE the live sweep, and they answer different
+@@ -78,7 +87,7 @@ jobs:
+           # here — naming one that does not is not an error in Actions, it
+           # silently degrades to the repo-scoped default and the sweep then
+           # covers nothing. See audit-health.sh's PHANTOM SECRET check.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           {
+diff --git a/.github/workflows/shared-inventory.yml b/.github/workflows/shared-inventory.yml
+index 3d2dc8f..ef57848 100644
+--- a/.github/workflows/shared-inventory.yml
++++ b/.github/workflows/shared-inventory.yml
+@@ -37,9 +37,18 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+         with:
+-          token: ${{ secrets.FLEET_PAT }}
++          token: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+ 
+       - name: Measure the fleet
+         env:
+@@ -47,7 +56,7 @@ jobs:
+           # default token reads public repos only, so private ones are silently
+           # omitted. The script prints how many repos it inspected — a drop in
+           # that number is the tell. Set FLEET_READ_TOKEN to cover all of them.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           {
+@@ -70,7 +79,7 @@ jobs:
+       # the report is useless split across two summaries.
+       - name: Every adopted package has a registry row
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           {
+@@ -89,14 +98,14 @@ jobs:
+       - name: Derive the package registry and notify only landed facts
+         id: registry
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+-          FLEET_DISPATCH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          FLEET_DISPATCH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: bash scripts/ci/publish-package-registry.sh
+ 
+       - name: Propose changed registry through the normal merge gates
+         if: steps.registry.outputs.changed == 'true'
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+         run: node scripts/ci/generated-pr.mjs registry
+ 
+       # ── the ratchets, last and INDEPENDENT ─────────────────────────────────
+@@ -111,11 +120,11 @@ jobs:
+       - name: The ratchet — duplication may fall, never rise
+         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.strict != false) }}
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: bash scripts/ci/shared-inventory.sh --check
+ 
+       - name: The registry must list what the fleet actually depends on
+         if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.strict != false) }}
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/shared-registry-audit.mjs --check
+diff --git a/.github/workflows/sweep-wake.yml b/.github/workflows/sweep-wake.yml
+index 40b2a10..90ba94a 100644
+--- a/.github/workflows/sweep-wake.yml
++++ b/.github/workflows/sweep-wake.yml
+@@ -36,6 +36,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+         with:
+           repository: bitbaum/fleet
+@@ -45,7 +54,7 @@ jobs:
+           node-version: 24
+       - name: Wake
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
+           WAKE_SKIP: ${{ vars.SWEEP_WAKE_SKIP }}
+         run: |
+           if [ -z "${GH_TOKEN}" ]; then
+diff --git a/.github/workflows/verify-floor.yml b/.github/workflows/verify-floor.yml
+index 53d5366..2748e4a 100644
+--- a/.github/workflows/verify-floor.yml
++++ b/.github/workflows/verify-floor.yml
+@@ -35,6 +35,15 @@ jobs:
+     # free; it is a backstop against a hang, not a performance target.
+     timeout-minutes: 30
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - name: Audit the fleet
+@@ -45,7 +54,7 @@ jobs:
+           # That is a real gap, stated rather than hidden: the script prints
+           # how many repos it inspected, so a drop is visible. Set a
+           # FLEET_READ_TOKEN secret with `repo` scope to cover all 34.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           flag=--warn-only
+diff --git a/.github/workflows/version-currency.yml b/.github/workflows/version-currency.yml
+index e30a8d4..dd44d5e 100644
+--- a/.github/workflows/version-currency.yml
++++ b/.github/workflows/version-currency.yml
+@@ -27,6 +27,15 @@ jobs:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
+     steps:
++      # A short-lived GitHub App token when the app is configured
++      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
++      - id: fleet-token
++        if: ${{ vars.FLEET_APP_ID != '' }}
++        uses: actions/create-github-app-token@v2
++        with:
++          app-id: ${{ vars.FLEET_APP_ID }}
++          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
++          owner: bitbaum
+       - uses: actions/checkout@v7
+ 
+       - uses: actions/setup-node@v7
+@@ -41,7 +50,7 @@ jobs:
+           # Default token reads public repos only; private ones would land in
+           # UNCHECKED (visibly — never counted as clean). FLEET_READ_TOKEN
+           # covers them all.
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: |
+           set -uo pipefail
+           {
+@@ -58,5 +67,5 @@ jobs:
+       - name: The ratchet — gaps may fall, never rise
+         if: ${{ inputs.strict != false }}
+         env:
+-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
++          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+         run: node scripts/ci/version-currency.mjs --check
+diff --git a/docs/fleet-app-token.md b/docs/fleet-app-token.md
+new file mode 100644
+index 0000000..9a0a249
+--- /dev/null
++++ b/docs/fleet-app-token.md
+@@ -0,0 +1,32 @@
++# Moving fleet automation off the personal token
++
++Every fleet workflow that used `secrets.FLEET_PAT` now first asks for a
++short-lived GitHub App token (`actions/create-github-app-token`) and uses it
++when it gets one; without the app configured it uses `FLEET_PAT` exactly as
++before. Why: `FLEET_PAT` is one person's token with that person's reach over
++every repository, so a leak, or any workflow a collaborator can change that
++reads it, carries the owner's full access. An app token lasts an hour and
++carries only the app's permissions.
++
++## Owner steps (once)
++
++1. Organization settings → Developer settings → GitHub Apps → New GitHub App,
++   owned by the organization. No webhook. Repository permissions: Actions
++   read and write, Administration read and write (repository creation and
++   settings), Checks read, Contents read and write, Dependabot alerts read,
++   Issues read and write, Pull requests read and write, Workflows read and
++   write. Organization permission: Members read.
++2. Install it on the organization, all repositories.
++3. Organization variable `FLEET_APP_ID` = the app's ID; organization secret
++   `FLEET_APP_PRIVATE_KEY` = a private key generated on the app page.
++4. Watch a day of runs (each job's first step, `fleet-token`, now runs).
++   Then remove `secrets.FLEET_PAT` from these workflows and revoke the token.
++
++## What still uses `FLEET_PAT`
++
++- The merge sweep in each repository: the caller passes `secrets.FLEET_PAT`
++  as `token`, and a reusable workflow cannot read an organization secret it
++  is not given. The caller template (`templates/app/.github/workflows/auto-merge.yml`)
++  changes to pass `secrets: inherit`, reaching existing repositories through
++  the template sync, before the sweep mints its own token.
++- Workflows in other repositories (Loki's deploy and box workflows).
+-- 
+2.43.0
+

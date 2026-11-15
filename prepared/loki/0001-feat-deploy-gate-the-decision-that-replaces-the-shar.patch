@@ -1,0 +1,226 @@
+From 9794f557d80f244ff2d3266115b4094a959c02ed Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 15 Nov 2026 23:18:16 +0000
+Subject: [PATCH] feat(deploy-gate): the decision that replaces the shared SSH
+ key
+
+verify.mjs checks a GitHub Actions OIDC token against GitHub's keys and then
+the claims against the serve register: a repository may deploy only the app
+the register serves from its checkout, only from main, only after a merge.
+Tested with a local signing key, including a forged-claims token, wrong key,
+audience, issuer, algorithm and expiry (node --test, in test:ops). README
+gives the rollout that retires HETZNER_SSH_PRIVATE_KEY from every app repo.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ package.json                                |  2 +-
+ scripts/hetzner/deploy-gate/README.md       | 37 ++++++++++
+ scripts/hetzner/deploy-gate/verify.mjs      | 77 +++++++++++++++++++++
+ scripts/hetzner/deploy-gate/verify.test.mjs | 53 ++++++++++++++
+ 4 files changed, 168 insertions(+), 1 deletion(-)
+ create mode 100644 scripts/hetzner/deploy-gate/README.md
+ create mode 100644 scripts/hetzner/deploy-gate/verify.mjs
+ create mode 100644 scripts/hetzner/deploy-gate/verify.test.mjs
+
+diff --git a/package.json b/package.json
+index fe90258..a918a37 100644
+--- a/package.json
++++ b/package.json
+@@ -29,7 +29,7 @@
+     "test:home": "bash scripts/test-home.sh",
+     "test:mailgate": "pnpm -C mailgate type-check && pnpm -C mailgate test",
+     "check:accounts-db": "bash scripts/hetzner/check-accounts-db.sh",
+-    "test:ops": "bash scripts/hetzner/test-accounts-db.sh && bash scripts/hetzner/test-host-alerts.sh && bash scripts/hetzner/test-watchdog-check.sh && bash scripts/hetzner/test-security-check.sh && bash scripts/hetzner/test-disk-gc.sh && bash scripts/hetzner/test-agent-work-watch.sh && bash scripts/hetzner/test-ai-provider-check.sh && bash scripts/hetzner/test-api-key-check.sh && bash scripts/hetzner/test-fleet-env.sh && bash scripts/hetzner/test-orangecat-passkeys.sh && bash scripts/hetzner/test-delete-synthetic-user.sh && bash scripts/hetzner/test-fleet-env-merge.sh && bash scripts/hetzner/test-builder-auth-check.sh && bash scripts/hetzner/test-cron-runner.sh && bash scripts/hetzner/test-ci-gate.sh && bash scripts/hetzner/test-apply-schema.sh && bash scripts/hetzner/test-drain-and-restart-runner.sh && bash scripts/hetzner/test-demo-instance.sh && bash scripts/hetzner/test-uptime-sweep.sh && bash scripts/hetzner/test-launch-template.sh && bash scripts/hetzner/test-site-template.sh && bash scripts/hetzner/test-port-alloc.sh && bash scripts/hetzner/test-unit-template.sh && bash scripts/hetzner/test-register-reality.sh && bash scripts/hetzner/test-register-site.sh && bash scripts/hetzner/test-custom-domain.sh && bash scripts/hetzner/test-sleep-when-idle.sh && bash scripts/hetzner/test-retire-site.sh && bash scripts/hetzner/test-no-retired-name.sh && bash scripts/hetzner/test-preview-host.sh && bash scripts/hetzner/test-stage-release-receipt.sh && bash scripts/hetzner/test-load-build-env.sh && bash scripts/hetzner/test-receipt-visibility.sh && bash scripts/hetzner/test-app-secrets.sh && bash scripts/hetzner/test-box-env-keys.sh && bash scripts/hetzner/test-provision-db.sh && bash scripts/hetzner/test-register-drift.sh && bash scripts/hetzner/test-accountkit-switch.sh && bash scripts/hetzner/test-drop-db.sh && bash scripts/hetzner/test-box-register-follow.sh && bash scripts/hetzner/test-git-fixtures-isolated.sh && bash scripts/hetzner/test-sealed-builds-memory.sh",
++    "test:ops": "bash scripts/hetzner/test-accounts-db.sh && bash scripts/hetzner/test-host-alerts.sh && bash scripts/hetzner/test-watchdog-check.sh && bash scripts/hetzner/test-security-check.sh && bash scripts/hetzner/test-disk-gc.sh && bash scripts/hetzner/test-agent-work-watch.sh && bash scripts/hetzner/test-ai-provider-check.sh && bash scripts/hetzner/test-api-key-check.sh && bash scripts/hetzner/test-fleet-env.sh && bash scripts/hetzner/test-orangecat-passkeys.sh && bash scripts/hetzner/test-delete-synthetic-user.sh && bash scripts/hetzner/test-fleet-env-merge.sh && bash scripts/hetzner/test-builder-auth-check.sh && bash scripts/hetzner/test-cron-runner.sh && bash scripts/hetzner/test-ci-gate.sh && bash scripts/hetzner/test-apply-schema.sh && bash scripts/hetzner/test-drain-and-restart-runner.sh && bash scripts/hetzner/test-demo-instance.sh && bash scripts/hetzner/test-uptime-sweep.sh && bash scripts/hetzner/test-launch-template.sh && bash scripts/hetzner/test-site-template.sh && bash scripts/hetzner/test-port-alloc.sh && bash scripts/hetzner/test-unit-template.sh && bash scripts/hetzner/test-register-reality.sh && bash scripts/hetzner/test-register-site.sh && bash scripts/hetzner/test-custom-domain.sh && bash scripts/hetzner/test-sleep-when-idle.sh && bash scripts/hetzner/test-retire-site.sh && bash scripts/hetzner/test-no-retired-name.sh && bash scripts/hetzner/test-preview-host.sh && bash scripts/hetzner/test-stage-release-receipt.sh && bash scripts/hetzner/test-load-build-env.sh && bash scripts/hetzner/test-receipt-visibility.sh && bash scripts/hetzner/test-app-secrets.sh && bash scripts/hetzner/test-box-env-keys.sh && bash scripts/hetzner/test-provision-db.sh && bash scripts/hetzner/test-register-drift.sh && bash scripts/hetzner/test-accountkit-switch.sh && bash scripts/hetzner/test-drop-db.sh && bash scripts/hetzner/test-box-register-follow.sh && bash scripts/hetzner/test-git-fixtures-isolated.sh && bash scripts/hetzner/test-sealed-builds-memory.sh && node --test scripts/hetzner/deploy-gate/verify.test.mjs",
+     "test:executor": "npx tsx scripts/test/executor.ts",
+     "test:sandbox-executor": "npx tsx scripts/test/sandbox-executor.ts",
+     "test:control-presenter": "npx tsx scripts/test/control-presenter.ts",
+diff --git a/scripts/hetzner/deploy-gate/README.md b/scripts/hetzner/deploy-gate/README.md
+new file mode 100644
+index 0000000..5b95031
+--- /dev/null
++++ b/scripts/hetzner/deploy-gate/README.md
+@@ -0,0 +1,37 @@
++# Deploy gate
++
++Replaces the one SSH key every app repository holds (`HETZNER_SSH_PRIVATE_KEY`)
++with GitHub's own word on which repository is asking. `verify.mjs` is the
++decision and is tested (`node --test verify.test.mjs`, run by `test:ops`).
++What is below is the rollout, step by step, each reversible.
++
++## Why
++
++The box holds every app's production environment, and `selfhost-deploy.yml`
++pulls it over SSH with the shared key. A person who can push a workflow to
++any one app repository can use that key, and so read every app's secrets,
++including other clients'. That was safe while one person could write
++everywhere.
++
++## Rollout
++
++1. **The gate on the box.** A forced-command SSH entry for a new key,
++   `command="/home/ubuntu/dev/loki/scripts/hetzner/deploy-gate/gate.sh",restrict`,
++   so that key can run nothing but the gate. The gate reads an OIDC token on
++   stdin, verifies it with `verify.mjs` against GitHub's keys
++   (`https://token.actions.githubusercontent.com/.well-known/jwks`, cached),
++   resolves the app with `authorize()` from `apps.conf` and each checkout's
++   origin, and only then serves that one app: its build env, its rsync
++   target (`rrsync` limited to the app's release directory), its swap and
++   health check (`deploy.sh` with `APP` fixed by the gate, not by the caller).
++2. **The workflow.** `selfhost-deploy.yml` gains `permissions: id-token: write`,
++   requests a token for audience `bitbaum-deploy`, and talks to the gate with
++   the new key. During the change both paths exist; an app moves by its
++   caller passing `gate: true`.
++3. **Per-app users.** Each app's files and env owned by its own system user,
++   so a process of one app cannot read another's env either.
++4. **Retire the shared key** once every app deploys through the gate: remove
++   its `authorized_keys` line and the `HETZNER_SSH_PRIVATE_KEY` secrets.
++
++Test each step on one app first (zeitkastli or sbb-fundbuero), with a
++rollback, before the next.
+diff --git a/scripts/hetzner/deploy-gate/verify.mjs b/scripts/hetzner/deploy-gate/verify.mjs
+new file mode 100644
+index 0000000..2c29b8a
+--- /dev/null
++++ b/scripts/hetzner/deploy-gate/verify.mjs
+@@ -0,0 +1,77 @@
++// The deploy gate's decision: may THIS GitHub Actions run deploy THAT app?
++//
++// Today every app repo holds the box's SSH key (HETZNER_SSH_PRIVATE_KEY), and
++// the box holds every app's production secrets. Anyone who can push a
++// workflow to any one of those repos can therefore read every app's secrets,
++// other clients' included. That was safe while one person had write access
++// everywhere; it stops being safe the day a builder or a client can push.
++//
++// The replacement asks GitHub, not a shared key: a workflow with
++// `permissions: id-token: write` gets a JSON Web Token signed by GitHub that
++// names the repository, ref and workflow it came from. This module checks the
++// signature against GitHub's published keys and then the claims against the
++// serve register, and answers with one app or a refusal. It reads no network
++// and no files; the caller passes the keys and the register, so it is tested
++// exactly as it runs (see verify.test.mjs).
++import { createPublicKey, createVerify } from "node:crypto";
++
++export const ISSUER = "https://token.actions.githubusercontent.com";
++export const AUDIENCE = "bitbaum-deploy";
++
++const b64url = (s) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
++
++/** Verify a GitHub Actions OIDC token. Returns its claims or throws. */
++export function verifyGithubOidc(token, { jwks, audience = AUDIENCE, now = Date.now() / 1000, leeway = 60 }) {
++  const parts = String(token).split(".");
++  if (parts.length !== 3) throw new Error("not a JWT");
++  const header = JSON.parse(b64url(parts[0]).toString("utf8"));
++  if (header.alg !== "RS256") throw new Error(`refused algorithm ${header.alg}`);
++  const jwk = (jwks.keys ?? []).find((k) => k.kid === header.kid);
++  if (!jwk) throw new Error(`unknown signing key ${header.kid}`);
++  const ok = createVerify("RSA-SHA256")
++    .update(`${parts[0]}.${parts[1]}`)
++    .verify(createPublicKey({ key: jwk, format: "jwk" }), b64url(parts[2]));
++  if (!ok) throw new Error("bad signature");
++  const claims = JSON.parse(b64url(parts[1]).toString("utf8"));
++  if (claims.iss !== ISSUER) throw new Error(`wrong issuer ${claims.iss}`);
++  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
++  if (!aud.includes(audience)) throw new Error(`wrong audience ${claims.aud}`);
++  if (typeof claims.exp !== "number" || claims.exp + leeway < now) throw new Error("expired");
++  if (typeof claims.nbf === "number" && claims.nbf - leeway > now) throw new Error("not yet valid");
++  return claims;
++}
++
++/**
++ * Parse the serve register (apps.conf): name|port|domains|repo_path|app_dir|db|…
++ * `origins` maps a repo_path on the box to its GitHub "owner/name", as the box
++ * reads it from that checkout's `git remote get-url origin`.
++ */
++export function readRegister(text, origins) {
++  return text
++    .split("\n")
++    .filter((l) => l.trim() && !l.startsWith("#"))
++    .map((l) => l.split("|"))
++    .map(([name, port, domains, repoPath, appDir, , , , status]) => ({
++      name, port, domains, repoPath, appDir, status,
++      repository: origins[repoPath] ?? null,
++    }));
++}
++
++/**
++ * May these claims deploy `app`? The repository in the token must be the one
++ * the register serves that app from, the ref must be the default branch, and
++ * the event must be a push or a manual run — never a pull_request, whose code
++ * nobody has merged yet.
++ */
++export function authorize(claims, app, register, { defaultRef = "refs/heads/main" } = {}) {
++  const entry = register.find((r) => r.name === app);
++  if (!entry) return { ok: false, why: `${app} is not in the serve register` };
++  if (entry.status === "archived") return { ok: false, why: `${app} is archived` };
++  if (!entry.repository) return { ok: false, why: `${app}'s checkout has no known origin` };
++  if (claims.repository !== entry.repository)
++    return { ok: false, why: `${claims.repository} may not deploy ${app} (served from ${entry.repository})` };
++  if (claims.ref !== defaultRef) return { ok: false, why: `only ${defaultRef} deploys, not ${claims.ref}` };
++  if (!["push", "workflow_dispatch", "workflow_run"].includes(claims.event_name))
++    return { ok: false, why: `a ${claims.event_name} run may not deploy` };
++  return { ok: true, app: entry };
++}
+diff --git a/scripts/hetzner/deploy-gate/verify.test.mjs b/scripts/hetzner/deploy-gate/verify.test.mjs
+new file mode 100644
+index 0000000..32938a6
+--- /dev/null
++++ b/scripts/hetzner/deploy-gate/verify.test.mjs
+@@ -0,0 +1,53 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { generateKeyPairSync, createSign } from "node:crypto";
++import { verifyGithubOidc, authorize, readRegister, ISSUER, AUDIENCE } from "./verify.mjs";
++
++const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
++const jwks = { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" }] };
++const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
++const now = 1_800_000_000;
++function token(claims = {}, header = {}, key = privateKey) {
++  const h = enc({ alg: "RS256", kid: "k1", ...header });
++  const p = enc({
++    iss: ISSUER, aud: AUDIENCE, exp: now + 300, nbf: now - 10,
++    repository: "bitbaum/heidi", ref: "refs/heads/main", event_name: "push", ...claims,
++  });
++  const sig = createSign("RSA-SHA256").update(`${h}.${p}`).sign(key).toString("base64url");
++  return `${h}.${p}.${sig}`;
++}
++const register = readRegister(
++  "# name|port|domains|repo_path|app_dir|db|owner|kind|status\n" +
++    "heidi|4020|heidi.orangecat.ch|/home/g/dev/heidi|.|heidi|bitbaum|product|live\n" +
++    "kivvi|4005|kivvi.orangecat.ch|/home/g/dev/kivvi|apps/web|kivvi|bitbaum|product|live\n" +
++    "center-com|4030|x|/home/ubuntu/dev/center-com|.|-|bitbaum|client-site|archived\n",
++  { "/home/g/dev/heidi": "bitbaum/heidi", "/home/g/dev/kivvi": "bitbaum/kivvi", "/home/ubuntu/dev/center-com": "bitbaum/center-com" },
++);
++
++test("a token GitHub signed, for this audience and still valid, is accepted", () => {
++  assert.equal(verifyGithubOidc(token(), { jwks, now }).repository, "bitbaum/heidi");
++});
++test("anything else is refused", () => {
++  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
++  assert.throws(() => verifyGithubOidc(token({}, {}, other), { jwks, now }), /bad signature/);
++  assert.throws(() => verifyGithubOidc(token({ aud: "someone-else" }), { jwks, now }), /audience/);
++  assert.throws(() => verifyGithubOidc(token({ iss: "https://evil.example" }), { jwks, now }), /issuer/);
++  assert.throws(() => verifyGithubOidc(token({ exp: now - 3600 }), { jwks, now }), /expired/);
++  assert.throws(() => verifyGithubOidc(token({}, { alg: "none" }), { jwks, now }), /algorithm/);
++  assert.throws(() => verifyGithubOidc(token({}, { kid: "k9" }), { jwks, now }), /unknown signing key/);
++  const [h, , s] = token().split(".");
++  const forged = `${h}.${enc({ iss: ISSUER, aud: AUDIENCE, exp: now + 300, repository: "bitbaum/kivvi" })}.${s}`;
++  assert.throws(() => verifyGithubOidc(forged, { jwks, now }), /bad signature/, "claims cannot be swapped under a signature");
++});
++test("a repository deploys only its own app, from main, after a merge", () => {
++  const claims = (c) => verifyGithubOidc(token(c), { jwks, now });
++  assert.equal(authorize(claims(), "heidi", register).ok, true);
++  assert.match(authorize(claims(), "kivvi", register).why, /may not deploy kivvi/);
++  assert.match(authorize(claims({ ref: "refs/heads/feature" }), "heidi", register).why, /only refs\/heads\/main/);
++  assert.match(authorize(claims({ event_name: "pull_request" }), "heidi", register).why, /pull_request run may not deploy/);
++  assert.match(authorize(claims(), "nope", register).why, /not in the serve register/);
++  assert.match(
++    authorize(claims({ repository: "bitbaum/center-com" }), "center-com", register).why,
++    /archived/,
++  );
++});
+-- 
+2.43.0
+
