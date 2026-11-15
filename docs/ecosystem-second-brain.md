@@ -42,6 +42,46 @@ Inventory current capabilities and their canonical owners before proposing any
 move between applications. A capability appearing on two screens can be one
 record rendered twice; it need not be implemented and stored twice.
 
+## Placement recommendation
+
+Status: recommendation awaiting the owner's decision, not a shipped architecture.
+Build the first authenticated working map in Loki as connected views of projects,
+memory and work. Preserve the existing owners of source records. Expose public
+or purpose-specific projections through Bitbaum and OrangeCat, rather than moving
+their records or experiences into Loki.
+
+The relevant code and current product boundaries were inspected:
+
+- [Loki's Memory page](https://github.com/bitbaum/loki/blob/main/src/app/%28app%29/%28private%29/memory/page.tsx)
+  reads the signed-in user's entities, relationships, interactions and knowledge
+  index. Projects, ongoing work and development handoffs are adjacent concerns.
+  Extend the authenticated project/memory paths with a scoped relationship query.
+  The public studio fleet map alone cannot implement an arbitrary user's private
+  brain; tenant and project access must be resolved before projection.
+- [Bitbaum's site contract](https://github.com/bitbaum/bitbaum/blob/main/README.md)
+  and [public map projection](https://github.com/bitbaum/bitbaum/blob/main/site/public-map.mjs)
+  already derive a curated public view from fleet sources. Its
+  [delivery and portal plan](https://github.com/bitbaum/bitbaum/blob/main/docs/commissioning-and-portals.md)
+  also keeps studio engagement and partner experiences in Bitbaum while using
+  bounded Loki infrastructure. A studio portfolio or engagement view can stay
+  there without becoming the general personal operating workspace.
+- [OrangeCat's source contract](https://github.com/bitbaum/orangecat/blob/main/README.md)
+  and entity ownership/permission system supply its own records and economic
+  relationships. Preserve that ownership and its broader product capabilities.
+  Its users should see useful permitted relationships in their OrangeCat context;
+  a connection does not require importing unrelated private execution history.
+
+Separate placement of the interface from ownership of data. Loki can compose
+authorized project/work context, OrangeCat can supply its permitted records,
+and Solon can supply relevant decision records. No application gains authority
+over another application's records because it renders a connection to them.
+
+The initial map should work for any Loki user's own projects, including users
+with no OrangeCat account. Bitbaum's operator portfolio is one authorized scope,
+not the default contents of every person's brain. A shared renderer or contract
+should be extracted through the existing package process when the second
+consumer needs it; never maintain divergent copies of relationship semantics.
+
 ## What a connection means
 
 The graph needs several kinds of objects: products/projects, capabilities,
