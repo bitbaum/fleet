@@ -1,0 +1,102 @@
+From 4801318c74e5b4600db3e92d4e24f2634bca210f Mon Sep 17 00:00:00 2001
+From: Cato <41178744+catomean@users.noreply.github.com>
+Date: Sun, 15 Nov 2026 19:04:39 +0100
+Subject: [PATCH 2/5] chore(deps): raise shared package floors to published
+ versions (#288)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Opened by bitbaum/fleet .github/workflows/internal-currency.yml.
+
+The fleet's own packages ship features in MINORS, so
+version-currency.mjs — which judges by major — reports nothing while
+consumers drift. This is the instrument that sees it, and it opens
+the fix rather than reporting it.
+
+If this PR is red, that is the useful outcome: it names a repo that
+cannot take the new version, which nothing else in the fleet would
+have told us.
+
+Co-authored-by: fleet-reconciler <fleet@bitbaum.invalid>
+---
+ apps/web/package.json    |  2 +-
+ packages/ai/package.json |  2 +-
+ pnpm-lock.yaml           | 14 +++++++-------
+ 3 files changed, 9 insertions(+), 9 deletions(-)
+
+diff --git a/apps/web/package.json b/apps/web/package.json
+index 5444550..8435d39 100644
+--- a/apps/web/package.json
++++ b/apps/web/package.json
+@@ -20,7 +20,7 @@
+     "@bitbaum/ai-kit": "^1.30.0",
+     "@bitbaum/bip-kit": "^0.10.0",
+     "@bitbaum/chartkit": "^0.8.0",
+-    "@bitbaum/chatkit": "^0.44.0",
++    "@bitbaum/chatkit": "^0.44.1",
+     "@bitbaum/design-tokens": "^1.7.1",
+     "@bitbaum/limitkit": "^0.2.1",
+     "@bitbaum/mail-kit": "^0.4.0",
+diff --git a/packages/ai/package.json b/packages/ai/package.json
+index 73a8e74..00d4f51 100644
+--- a/packages/ai/package.json
++++ b/packages/ai/package.json
+@@ -12,7 +12,7 @@
+   "dependencies": {
+     "@anthropic-ai/sdk": "^0.115.0",
+     "@bitbaum/ai-kit": "^1.30.0",
+-    "@bitbaum/chatkit": "^0.44.0",
++    "@bitbaum/chatkit": "^0.44.1",
+     "@kivvi/core": "workspace:*",
+     "@kivvi/database": "workspace:*",
+     "decimal.js": "^10.4.3",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 6e47ccd..3387492 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -100,8 +100,8 @@ importers:
+         specifier: ^0.8.0
+         version: 0.8.0(react@18.3.1)
+       '@bitbaum/chatkit':
+-        specifier: ^0.44.0
+-        version: 0.44.0(react@18.3.1)
++        specifier: ^0.44.1
++        version: 0.44.1(react@18.3.1)
+       '@bitbaum/design-tokens':
+         specifier: ^1.7.1
+         version: 1.7.1
+@@ -296,8 +296,8 @@ importers:
+         specifier: ^1.30.0
+         version: 1.30.0(react@18.3.1)
+       '@bitbaum/chatkit':
+-        specifier: ^0.44.0
+-        version: 0.44.0(react@18.3.1)
++        specifier: ^0.44.1
++        version: 0.44.1(react@18.3.1)
+       '@kivvi/core':
+         specifier: workspace:*
+         version: link:../core
+@@ -638,8 +638,8 @@ packages:
+     peerDependencies:
+       react: '>=18'
+ 
+-  '@bitbaum/chatkit@0.44.0':
+-    resolution: {integrity: sha512-T//C3SMZ5x3tG/Sswt1X1P6Vz3OLgKk7wRmivbNrklT4SZ4IHDW30eAHVYCMbz1oeO4vDGKEDQ+zKlPTlsIMVw==}
++  '@bitbaum/chatkit@0.44.1':
++    resolution: {integrity: sha512-qiAU0sEnIYeHjQYEXzY25cu9qDv0B+PqUHaZfuOduQJJ6ztXPrH7saFZqUq3HsKYGj8LNESvJInP0GbJmeScXg==}
+     engines: {node: '>=20'}
+     hasBin: true
+     peerDependencies:
+@@ -6262,7 +6262,7 @@ snapshots:
+     dependencies:
+       react: 18.3.1
+ 
+-  '@bitbaum/chatkit@0.44.0(react@18.3.1)':
++  '@bitbaum/chatkit@0.44.1(react@18.3.1)':
+     dependencies:
+       '@bitbaum/threadkit': 0.1.2
+       pdfjs-dist: 6.4.299
+-- 
+2.43.0
+

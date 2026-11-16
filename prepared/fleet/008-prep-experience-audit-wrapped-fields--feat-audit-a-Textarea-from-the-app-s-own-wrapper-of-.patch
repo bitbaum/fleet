@@ -1,7 +1,7 @@
 From b5fbde56f25535deadd2177918850b86fdca0e34 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 10:38:56 +0000
-Subject: [PATCH] feat(audit): a Textarea from the app's own wrapper of the
+Subject: [PATCH 1/2] feat(audit): a Textarea from the app's own wrapper of the
  package's field is not bare
 
 The experience audit read each file's own imports, so an app that wrapped

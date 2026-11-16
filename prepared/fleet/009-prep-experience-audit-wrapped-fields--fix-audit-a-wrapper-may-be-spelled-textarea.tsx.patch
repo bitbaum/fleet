@@ -1,0 +1,67 @@
+From 74e7066da4efbca21c4aaa21473472f1f6fdd465 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:05:38 +0000
+Subject: [PATCH 2/2] fix(audit): a wrapper may be spelled textarea.tsx
+
+evig's text-box wrapper is src/components/ui/textarea.tsx; the audit looked
+for the PascalCase name only and counted its 95 users as bare boxes.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ scripts/ci/experience-audit.mjs      | 7 ++++---
+ scripts/ci/experience-audit.test.mjs | 5 +++++
+ 2 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/scripts/ci/experience-audit.mjs b/scripts/ci/experience-audit.mjs
+index ef3d4e0..ed6e529 100644
+--- a/scripts/ci/experience-audit.mjs
++++ b/scripts/ci/experience-audit.mjs
+@@ -123,7 +123,7 @@ export const pascalName = (file) =>
+  * `<Textarea` from such a wrapper has the microphone, so it is not a bare box;
+  * the wrapper is judged on its own imports.
+  */
+-const WRAPPER_FILE = /^(Textarea)\.(tsx|jsx)$/;
++const WRAPPER_FILE = /^(Textarea)\.(tsx|jsx)$/i;
+ 
+ /** What this file counts as, if anything. Pure on (path, source, wrapped). */
+ export function classify(path, source, wrapped = new Set()) {
+@@ -137,7 +137,7 @@ export function classify(path, source, wrapped = new Set()) {
+   // `<Textarea` imported from the app's own wrapper of the package's field is
+   // the package's; a raw `<textarea`, or a Textarea from anywhere else, is not.
+   const usesWrapper = [...wrapped].some((name) =>
+-    new RegExp(`import\\s+(?:${name}|\\{[^}]*\\b${name}\\b[^}]*\\})[^;]*from\\s+['"][^'"]*/${name}['"]`).test(source),
++    new RegExp(`import\\s+(?:${name}|\\{[^}]*\\b${name}\\b[^}]*\\})[^;]*from\\s+['"][^'"]*/${name}['"]`, 'i').test(source),
+   );
+   const rawBox = /<textarea\b/.test(source) || (/<Textarea\b/.test(source) && !usesWrapper);
+   if (rawBox && !chatkit && !writingkit) kinds.push('bareTextareas');
+@@ -161,11 +161,12 @@ export function measure(dir) {
+   const paths = [...walk(dir)];
+   const wrapped = new Set();
+   for (const path of paths) {
++    // textarea.tsx and Textarea.tsx are the same component.
+     const match = WRAPPER_FILE.exec(basename(path));
+     if (!match) continue;
+     try {
+       const source = readFileSync(join(dir, path), 'utf8');
+-      if (imports(source, '@bitbaum/chatkit') || imports(source, '@bitbaum/writingkit')) wrapped.add(match[1]);
++      if (imports(source, '@bitbaum/chatkit') || imports(source, '@bitbaum/writingkit')) wrapped.add('Textarea');
+     } catch {
+       /* unreadable: not a wrapper */
+     }
+diff --git a/scripts/ci/experience-audit.test.mjs b/scripts/ci/experience-audit.test.mjs
+index 0e843d7..a733805 100644
+--- a/scripts/ci/experience-audit.test.mjs
++++ b/scripts/ci/experience-audit.test.mjs
+@@ -144,3 +144,8 @@ test('measure finds the wrapper by what it imports', () => {
+     rmSync(dir, { recursive: true, force: true });
+   }
+ });
++
++test('the wrapper may be spelled textarea.tsx', () => {
++  const user = "import { Textarea } from '@/components/ui/textarea';\nexport const A = () => <Textarea />;\n";
++  assert.deepEqual(classify('src/A.tsx', user, new Set(['Textarea'])), []);
++});
+-- 
+2.43.0
+
