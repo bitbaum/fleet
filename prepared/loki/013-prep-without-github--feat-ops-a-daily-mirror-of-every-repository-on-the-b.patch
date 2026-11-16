@@ -1,4 +1,4 @@
-From 292dc6e8a06ad41f5547c635bd5c83d9ca3dd009 Mon Sep 17 00:00:00 2001
+From 2bb377c305c38b0df792caf88cb28c4cfcb9b25b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 06:06:28 +0000
 Subject: [PATCH] feat(ops): a daily mirror of every repository on the box, and
@@ -17,12 +17,12 @@ Tested against local bare repositories (test-mirror-repos.sh, in test:ops).
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
 ---
- docs/infrastructure/without-github.md  | 69 +++++++++++++++++++++
+ docs/infrastructure/without-github.md  | 70 +++++++++++++++++++++
  package.json                           |  2 +-
  scripts/hetzner/install-repo-mirror.sh | 48 +++++++++++++++
  scripts/hetzner/mirror-repos.sh        | 84 ++++++++++++++++++++++++++
  scripts/hetzner/test-mirror-repos.sh   | 55 +++++++++++++++++
- 5 files changed, 257 insertions(+), 1 deletion(-)
+ 5 files changed, 258 insertions(+), 1 deletion(-)
  create mode 100644 docs/infrastructure/without-github.md
  create mode 100755 scripts/hetzner/install-repo-mirror.sh
  create mode 100755 scripts/hetzner/mirror-repos.sh
@@ -30,10 +30,10 @@ Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
 
 diff --git a/docs/infrastructure/without-github.md b/docs/infrastructure/without-github.md
 new file mode 100644
-index 0000000..041cec8
+index 0000000..7138d91
 --- /dev/null
 +++ b/docs/infrastructure/without-github.md
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,70 @@
 +# Working without GitHub
 +
 +On 2026-11-15 GitHub hid the bitbaum organisation. There was no warning: the
@@ -101,8 +101,9 @@ index 0000000..041cec8
 +  (deploy, the merge sweep) if GitHub is gone for longer than days. This is a
 +  decision, not something built: it costs a host, and the workflows that call
 +  other repositories' reusable workflows would need their references moved.
-+- **Who else can reach GitHub support.** The organisation had one owner account.
-+  A second owner means the person who is not locked out can open the ticket.
++- **Who else can reach GitHub support.** Nothing in the repositories records how
++  many owners the organisation has. If it is one account, a lock-out of that
++  account leaves nobody who can open the ticket; a second owner removes that.
 diff --git a/package.json b/package.json
 index a918a37..a1b35dc 100644
 --- a/package.json
