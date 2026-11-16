@@ -1,0 +1,243 @@
+From bd5624f42639780deac66347b349faa688aa4e46 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:57:45 +0000
+Subject: [PATCH 10/12] feat(shell): nav slot, page and sidebar attributes;
+ focus keeps the header; closed drawer out of tab order
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                   |  2 +-
+ src/react/AppFrame.tsx         | 24 +++++++++++++++++++++---
+ styles.css                     | 18 +++++++++++++++++-
+ test/app-frame-browser.test.js | 30 +++++++++++++++++++++++++++++-
+ test/application-shell.test.js |  8 ++++++++
+ 5 files changed, 76 insertions(+), 6 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index c27459b..341a0db 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -14,7 +14,7 @@ Application adoption and deployment evidence are tracked separately.
+ - `navPanel="sheet"` on the masthead: a bar group opens a full-width sheet (name and description, its links, a featured page with its picture), and the phone menu fills the screen under the bar. Groups take `description`, `overview`, `feature`.
+ - `overPhoto` / `overPhotoClass` on the masthead: transparent over the page's photograph until the reader scrolls or opens a menu; the host's theme class follows. `menuActions` overrides what the phone menu repeats.
+ 
+-- `AppFrame`: the application shell. A fixed header with leading, brand, centre, actions and banner slots; a sidebar that is a drawer on a phone and a column or rail from `lg`; the page beside it; `--sk-app-banner-h` published from the banner; the header hides on scroll-down below `lg`; `.sk-app-sticky` follows it. Server-renderable, host owns state.
++- `AppFrame`: the application shell. Slots `nav` (links beside the brand), `mainProps`, `bodyClassName`, `sidebarProps`. The header never hides while keyboard focus is inside it, and a closed phone drawer is out of the tab order. A fixed header with leading, brand, centre, actions and banner slots; a sidebar that is a drawer on a phone and a column or rail from `lg`; the page beside it; `--sk-app-banner-h` published from the banner; the header hides on scroll-down below `lg`; `.sk-app-sticky` follows it. Server-renderable, host owns state.
+ 
+ - `navLayout="bar"` on `SiteMasthead` (`layout` on `SiteNav`) for grouped application navigation. Found 2026-11-15 rendering heidi's navigation through sitekit: with groups, every destination went behind one menu button on a 1280px screen, where heidi's own header shows Start · Chat · Lernen ▾ · Üben ▾ · Über Heidi ▾. With `bar`, above 1100px (the breakpoint the flat desktop nav already uses) the plain `navItems` and each group sit in the bar, each group its own disclosure whose panel opens under its button; opening one closes the others, and Escape, outside click and route change close them as before (`MenuDismiss`). At 1100px and below the single grouped menu holds everything, `navItems` first. The default, `menu`, renders exactly as before. A group holding the current page is marked in the bar.
+ - `sections` on a nav group: subheadings inside it, after its own `items`, in the bar panels and the menu alike. An empty section, including one whose every link is refused, is left out.
+diff --git a/src/react/AppFrame.tsx b/src/react/AppFrame.tsx
+index f204fa5..4a92fc9 100644
+--- a/src/react/AppFrame.tsx
++++ b/src/react/AppFrame.tsx
+@@ -1,4 +1,4 @@
+-import type { ReactNode } from 'react';
++import type { HTMLAttributes, ReactNode } from 'react';
+ import { AppFrameBehavior } from './AppFrameBehavior.js';
+ import { DefaultLink, type LinkLike } from './link.js';
+ 
+@@ -21,6 +21,8 @@ export interface AppFrameProps {
+   brand: ReactNode;
+   brandHref?: string;
+   Link?: LinkLike;
++  /** Links beside the brand (a visitor's site navigation). The host decides at which widths. */
++  nav?: ReactNode;
+   /** Between brand and actions; takes the free width (a search trigger). */
+   center?: ReactNode;
+   /** Right-hand controls, in order. */
+@@ -43,6 +45,12 @@ export interface AppFrameProps {
+   headerClassName?: string;
+   mainId?: string;
+   mainClassName?: string;
++  /** Further attributes for the page region (`data-*`, `aria-*`). */
++  mainProps?: HTMLAttributes<HTMLElement> & Record<`data-${string}`, string | undefined>;
++  /** Class on the region under the header that holds sidebar and page. */
++  bodyClassName?: string;
++  /** Further attributes for the sidebar region (`data-*`). */
++  sidebarProps?: Record<`data-${string}`, string | undefined>;
+   skipLabel?: string;
+   footer?: ReactNode;
+   /** Siblings that must sit outside the page flow (tab bar, launchers). */
+@@ -55,6 +63,7 @@ export function AppFrame({
+   brand,
+   brandHref = '/',
+   Link = DefaultLink,
++  nav,
+   center,
+   actions,
+   banner,
+@@ -68,6 +77,9 @@ export function AppFrame({
+   headerClassName,
+   mainId = 'main-content',
+   mainClassName,
++  mainProps,
++  bodyClassName,
++  sidebarProps,
+   skipLabel = 'Skip to content',
+   footer,
+   after,
+@@ -89,24 +101,30 @@ export function AppFrame({
+           <Link href={brandHref} className="sk-brand sk-app-brand">
+             {brand}
+           </Link>
++          {nav && <div className="sk-app-nav">{nav}</div>}
+           {center && <div className="sk-app-center">{center}</div>}
+           {actions && <div className="sk-app-actions">{actions}</div>}
+         </div>
+         {banner && <div className="sk-app-banner">{banner}</div>}
+       </header>
+-      <div className="sk-app-body">
++      <div className={['sk-app-body', bodyClassName].filter(Boolean).join(' ')}>
+         {hasSidebar && (
+           <aside
+             className="sk-app-sidebar"
+             aria-label={sidebarLabel}
+             data-open={sidebarOpen ? 'true' : 'false'}
+             data-above-tabbar={sidebarAboveTabBar ? 'true' : undefined}
++            {...sidebarProps}
+           >
+             {sidebar}
+           </aside>
+         )}
+         {hasSidebar && sidebarOpen && scrim}
+-        <main id={mainId} className={['sk-app-main', mainClassName].filter(Boolean).join(' ')}>
++        <main
++          {...mainProps}
++          id={mainId}
++          className={['sk-app-main', mainClassName].filter(Boolean).join(' ')}
++        >
+           {children}
+         </main>
+       </div>
+diff --git a/styles.css b/styles.css
+index 20e81d9..e56a5e0 100644
+--- a/styles.css
++++ b/styles.css
+@@ -742,7 +742,9 @@
+   border-bottom: 1px solid var(--sk-line, #d6d6d6);
+   transition: transform 200ms ease;
+ }
+-html[data-sk-header-hidden='true'] .sk-app-header {
++/* Never hidden while keyboard focus is inside it: Tab past the page's last
++   control wraps to the header, which would take focus off-screen (WCAG 2.4.11). */
++html[data-sk-header-hidden='true'] .sk-app-header:not(:has(:focus-visible)) {
+   transform: translateY(-100%);
+ }
+ .sk-app-row {
+@@ -764,6 +766,11 @@ html[data-sk-header-hidden='true'] .sk-app-header {
+ .sk-app-brand {
+   flex: none;
+ }
++.sk-app-nav {
++  display: flex;
++  align-items: center;
++  min-width: 0;
++}
+ .sk-app-center {
+   flex: 1 1 0;
+   min-width: 0;
+@@ -807,6 +814,15 @@ html[data-sk-header-hidden='true'] .sk-app-header {
+ .sk-app-sidebar[data-open='true'] {
+   transform: none;
+ }
++/* A closed drawer is off screen and out of the tab order and the reading order. */
++@media (max-width: 1023px) {
++  .sk-app-sidebar[data-open='false'] {
++    visibility: hidden;
++    transition:
++      transform 200ms ease,
++      visibility 0s linear 200ms;
++  }
++}
+ @media (max-width: 767px) {
+   .sk-app-sidebar[data-above-tabbar] {
+     bottom: var(--sk-tabbar-clearance, 4rem);
+diff --git a/test/app-frame-browser.test.js b/test/app-frame-browser.test.js
+index e1255ba..e165f3d 100644
+--- a/test/app-frame-browser.test.js
++++ b/test/app-frame-browser.test.js
+@@ -1,4 +1,4 @@
+-/* global document, window */
++/* global document, window, getComputedStyle */
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+ import { readFileSync } from 'node:fs';
+@@ -18,6 +18,7 @@ test('app frame: geometry at every width', async () => {
+   const props = `{
+     brand: 'OrangeCat', brandHref: '/',
+     leading: React.createElement('button', { id: 'toggle', style: { width: 44, height: 44 } }, 'Menu'),
++    nav: React.createElement('a', { href: '/about', id: 'about' }, 'About'),
+     center: React.createElement('input', { id: 'find', style: { width: '100%' } }),
+     actions: React.createElement('button', { style: { width: 44, height: 44 } }, 'Me'),
+     banner: React.createElement('div', { id: 'bn', style: { height: 40 } }, 'Confirm your email'),
+@@ -98,6 +99,12 @@ test('app frame: geometry at every width', async () => {
+           !open,
+           `drawer ${open ? 'open' : 'closed'} at ${tag}`,
+         );
++        await page.waitForTimeout(250);
++        assert.equal(
++          await page.locator('.sk-app-sidebar').evaluate((el) => getComputedStyle(el).visibility),
++          open ? 'visible' : 'hidden',
++          `a closed drawer is out of the tab order at ${tag}`,
++        );
+         assert.equal((await page.locator('.sk-app-main').boundingBox()).x, 0);
+       }
+       // Hide on scroll below lg; back on scroll-up; never from lg.
+@@ -114,6 +121,27 @@ test('app frame: geometry at every width', async () => {
+         0,
+         `header returns on scroll-up at ${tag}`,
+       );
++      // Hidden, but never while keyboard focus is inside it.
++      if (width < 1024) {
++        await page.evaluate(() => window.scrollTo(0, 900));
++        await page.waitForTimeout(350);
++        await page.evaluate(() => window.scrollTo(0, 1300));
++        await page.waitForTimeout(350);
++        assert.ok(
++          (await page.locator('.sk-app-header').boundingBox()).y < 0,
++          `hidden again at ${tag}`,
++        );
++        await page.locator('#toggle').focus();
++        await page.keyboard.press('Shift+Tab');
++        await page.keyboard.press('Tab');
++        await page.waitForTimeout(350);
++        assert.equal(
++          (await page.locator('.sk-app-header').boundingBox()).y,
++          0,
++          `focus inside brings it back at ${tag}`,
++        );
++        await page.evaluate(() => document.activeElement.blur());
++      }
+     }
+     assert.deepEqual(errors, []);
+   } finally {
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index e91ee08..6b1a8e0 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -303,6 +303,10 @@ test('AppFrame renders its slots, skip link, sidebar state and no sidebar when n
+         sidebarCollapsed: true,
+         sidebarAboveTabBar: true,
+         mainId: 'content',
++        nav: h('a', { href: '/about' }, 'About'),
++        mainProps: { 'data-fc-place': 'tab' },
++        bodyClassName: 'immersive',
++        sidebarProps: { 'data-fc-place': 'hidden' },
+       },
+       h('p', null, 'page'),
+     ),
+@@ -313,6 +317,10 @@ test('AppFrame renders its slots, skip link, sidebar state and no sidebar when n
+   assert.ok(withSide.includes('data-above-tabbar="true"'));
+   assert.ok(withSide.includes('class="sk-app-banner"'));
+   assert.ok(withSide.indexOf('Toggle') < withSide.indexOf('Cat'), 'leading comes before the brand');
++  assert.ok(withSide.includes('<main data-fc-place="tab" id="content"'));
++  assert.ok(withSide.includes('class="sk-app-body immersive"'));
++  assert.ok(withSide.includes('class="sk-app-nav"'));
++  assert.ok(/<aside[^>]*data-fc-place="hidden"/.test(withSide));
+   const bare = renderToStaticMarkup(h(AppFrame, { brand: 'Cat' }, h('p', null, 'page')));
+   assert.ok(bare.includes('data-sk-sidebar="none"'));
+   assert.ok(!bare.includes('sk-app-sidebar'));
+-- 
+2.43.0
+

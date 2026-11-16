@@ -1,7 +1,7 @@
 From 5bf505309cd53c34aa0a90965505957e07648b48 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 06:59:55 +0000
-Subject: [PATCH] chore(plan): ratchet the experience ceiling and name the
+Subject: [PATCH 1/2] chore(plan): ratchet the experience ceiling and name the
  app-shell gap
 
 The audit reported without a ceiling, so a new bare textarea or local header

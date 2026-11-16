@@ -1,0 +1,1967 @@
+From c2102aee19e2740167e7c8d6435cac47a531c357 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 08:42:59 +0000
+Subject: [PATCH 2/2] feat(shell): the app shell is sitekit's AppFrame; the
+ footer is SiteFooter
+
+OrangeCat's header, sidebar frame and footer were its own. They are
+@bitbaum/sitekit's now, and OrangeCat fills them:
+
+- AppShell renders AppFrame: the fixed header (3.5rem, 4rem from sm, plus the
+  status-bar inset), the email banner inside it, the sidebar beneath it (a
+  drawer on a phone ending on top of the tab bar, a 16rem column or 4rem rail
+  from lg), the page beside it, hide-on-scroll below lg.
+- useHeaderSlots holds what used to be Header.tsx: the sidebar toggle or the
+  visitor menu, the mark (one home link, not two), the visitor links, Find,
+  create, messages, notifications, theme, account; the palette, notification
+  centre and visitor menu render outside the header as before.
+- SidebarPanel is the sidebar's contents (context switcher, navigation,
+  collapse / close); a closed phone drawer is inert and hidden.
+- Footer is SiteFooter: the promise and social links beside five columns.
+
+Gained from the package: the header never hides while keyboard focus is in
+it, and a closed drawer is out of the tab order in every engine. Removed:
+Header.tsx, Sidebar.tsx, getHeaderClasses and useHeaderScroll's header hook
+(dead once the frame owns hiding). Tests that read the old source now read
+sitekit's stylesheet with globals.css and assert the same geometry.
+
+localChrome 3 -> 0 (ceiling 0). Needs @bitbaum/sitekit 0.8.0; the lockfile is
+refreshed when it is published. Checked: pnpm run verify (8024 tests), and in
+Chromium against a local auth stand-in, visitor and signed-in, 320/390/834/
+1280px, light and dark: no sideways scroll, header on screen, no page errors;
+before/after screenshots match.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ __tests__/unit/app/safe-area-insets.test.ts   |  42 ++--
+ .../focus-not-hidden-under-bars.test.tsx      |  24 +-
+ .../sidebar-mobile-visibility.test.tsx        |  77 ++++--
+ __tests__/unit/config/immersive-chat.test.ts  |   5 +-
+ __tests__/unit/hooks/useHeaderScroll.test.tsx |  70 ------
+ docs/design-system/NAVIGATION_UX_DESIGN.md    |   3 +-
+ .../ux/SIDEBAR_TOOLTIP_IMPLEMENTATION.md      |   2 +-
+ package-plan.json                             |  13 +-
+ package.json                                  |   1 +
+ src/app/globals.css                           |  97 +++++--
+ src/app/layout.tsx                            |   3 +
+ src/components/layout/AppShell.tsx            | 160 ++++++------
+ src/components/layout/Footer.tsx              | 131 +++-------
+ src/components/layout/Header.tsx              | 237 ------------------
+ src/components/layout/useHeaderSlots.tsx      | 177 +++++++++++++
+ src/components/sidebar/Sidebar.tsx            | 200 ---------------
+ src/components/sidebar/SidebarPanel.tsx       | 158 ++++++++++++
+ src/hooks/useHeaderScroll.ts                  | 117 +--------
+ src/lib/ui/header-utils.ts                    |  27 --
+ 19 files changed, 634 insertions(+), 910 deletions(-)
+ delete mode 100644 __tests__/unit/hooks/useHeaderScroll.test.tsx
+ delete mode 100644 src/components/layout/Header.tsx
+ create mode 100644 src/components/layout/useHeaderSlots.tsx
+ delete mode 100644 src/components/sidebar/Sidebar.tsx
+ create mode 100644 src/components/sidebar/SidebarPanel.tsx
+
+diff --git a/__tests__/unit/app/safe-area-insets.test.ts b/__tests__/unit/app/safe-area-insets.test.ts
+index fabd96b..9e23895 100644
+--- a/__tests__/unit/app/safe-area-insets.test.ts
++++ b/__tests__/unit/app/safe-area-insets.test.ts
+@@ -15,7 +15,15 @@ import { describe, expect, it } from 'vitest';
+  * This reads globals.css the way the browser would at a given screen and
+  * adds the edges up, so the numbers here are the layout's numbers.
+  */
+-const css = postcss.parse(readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8'));
++// The app shell's frame is @bitbaum/sitekit's AppFrame: its sheet loads first
++// (layout.tsx), then globals.css, which maps the frame's variables.
++const sitekitCss = readFileSync(
++  join(process.cwd(), 'node_modules/@bitbaum/sitekit/styles.css'),
++  'utf8'
++);
++const css = postcss.parse(
++  sitekitCss + '\n' + readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8')
++);
+ 
+ interface Screen {
+   width: number;
+@@ -30,7 +38,7 @@ const SAFARI_TAB: Screen = { width: 390, height: 664, top: 0, bottom: 0 };
+ const IPAD_APP: Screen = { width: 820, height: 1180, top: 24, bottom: 20 };
+ 
+ const REM = 16;
+-/** Header.tsx: paddingTop env(safe-area-inset-top) over an h-14 / sm:h-16 row. */
++/** sitekit's AppFrame header: the status-bar inset over a 3.5rem / sm:4rem row. */
+ const headerBottom = (s: Screen) => (s.width >= 640 ? 4 : 3.5) * REM + s.top;
+ /** MobileBottomNav: --mobile-nav-height tall, padded by the bottom inset. */
+ const tabBarTop = (s: Screen) => s.height - px('var(--mobile-nav-clearance)', s);
+@@ -103,7 +111,8 @@ function px(value: string, s: Screen): number {
+       /var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)/g,
+       (_, name, fb) => {
+         if (name === '--app-viewport-height') return `${s.height}px`; // ViewportHeightSync
+-        const own = declared(':root', name, s.width);
++        // :root first, then the frame's own scope (sitekit's .sk-app).
++        const own = declared(':root', name, s.width) ?? declared('.sk-app', name, s.width);
+         if (own !== undefined) return `(${own})`;
+         if (fb !== undefined) return `(${fb})`;
+         throw new Error(`${name} is not defined in globals.css`);
+@@ -134,9 +143,13 @@ describe('safe-area insets, applied once', () => {
+ 
+   it('page content starts where the header (inset included) ends', () => {
+     for (const s of [HOME_SCREEN_APP, SAFARI_TAB, IPAD_APP]) {
+-      const contentTop =
+-        edge('html', 'padding-top', s) + edge('.app-header-offset', 'padding-top', s);
+-      expect(contentTop).toBe(headerBottom(s));
++      // The app shell (sitekit's AppFrame) and a separate app's bar (OwnAppShell).
++      for (const offset of ['.sk-app-body', '.app-header-offset']) {
++        const contentTop = edge('html', 'padding-top', s) + edge(offset, 'padding-top', s);
++        expect(contentTop).toBe(headerBottom(s));
++      }
++      // The header's own row is the same height the page clears.
++      expect(edge('.sk-app-row', 'height', s) + s.top).toBe(headerBottom(s));
+     }
+   });
+ 
+@@ -156,9 +169,10 @@ describe('safe-area insets, applied once', () => {
+   it('the Cat on a phone is the whole screen: no header, its toolbar and composer pad their own insets', () => {
+     const s = HOME_SCREEN_APP;
+     const top =
+-      edge('html', 'padding-top', s) +
+-      edge('.app-immersive-chat.app-header-offset', 'padding-top', s);
++      edge('html', 'padding-top', s) + edge('.app-immersive-chat.sk-app-body', 'padding-top', s);
+     expect(top).toBe(0);
++    // Not vacuous: the rule exists and names the frame's body.
++    expect(declared('.app-immersive-chat.sk-app-body', 'padding-top', s.width)).toBe('0');
+     expect(top + edge('.app-immersive-chat .app-content-height', 'height', s)).toBe(s.height);
+   });
+ 
+@@ -183,23 +197,23 @@ describe('safe-area insets, applied once', () => {
+ describe('the phone drawer sits between the header and the tab bar', () => {
+   it('starts at the header’s bottom, no strip of page between them', () => {
+     for (const s of [HOME_SCREEN_APP, SAFARI_TAB, IPAD_APP]) {
+-      expect(edge('.app-sidebar', 'top', s)).toBe(headerBottom(s));
++      expect(edge('.sk-app-sidebar', 'top', s)).toBe(headerBottom(s));
+     }
+   });
+ 
+   it('ends on top of the tab bar, so "Close menu" is above it, not under it', () => {
+     for (const s of [HOME_SCREEN_APP, SAFARI_TAB]) {
+-      const drawerBottom = s.height - edge('.app-sidebar[data-above-mobile-nav]', 'bottom', s);
++      const drawerBottom = s.height - edge('.sk-app-sidebar[data-above-tabbar]', 'bottom', s);
+       expect(drawerBottom).toBe(tabBarTop(s));
+       // The bar already clears the home indicator; the drawer does not again.
+-      expect(edge('.app-sidebar[data-above-mobile-nav]', 'padding-bottom', s)).toBe(0);
++      expect(edge('.sk-app-sidebar[data-above-tabbar]', 'padding-bottom', s)).toBe(0);
+     }
+   });
+ 
+   it('runs to the bottom edge where there is no bar, clear of the home indicator', () => {
+     const s = IPAD_APP; // a drawer from md to lg, a rail from lg: no tab bar either way
+-    expect(edge('.app-sidebar[data-above-mobile-nav]', 'bottom', s)).toBe(0);
+-    expect(edge('.app-sidebar', 'bottom', s)).toBe(0);
+-    expect(edge('.app-sidebar', 'padding-bottom', s)).toBe(s.bottom);
++    expect(edge('.sk-app-sidebar[data-above-tabbar]', 'bottom', s)).toBe(0);
++    expect(edge('.sk-app-sidebar', 'bottom', s)).toBe(0);
++    expect(edge('.sk-app-sidebar', 'padding-bottom', s)).toBe(s.bottom);
+   });
+ });
+diff --git a/__tests__/unit/components/focus-not-hidden-under-bars.test.tsx b/__tests__/unit/components/focus-not-hidden-under-bars.test.tsx
+index 50133e8..9880a3d 100644
+--- a/__tests__/unit/components/focus-not-hidden-under-bars.test.tsx
++++ b/__tests__/unit/components/focus-not-hidden-under-bars.test.tsx
+@@ -25,7 +25,6 @@ import postcss, { type AtRule } from 'postcss';
+ import { render } from '@testing-library/react';
+ import MobileBottomNav from '@/components/layout/MobileBottomNav';
+ import { HEADER_DIMENSIONS } from '@/constants/header';
+-import { getHeaderClasses } from '@/lib/ui/header-utils';
+ 
+ vi.mock('next/navigation', () => ({
+   usePathname: () => '/timeline',
+@@ -92,16 +91,23 @@ describe('keyboard focus is never hidden under the fixed bars', () => {
+         value: `calc(${rem(HEADER_DIMENSIONS.HEIGHT_DESKTOP_PX)} + env(safe-area-inset-top, 0px) + var(--header-banner-height, 0px))`,
+       },
+     ]);
+-    expect(read('src/components/layout/Header.tsx')).toMatch(/className=\{`app-header /);
++    // The header is sitekit's AppFrame header; AppShell gives it the class.
++    expect(read('src/components/layout/AppShell.tsx')).toMatch(/headerClassName=\{`app-header /);
+   });
+ 
+   it('the header slid away on scroll-down comes back while keyboard focus is inside it', () => {
+-    const hidden = classesOf(getHeaderClasses(true, true));
+-    expect(hidden).toContain('-translate-y-full');
+-    expect(hidden).toContain('has-focus-visible:translate-y-0');
+-
+-    const shown = classesOf(getHeaderClasses(true, false));
+-    expect(shown).toContain('translate-y-0');
+-    expect(shown).not.toContain('-translate-y-full');
++    // The frame is sitekit's AppFrame: its hide rule excludes a header holding
++    // keyboard focus, so Tab wrapping to the header never lands at y=-51.
++    const sitekit = postcss.parse(read('node_modules/@bitbaum/sitekit/styles.css'));
++    const hides: string[] = [];
++    sitekit.walkDecls('transform', decl => {
++      const rule = decl.parent as { selector?: string };
++      if (decl.value === 'translateY(-100%)' && rule.selector?.includes('.sk-app-header')) {
++        hides.push(rule.selector);
++      }
++    });
++    expect(hides).toEqual([
++      "html[data-sk-header-hidden='true'] .sk-app-header:not(:has(:focus-visible))",
++    ]);
+   });
+ });
+diff --git a/__tests__/unit/components/sidebar-mobile-visibility.test.tsx b/__tests__/unit/components/sidebar-mobile-visibility.test.tsx
+index 0fea1a2..cfa2a1e 100644
+--- a/__tests__/unit/components/sidebar-mobile-visibility.test.tsx
++++ b/__tests__/unit/components/sidebar-mobile-visibility.test.tsx
+@@ -1,6 +1,9 @@
+ // @vitest-environment jsdom
+ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+-import { Sidebar } from '@/components/sidebar/Sidebar';
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { AppFrame } from '@bitbaum/sitekit/react';
++import { SidebarPanel } from '@/components/sidebar/SidebarPanel';
+ 
+ vi.mock('@/hooks/useMediaQuery', () => ({ useIsDesktop: () => false }));
+ vi.mock('@/components/sidebar/SidebarNavigation', () => ({
+@@ -13,53 +16,73 @@ afterEach(cleanup);
+ it('removes closed phone navigation from the accessibility tree and tab order', () => {
+   const { container } = renderSidebar(false);
+   expect(screen.queryByRole('link', { name: 'Drawer messages' })).toBeNull();
+-  expect(container.querySelector('aside')).toHaveAttribute('inert');
++  expect(container.querySelector('aside [inert]')).not.toBeNull();
++  expect(container.querySelector('aside')).toHaveAttribute('data-open', 'false');
++  // …and sitekit's frame hides a closed drawer below lg, out of the tab order.
++  const sitekit = readFileSync(
++    join(process.cwd(), 'node_modules/@bitbaum/sitekit/styles.css'),
++    'utf8'
++  );
++  expect(sitekit).toMatch(
++    /@media \(max-width: 1023px\) \{\s*\.sk-app-sidebar\[data-open='false'\] \{\s*visibility: hidden;/
++  );
+ });
+ 
+ it('exposes the open navigation and closes it with Escape', () => {
+   const toggleSidebar = vi.fn();
+   const { container } = renderSidebar(true, toggleSidebar);
+   expect(screen.getByRole('link', { name: 'Drawer messages' })).toBeVisible();
+-  expect(container.querySelector('aside')).not.toHaveAttribute('inert');
++  expect(container.querySelector('aside [inert]')).toBeNull();
++  expect(container.querySelector('aside')).toHaveAttribute('data-open', 'true');
+   fireEvent.keyDown(document, { key: 'Escape' });
+   expect(toggleSidebar).toHaveBeenCalledOnce();
+ });
+ 
+ it('places the drawer by the shared rule, and on top of the tab bar where it shows', () => {
+-  // Where it ends and starts is .app-sidebar in globals.css, measured in
+-  // __tests__/unit/app/safe-area-insets.test.ts. An inline top or bottom here
+-  // would beat it: the drawer ran under the tab bar and 8px below the header.
++  // Where it ends and starts is sitekit's .sk-app-sidebar, measured with
++  // globals.css in __tests__/unit/app/safe-area-insets.test.ts. An inline top
++  // or bottom here would beat it: the drawer ran under the tab bar and 8px
++  // below the header.
+   const withBar = renderSidebar(true, vi.fn(), true).container.querySelector('aside')!;
+-  expect(withBar).toHaveClass('app-sidebar');
+-  expect(withBar).not.toHaveClass('bottom-0');
++  expect(withBar).toHaveClass('sk-app-sidebar');
+   expect(withBar.style.top).toBe('');
+   expect(withBar.style.bottom).toBe('');
+   expect(withBar.style.paddingBottom).toBe('');
+-  expect(withBar).toHaveAttribute('data-above-mobile-nav');
++  expect(withBar).toHaveAttribute('data-above-tabbar');
+   cleanup();
+ 
+   // The Cat hub and the article editor have no tab bar: the drawer runs to the bottom.
+   const noBar = renderSidebar(true).container.querySelector('aside')!;
+-  expect(noBar).not.toHaveAttribute('data-above-mobile-nav');
++  expect(noBar).not.toHaveAttribute('data-above-tabbar');
+ });
+ 
+-function renderSidebar(open: boolean, toggleSidebar = vi.fn(), aboveMobileNav?: boolean) {
++function renderSidebar(open: boolean, toggleSidebar = vi.fn(), aboveTabBar?: boolean) {
+   return render(
+-    <Sidebar
+-      user={null}
+-      profile={null}
+-      sections={[]}
+-      bottomItems={[]}
+-      navigationState={{
+-        isSidebarOpen: open,
+-        isSidebarCollapsed: false,
+-        collapsedSections: new Set(),
+-      }}
+-      isItemActive={() => false}
+-      toggleSidebar={toggleSidebar}
+-      toggleSidebarCollapse={vi.fn()}
+-      toggleSection={vi.fn()}
+-      aboveMobileNav={aboveMobileNav}
+-    />
++    <AppFrame
++      brand="OrangeCat"
++      skipLabel={null}
++      hideHeaderBelow={0}
++      sidebarOpen={open}
++      sidebarAboveTabBar={aboveTabBar}
++      sidebar={
++        <SidebarPanel
++          user={null}
++          profile={null}
++          sections={[]}
++          bottomItems={[]}
++          navigationState={{
++            isSidebarOpen: open,
++            isSidebarCollapsed: false,
++            collapsedSections: new Set(),
++          }}
++          isItemActive={() => false}
++          toggleSidebar={toggleSidebar}
++          toggleSidebarCollapse={vi.fn()}
++          toggleSection={vi.fn()}
++        />
++      }
++    >
++      <p>page</p>
++    </AppFrame>
+   );
+ }
+diff --git a/__tests__/unit/config/immersive-chat.test.ts b/__tests__/unit/config/immersive-chat.test.ts
+index 46b5b41..3caf15b 100644
+--- a/__tests__/unit/config/immersive-chat.test.ts
++++ b/__tests__/unit/config/immersive-chat.test.ts
+@@ -19,7 +19,7 @@ describe('a chat that owns the phone', () => {
+   it('hides the app header, clears its offset and takes the viewport while one is open', () => {
+     const phone = css.slice(css.indexOf('A chat that owns the phone'));
+     expect(phone).toContain(`body:has([${IMMERSIVE_CHAT_ATTR}]) .app-header`);
+-    expect(phone).toContain(`.app-header-offset:has([${IMMERSIVE_CHAT_ATTR}])`);
++    expect(phone).toContain(`.sk-app-body:has([${IMMERSIVE_CHAT_ATTR}])`);
+     expect(phone).toContain(`.app-content-height:has([${IMMERSIVE_CHAT_ATTR}])`);
+     // Only on a phone: from md the shell, header included, stays.
+     expect(phone.indexOf('@media (max-width: 767px)')).toBeLessThan(
+@@ -28,7 +28,8 @@ describe('a chat that owns the phone', () => {
+   });
+ 
+   it('the header is the element the rule names', () => {
+-    expect(read('src/components/layout/Header.tsx')).toMatch(/className=\{`app-header /);
++    // The header is sitekit's AppFrame header; AppShell gives it the class.
++    expect(read('src/components/layout/AppShell.tsx')).toMatch(/headerClassName=\{`app-header /);
+   });
+ 
+   it('the talk home marks the open conversation, and only that', () => {
+diff --git a/__tests__/unit/hooks/useHeaderScroll.test.tsx b/__tests__/unit/hooks/useHeaderScroll.test.tsx
+deleted file mode 100644
+index 1194238..0000000
+--- a/__tests__/unit/hooks/useHeaderScroll.test.tsx
++++ /dev/null
+@@ -1,70 +0,0 @@
+-// @vitest-environment jsdom
+-/**
+- * The auto-hiding header: it hides on scroll-down where space is scarce, never
+- * on a wide screen (the sidebar is pinned under it), and keyboard focus that
+- * lands in it brings it back.
+- */
+-import { act, renderHook } from '@testing-library/react';
+-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+-import { useHeaderScroll } from '@/hooks/useHeaderScroll';
+-
+-function scrollTo(y: number) {
+-  Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+-  window.dispatchEvent(new Event('scroll'));
+-  // one animation frame, then the hide delay
+-  vi.advanceTimersByTime(20);
+-  vi.advanceTimersByTime(150);
+-}
+-
+-describe('useHeaderScroll', () => {
+-  beforeEach(() => {
+-    vi.useFakeTimers();
+-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => {
+-      return setTimeout(() => cb(performance.now()), 0) as unknown as number;
+-    });
+-    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+-  });
+-
+-  afterEach(() => {
+-    vi.useRealTimers();
+-    vi.restoreAllMocks();
+-    document.body.innerHTML = '';
+-  });
+-
+-  it('hides on scroll-down by default', () => {
+-    const { result } = renderHook(() => useHeaderScroll());
+-    act(() => scrollTo(400));
+-    expect(result.current.isHidden).toBe(true);
+-  });
+-
+-  it('stays put when hiding is turned off (desktop)', () => {
+-    const { result } = renderHook(() => useHeaderScroll({ hideOnScrollDown: false }));
+-    act(() => scrollTo(400));
+-    expect(result.current.isHidden).toBe(false);
+-  });
+-
+-  it('comes back when keyboard focus moves into the header', () => {
+-    const header = document.createElement('header');
+-    header.className = 'app-header';
+-    const button = document.createElement('button');
+-    header.appendChild(button);
+-    document.body.appendChild(header);
+-
+-    const { result } = renderHook(() => useHeaderScroll());
+-    act(() => scrollTo(400));
+-    expect(result.current.isHidden).toBe(true);
+-
+-    act(() => button.focus());
+-    expect(result.current.isHidden).toBe(false);
+-  });
+-
+-  it('ignores focus elsewhere on the page', () => {
+-    const outside = document.createElement('button');
+-    document.body.appendChild(outside);
+-
+-    const { result } = renderHook(() => useHeaderScroll());
+-    act(() => scrollTo(400));
+-    act(() => outside.focus());
+-    expect(result.current.isHidden).toBe(true);
+-  });
+-});
+diff --git a/docs/design-system/NAVIGATION_UX_DESIGN.md b/docs/design-system/NAVIGATION_UX_DESIGN.md
+index b27d321..f32654c 100644
+--- a/docs/design-system/NAVIGATION_UX_DESIGN.md
++++ b/docs/design-system/NAVIGATION_UX_DESIGN.md
+@@ -9,7 +9,8 @@
+ > - **Shipped:** the context switcher in the sidebar header
+ >   (`src/components/sidebar/ContextSwitcher.tsx`), backed by
+ >   `src/hooks/useNavigationContext.ts` (URL-derived context, the user's groups,
+->   persisted choice). The sidebar is `src/components/sidebar/Sidebar.tsx`; its
++>   persisted choice). The sidebar's contents are `src/components/sidebar/SidebarPanel.tsx`, placed
++>   by @bitbaum/sitekit's AppFrame (`src/components/layout/AppShell.tsx`); its
+ >   sections are SSOT in `src/config/navigation.ts`.
+ > - **Not built:** a separate group navigation config. The sidebar sections do
+ >   not swap by context, and there is no `AdaptiveSidebar` component.
+diff --git a/docs/design-system/ux/SIDEBAR_TOOLTIP_IMPLEMENTATION.md b/docs/design-system/ux/SIDEBAR_TOOLTIP_IMPLEMENTATION.md
+index 2545359..c12ff0e 100644
+--- a/docs/design-system/ux/SIDEBAR_TOOLTIP_IMPLEMENTATION.md
++++ b/docs/design-system/ux/SIDEBAR_TOOLTIP_IMPLEMENTATION.md
+@@ -143,7 +143,7 @@ const sidebarWidth = navigationState.isSidebarOpen
+ 
+ ## Related Files
+ 
+-- `src/components/sidebar/Sidebar.tsx`
++- `src/components/sidebar/SidebarPanel.tsx` (the sidebar's contents; the frame is @bitbaum/sitekit's AppFrame)
+ - `src/components/sidebar/SidebarNavItem.tsx`
+ - `src/components/sidebar/SidebarNavigation.tsx`
+ - `src/hooks/useSidebarHover.ts` (deprecated for hover expansion)
+diff --git a/package-plan.json b/package-plan.json
+index 8e780d3..db7ecab 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -110,19 +110,16 @@
+     },
+     "shell": {
+       "package": "@bitbaum/sitekit",
+-      "status": "pending",
+-      "bindings": [],
+-      "gap": {
+-        "owner": "fleet-remediation",
+-        "reason": "Header.tsx, Footer.tsx and the sidebar render locally. OrangeCat's header is an application shell: it carries the sidebar toggle, hides on scroll below lg, hosts the email-confirmation banner, the Find palette, notifications and the create button, and the sidebar pins under it. sitekit's masthead has grouped navigation and an actions slot but no leading (sidebar toggle) slot, no banner slot, no hide-on-scroll and no pinned sidebar.",
+-        "replacementCondition": "sitekit gains an application shell (a leading slot, a banner slot that publishes its height, hide-on-scroll below a breakpoint, and a sidebar region pinned beneath the masthead); then Header.tsx, Footer.tsx and the sidebar become SiteMasthead, SiteFooter and that shell, the responsive audit passes at 320 and 390px, and localChrome returns to 0. ArticleComposer/ComposerEditor move to @bitbaum/writingkit/react with the AI tools, cover upload and image picker as host slots, and localArticleEditors returns to 0."
+-      }
++      "bindings": [
++        { "file": "src/components/layout/AppShell.tsx", "symbols": ["AppFrame"] },
++        { "file": "src/components/layout/Footer.tsx", "symbols": ["SiteFooter"] }
++      ]
+     }
+   },
+   "experience": {
+     "ceiling": {
+       "bareTextareas": 49,
+-      "localChrome": 3,
++      "localChrome": 0,
+       "localArticleEditors": 1
+     }
+   }
+diff --git a/package.json b/package.json
+index ac8db53..a41f454 100644
+--- a/package.json
++++ b/package.json
+@@ -140,6 +140,7 @@
+     "@bitbaum/mail-kit": "^0.4.0",
+     "@bitbaum/paykit": "^0.3.0",
+     "@bitbaum/searchkit": "^0.2.3",
++    "@bitbaum/sitekit": "^0.8.0",
+     "@bitbaum/tax-model": "workspace:*",
+     "@bitbaum/whenkit": "^0.3.3",
+     "@bitbaum/writingkit": "^0.4.0",
+diff --git a/src/app/globals.css b/src/app/globals.css
+index b213b08..07f3e04 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -1541,39 +1541,26 @@ html[data-mobile-action-bar] .app-fab-anchor {
+ }
+ 
+ /* Pinned just below the app header — and at the very top once the header
+-   hides on scroll-down (Header sets html[data-header-hidden]). Pinning at the
+-   header's height alone left an empty band where the header had been. */
++   hides on scroll-down (sitekit's AppFrame sets html[data-sk-header-hidden]).
++   Pinning at the header's height alone left an empty band where the header
++   had been. */
+ .sticky-below-header {
+   position: sticky;
+   top: calc(var(--app-header-height) + var(--header-banner-height, 0px));
+   transition: top 200ms ease;
+ }
+ 
+-/* Room under the fixed header for page content: the header row plus the
+-   email banner it may carry (EmailConfirmationBanner sets the variable). */
++/* Room under a fixed header for page content: the header row plus the
++   email banner it may carry (EmailConfirmationBanner sets the variable). The
++   app shell's own frame does this itself (sitekit's AppFrame); a separate
++   app's bar (OwnAppShell) still uses this. */
+ .app-header-offset {
+   padding-top: calc(var(--app-header-height) + var(--header-banner-height, 0px));
+ }
+-html[data-header-hidden='true'] .sticky-below-header {
++html[data-sk-header-hidden='true'] .sticky-below-header {
+   top: env(safe-area-inset-top, 0px);
+ }
+ 
+-/* The app sidebar: from under the header to the bottom edge, clear of the
+-   home indicator. On a phone, over the tab bar, the drawer stops on top of
+-   the bar instead (the bar already clears the indicator): it ran under the
+-   bar, which is drawn above it, and its "Close menu" could not be tapped. */
+-.app-sidebar {
+-  top: var(--app-header-height);
+-  bottom: 0;
+-  padding-bottom: env(safe-area-inset-bottom, 0px);
+-  padding-left: env(safe-area-inset-left, 0px);
+-}
+-@media (max-width: 767px) {
+-  .app-sidebar[data-above-mobile-nav] {
+-    bottom: var(--mobile-nav-clearance);
+-    padding-bottom: 0;
+-  }
+-}
+ /* A chat that owns the phone: no header above it, so nothing to clear, and
+    the content region is the viewport. Two ways in, one rule set:
+    - a route that is always a chat (getRouteChrome().immersiveChat: the Cat
+@@ -1584,8 +1571,8 @@ html[data-header-hidden='true'] .sticky-below-header {
+      here. CSS, not state, so the first paint is already right: no header
+      flashing in and out on the way from the list to a chat. */
+ @media (max-width: 767px) {
+-  .app-immersive-chat.app-header-offset,
+-  .app-header-offset:has([data-immersive-chat]) {
++  .app-immersive-chat.sk-app-body,
++  .sk-app-body:has([data-immersive-chat]) {
+     padding-top: 0;
+   }
+   .app-immersive-chat .app-content-height,
+@@ -2000,3 +1987,67 @@ body:has(.oc-messages) {
+   --ck-accent: hsl(var(--text-primary));
+   --ck-on-accent: hsl(var(--text-inverted));
+ }
++
++/*
++ * The app shell is @bitbaum/sitekit's AppFrame (AppShell.tsx). It takes its
++ * look from these, and its geometry (header 3.5rem / 4rem from sm plus the
++ * status-bar inset, sidebar 16rem or a 4rem rail, the drawer ending on top of
++ * the tab bar) matches --app-header-height and the tab bar above.
++ */
++.sk-app,
++.sk-footer {
++  --sk-bg: hsl(var(--surface-page));
++  --sk-fg: hsl(var(--text-primary));
++  --sk-muted: hsl(var(--text-secondary));
++  --sk-line: hsl(var(--border-subtle));
++  --sk-raised: hsl(var(--surface-overlay));
++  --sk-radius: var(--radius);
++  --sk-font: inherit;
++  --sk-z-masthead: 50;
++  --sk-width: 80rem;
++  --sk-gutter: 0.75rem;
++  --sk-tabbar-clearance: var(--mobile-nav-clearance);
++}
++@media (min-width: 640px) {
++  .sk-app,
++  .sk-footer {
++    --sk-gutter: 1rem;
++  }
++}
++@media (min-width: 768px) {
++  .sk-app,
++  .sk-footer {
++    --sk-gutter: 1.5rem;
++  }
++}
++/* The header: the page's surface at 95%, blurred, over a default border. */
++.app-header {
++  --sk-bg: hsl(var(--surface-page) / 0.95);
++  --sk-line: hsl(var(--border-default));
++  backdrop-filter: blur(16px);
++}
++.sk-footer {
++  --sk-line: hsl(var(--border-default));
++}
++/* The mark keeps its own size inside the frame's brand link (sitekit sizes a
++   brand image to 38px; OrangeCat's mark is 24px, 22px compact). */
++.sk-brand .ui-brand-mark svg {
++  width: 24px;
++  height: 24px;
++}
++.sk-brand .ui-brand-mark-compact svg {
++  width: 22px;
++  height: 22px;
++}
++/* The footer: the brand a narrow column beside five link columns from lg
++   (the package's default is half and half), headings small and quiet. */
++@media (min-width: 1024px) {
++  .sk-footer-top:not(.sk-footer-top--stacked) {
++    grid-template-columns: minmax(12rem, 1fr) minmax(0, 5fr);
++  }
++}
++.sk-footer-group h2 {
++  font-weight: 500;
++  text-transform: uppercase;
++  color: var(--sk-muted);
++}
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 6a8669c..82fa970 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -6,6 +6,9 @@ import { ECOSYSTEM } from '@/config/ecosystem';
+ // in @bitbaum/design-tokens; ./fonts is the next/font/local module its
+ // design-tokens-next-fonts command writes (latin and hinted, as before).
+ import { ibmPlexMono, inter, spaceGrotesk } from './fonts';
++// The app shell's frame (sitekit's AppFrame and SiteFooter), before the
++// app's own sheet so its tokens and rules apply on top.
++import '@bitbaum/sitekit/styles.css';
+ import './globals.css';
+ import Script from 'next/script';
+ import { AuthProvider } from '@/components/providers/AuthProvider';
+diff --git a/src/components/layout/AppShell.tsx b/src/components/layout/AppShell.tsx
+index 3c3635c..7acdd6a 100644
+--- a/src/components/layout/AppShell.tsx
++++ b/src/components/layout/AppShell.tsx
+@@ -11,8 +11,10 @@ import {
+ import { getRouteChrome, getShellSurface } from '@/config/routes';
+ import GlobalCatLauncher from '@/components/ai-chat/GlobalCatLauncher';
+ import { STORAGE_KEYS } from '@/config/storage-keys';
+-import { Header } from './Header';
+-import { Sidebar } from '@/components/sidebar/Sidebar';
++import Link from 'next/link';
++import { AppFrame } from '@bitbaum/sitekit/react';
++import { useHeaderSlots } from './useHeaderSlots';
++import { SidebarPanel } from '@/components/sidebar/SidebarPanel';
+ import Footer, { showsSiteFooter } from './Footer';
+ import MobileBottomNav from './MobileBottomNav';
+ import { useNavigation } from '@/hooks/useNavigation';
+@@ -135,24 +137,15 @@ function AppShellChrome({ children }: AppShellProps) {
+     previousPathnameRef.current = visitedPathname;
+   }, [visitedPathname]);
+ 
+-  // Sidebar margin-left animates from 0 → 16rem/64rem when auth hydrates,
+-  // which produces a 300ms content slide on every page load — the
+-  // "page is dancing" feeling. Suppress the transition until after the
+-  // initial render so the sidebar appears in its final position
+-  // instantly. User-initiated sidebar toggles (after this delay)
+-  // still animate normally.
+-  const [allowMarginTransition, setAllowMarginTransition] = useState(false);
+-  useEffect(() => {
+-    if (!isAuthReady) {
+-      return;
+-    }
+-    const frame = requestAnimationFrame(() => setAllowMarginTransition(true));
+-    return () => cancelAnimationFrame(frame);
+-  }, [isAuthReady]);
+-
+   // Get filtered sections based on auth state
+   const filteredSections = getFilteredSections();
+ 
++  const header = useHeaderSlots({
++    showSidebarToggle: !!shouldShowSidebar,
++    onToggleSidebar: toggleSidebar,
++    showSearch: true,
++  });
++
+   // A separate app (config/own-apps.ts): its own bar, none of the site's chrome.
+   if (routeChrome.ownApp) {
+     return (
+@@ -187,41 +180,32 @@ function AppShellChrome({ children }: AppShellProps) {
+   // The home-indicator inset at the foot of the page, applied once: where the
+   // tab bar shows, main's clearance below already carries it; elsewhere the
+   // shell's last edge does (globals.css, .app-page-foot).
++  //
++  // The frame is @bitbaum/sitekit's AppFrame: the fixed header and the banner
++  // it may carry, the sidebar pinned beneath it (a drawer on a phone, a column
++  // or rail from lg), the page beside it, the header hiding on scroll-down
++  // below lg. OrangeCat fills it (useHeaderSlots, SidebarPanel, Footer).
++  const mobileDrawerOpen = !!shouldShowSidebar && navigationState.isSidebarOpen;
+   return (
+-    <div
+-      className={`min-h-screen flex flex-col bg-surface-page ${
+-        showsMobileBottomNav ? '' : 'app-page-foot'
+-      }`}
+-    >
+-      {/* Initialize message sync manager */}
+-      <MessageSyncManagerInitializer />
+-
+-      {/* Publishes --app-viewport-height so full-height surfaces (chat) track
+-          the visible viewport when the soft keyboard opens. */}
+-      <ViewportHeightSync />
+-
+-      {/* Header - Always visible on non-auth surfaces */}
+-      {/* Where the chat is the whole phone screen (routeChrome.immersiveChat)
+-          the header steps aside below md; the page's own floating toolbar
+-          carries the way home. */}
+-      <Header
+-        showSidebarToggle={!!shouldShowSidebar}
+-        onToggleSidebar={toggleSidebar}
+-        showSearch={true}
+-        variant="default"
+-        className={routeChrome.immersiveChat ? 'max-md:hidden' : undefined}
+-      />
+-
+-      {/* Main Layout Container — clears the fixed header (56px / 64px) plus
+-          the email banner inside it, when shown (globals.css). */}
+-      <div
+-        className={`flex flex-1 app-header-offset ${
+-          routeChrome.immersiveChat ? 'app-immersive-chat' : ''
+-        }`}
+-      >
+-        {/* Sidebar - Only for authenticated routes when auth is ready */}
+-        {shouldShowSidebar && (
+-          <Sidebar
++    <AppFrame
++      className={`bg-surface-page ${showsMobileBottomNav ? '' : 'app-page-foot'}`}
++      skipLabel={null}
++      Link={Link}
++      leading={header.leading}
++      brand={header.brand}
++      brandHref={header.brandHref}
++      nav={header.nav}
++      center={header.center}
++      actions={header.actions}
++      banner={header.banner}
++      // Where the chat is the whole phone screen (routeChrome.immersiveChat)
++      // the header steps aside below md; the page's own floating toolbar
++      // carries the way home.
++      headerClassName={`app-header ${routeChrome.immersiveChat ? 'max-md:hidden' : ''}`}
++      bodyClassName={routeChrome.immersiveChat ? 'app-immersive-chat' : undefined}
++      sidebar={
++        shouldShowSidebar ? (
++          <SidebarPanel
+             user={user}
+             profile={profile}
+             sections={filteredSections}
+@@ -232,39 +216,47 @@ function AppShellChrome({ children }: AppShellProps) {
+             toggleSidebarCollapse={handleToggleCollapse}
+             toggleSection={toggleSection}
+             onNavigate={closeDrawer}
+-            aboveMobileNav={showsMobileBottomNav}
+           />
+-        )}
+-
+-        {/* Main Content Area
+-            min-w-0 lets the flex item shrink below its content's intrinsic
+-            width (default `min-width: auto` would expand to match a child's
+-            min-content, e.g. an overflow-x-auto rail using `min-w-max`,
+-            blowing layout out wider than the viewport on mobile). */}
+-        <main
+-          id="main-content"
+-          data-fc-place={routeChrome.feedbackTab ? 'tab' : undefined}
+-          className={`flex-1 min-w-0 ${
+-            allowMarginTransition ? 'transition-[margin-left] duration-300 ease-in-out' : ''
+-          } ${shouldShowSidebar ? (isSidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64') : 'ml-0'} ${
+-            showsMobileBottomNav && !routeChrome.ownsMobileNavClearance && !visitorFooterOnApp
+-              ? 'app-bottom-nav-clearance'
+-              : ''
+-          }`}
+-        >
+-          {children}
+-        </main>
+-      </div>
+-
+-      {/* Footer - public routes, and app surfaces for visitors (Footer decides) */}
+-      <Footer clearsMobileNav={showsMobileBottomNav && visitorFooterOnApp} />
+-
+-      {/* Mobile Bottom Navigation - Context-aware (handles its own visibility) */}
+-      <MobileBottomNav />
+-
+-      {/* Global Cat — reachable from any authenticated app page, page-context-aware.
+-          Hidden where a conversation IS the page (the Cat hub, a companion's room). */}
+-      {isAppSurface && isAuthReady && user && !routeChrome.hideGlobalCat && <GlobalCatLauncher />}
+-    </div>
++        ) : undefined
++      }
++      sidebarLabel="App navigation"
++      sidebarOpen={navigationState.isSidebarOpen}
++      sidebarCollapsed={isSidebarCollapsed}
++      sidebarAboveTabBar={showsMobileBottomNav}
++      sidebarProps={{ 'data-fc-place': mobileDrawerOpen ? 'hidden' : undefined }}
++      scrim={
++        <div
++          className="fixed inset-0 z-30 bg-black/20 backdrop-blur-sm lg:hidden"
++          onClick={toggleSidebar}
++          aria-hidden="true"
++        />
++      }
++      mainId="main-content"
++      mainProps={{ 'data-fc-place': routeChrome.feedbackTab ? 'tab' : undefined }}
++      mainClassName={
++        showsMobileBottomNav && !routeChrome.ownsMobileNavClearance && !visitorFooterOnApp
++          ? 'app-bottom-nav-clearance'
++          : undefined
++      }
++      footer={<Footer clearsMobileNav={showsMobileBottomNav && visitorFooterOnApp} />}
++      after={
++        <>
++          {/* Message sync, and --app-viewport-height so full-height surfaces
++              (chat) track the visible viewport when the soft keyboard opens. */}
++          <MessageSyncManagerInitializer />
++          <ViewportHeightSync />
++          {header.overlays}
++          {/* Mobile Bottom Navigation - Context-aware (handles its own visibility) */}
++          <MobileBottomNav />
++          {/* Global Cat — reachable from any authenticated app page, page-context-aware.
++              Hidden where a conversation IS the page (the Cat hub, a companion's room). */}
++          {isAppSurface && isAuthReady && user && !routeChrome.hideGlobalCat && (
++            <GlobalCatLauncher />
++          )}
++        </>
++      }
++    >
++      {children}
++    </AppFrame>
+   );
+ }
+diff --git a/src/components/layout/Footer.tsx b/src/components/layout/Footer.tsx
+index 8b321c8..1cc2291 100644
+--- a/src/components/layout/Footer.tsx
++++ b/src/components/layout/Footer.tsx
+@@ -2,65 +2,16 @@
+ 
+ import React from 'react';
+ import Link from 'next/link';
++import { SiteFooter } from '@bitbaum/sitekit/react';
+ import { footerNavigation } from '@/config/navigation';
+ import { getRouteSurface, type RouteSurface } from '@/config/routes';
+-import Logo from './Logo';
++import { BrandMark } from '@/components/shell/BrandMark';
+ import { useShellPathname } from '@/hooks/useShellPathname';
+ import { ArrowUp } from 'lucide-react';
+ import { APP_NAME, APP_PROMISE } from '@/config/brand';
+ import { useAuth } from '@/hooks/useAuth';
+ import { scrollBehavior } from '@/lib/scroll-behavior';
+ 
+-const footerLinkClass =
+-  'group flex items-center text-sm text-fg-secondary hover:text-fg-primary transition-colors rounded-md min-h-11';
+-const footerHeadingClass = 'text-xs font-medium text-fg-secondary uppercase tracking-normal';
+-
+-/**
+- * One column of footer links. Five of these were written out by hand — the
+- * same seventeen lines five times, and only two of the five carried the
+- * anchor-vs-Link branch, so which columns could hold an external link was an
+- * accident of which ones had been copied last. One column, one rule: an item
+- * marked external is an <a target="_blank">, everything else is a <Link>.
+- */
+-function FooterColumn({
+-  title,
+-  items,
+-  className,
+-  rowBelowLg = false,
+-}: {
+-  title: string;
+-  items: ReadonlyArray<{ name: string; href: string; external?: boolean }>;
+-  className?: string;
+-  /** For a column that spans the two-column phone grid: its links sit in one row there. */
+-  rowBelowLg?: boolean;
+-}) {
+-  return (
+-    <div className={className ? `space-y-5 ${className}` : 'space-y-5'}>
+-      <h2 className={footerHeadingClass}>{title}</h2>
+-      <ul className={rowBelowLg ? 'flex flex-wrap gap-x-6 gap-y-1 lg:flex-col' : 'space-y-1'}>
+-        {items.map(item => (
+-          <li key={item.name}>
+-            {'external' in item && item.external ? (
+-              <a
+-                href={item.href}
+-                target="_blank"
+-                rel="noopener noreferrer"
+-                className={footerLinkClass}
+-              >
+-                <span>{item.name}</span>
+-              </a>
+-            ) : (
+-              <Link href={item.href} className={footerLinkClass}>
+-                <span>{item.name}</span>
+-              </Link>
+-            )}
+-          </li>
+-        ))}
+-      </ul>
+-    </div>
+-  );
+-}
+-
+ /**
+  * Whether the site footer belongs on this page: every public page, and an app
+  * surface (Discover, a public listing) when a visitor is on it — signed out it
+@@ -101,13 +52,23 @@ const Footer = React.memo(function Footer({ clearsMobileNav = false }: FooterPro
+     return null;
+   }
+ 
++  // The footer is @bitbaum/sitekit's SiteFooter: OrangeCat supplies the
++  // promise, the social links and the columns (config/navigation.ts); the
++  // package owns the grid, two columns on a phone and at most four across.
++  const groups = [
++    { label: 'Product', links: footerNavigation.product },
++    { label: 'Learn', links: footerNavigation.learn },
++    { label: 'Support', links: footerNavigation.support },
++    { label: 'Ecosystem', links: footerNavigation.ecosystem },
++    { label: 'Legal', links: footerNavigation.legal },
++  ].map(group => ({
++    label: group.label,
++    links: group.links.map(item => ({ href: item.href, label: item.name })),
++  }));
++
+   return (
+-    <footer
+-      className={`bg-surface-page border-t border-default mt-auto relative ${
+-        clearsMobileNav ? 'app-bottom-nav-clearance' : ''
+-      }`}
+-    >
+-      {/* Back to top button */}
++    <div className={`relative mt-auto ${clearsMobileNav ? 'app-bottom-nav-clearance' : ''}`}>
++      {/* Back to top: on the footer's top edge. */}
+       <button
+         onClick={scrollToTop}
+         className="absolute -top-5.5 right-4 sm:right-8 h-11 w-11 bg-surface-base text-fg-primary rounded-md border border-default hover:bg-surface-overlay transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background flex items-center justify-center group z-10"
+@@ -116,20 +77,15 @@ const Footer = React.memo(function Footer({ clearsMobileNav = false }: FooterPro
+       >
+         <ArrowUp className="w-4 h-4" />
+       </button>
+-
+-      <div className="max-w-7xl mx-auto py-8 sm:py-10 px-4 sm:px-6 lg:px-8">
+-        {/* Main Footer Content */}
+-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-6 lg:gap-10">
+-          {/* Brand Section */}
+-          <div className="col-span-2 lg:col-span-1 space-y-6">
+-            <div className="space-y-4">
+-              <div className="flex items-center space-x-4 mb-2">
+-                <Logo />
+-              </div>
+-              <p className="text-fg-secondary text-base leading-relaxed max-w-xs">{APP_PROMISE}</p>
+-            </div>
+-
+-            {/* Social Links */}
++      <SiteFooter
++        appearance="application"
++        chrome={{ name: APP_NAME, tagline: APP_PROMISE, footerNote: APP_PROMISE }}
++        Link={Link}
++        // The footer makes the brand its link; the mark renders without one.
++        brand={<BrandMark href="" />}
++        intro={
++          <div className="space-y-6">
++            <p className="text-base leading-relaxed text-fg-secondary">{APP_PROMISE}</p>
+             <div className="flex space-x-4">
+               {footerNavigation.social.map(item => (
+                 <a
+@@ -147,30 +103,15 @@ const Footer = React.memo(function Footer({ clearsMobileNav = false }: FooterPro
+               ))}
+             </div>
+           </div>
+-
+-          <FooterColumn title="Product" items={footerNavigation.product} />
+-
+-          <FooterColumn title="Learn" items={footerNavigation.learn} />
+-
+-          <FooterColumn title="Support" items={footerNavigation.support} />
+-
+-          <FooterColumn title="Ecosystem" items={footerNavigation.ecosystem} />
+-
+-          <FooterColumn
+-            title="Legal"
+-            items={footerNavigation.legal}
+-            className="col-span-2 lg:col-span-1"
+-            rowBelowLg
+-          />
+-        </div>
+-
+-        <div className="mt-8 sm:mt-12 pt-6 sm:pt-8 border-t border-default">
+-          <p className="mb-0 text-center text-sm text-fg-secondary sm:text-left">
+-            &copy; 2026 {APP_NAME}. Open source under the MIT licence.
+-          </p>
+-        </div>
+-      </div>
+-    </footer>
++        }
++        groups={groups}
++        copyright={
++          <>
++            &copy; {new Date().getFullYear()} {APP_NAME}. Open source under the MIT licence.
++          </>
++        }
++      />
++    </div>
+   );
+ });
+ 
+diff --git a/src/components/layout/Header.tsx b/src/components/layout/Header.tsx
+deleted file mode 100644
+index 7bf5ab1..0000000
+--- a/src/components/layout/Header.tsx
++++ /dev/null
+@@ -1,237 +0,0 @@
+-'use client';
+-
+-import React, { useEffect, useRef, useState } from 'react';
+-import { useAuth } from '@/hooks/useAuth';
+-import { useHeaderScroll } from '@/hooks/useHeaderScroll';
+-import { useMobileMenu } from '@/hooks/useMobileMenu';
+-import { useIsAuthRoute } from '@/hooks/useRouteContext';
+-import { useIsDesktop } from '@/hooks/useMediaQuery';
+-import { useMobileMenuAnimation } from '@/hooks/useMobileMenuAnimation';
+-import { authNavigationItems, getHeaderNavigationItems } from '@/config/navigation';
+-import { getAuthStatus } from '@/lib/auth/utils';
+-import { ROUTES } from '@/config/routes';
+-import { getHeaderClasses } from '@/lib/ui/header-utils';
+-import { HEADER_DIMENSIONS, HEADER_SPACING, VISITOR_MENU_ID } from '@/constants/header';
+-import Logo from './Logo';
+-import AuthButtons from './AuthButtons';
+-import { HeaderCreateButton } from '@/components/dashboard/HeaderCreateButton';
+-import { CommandPaletteHost, SearchTrigger } from '@/components/search/SearchTrigger';
+-import NotificationCenter from '@/components/notifications/NotificationCenter';
+-import { EmailConfirmationBanner } from './EmailConfirmationBanner';
+-import { MessagesButton, NotificationsButton } from './HeaderActions';
+-import { MenuToggleButton } from './MenuToggleButton';
+-import { DesktopNavigation } from './DesktopNavigation';
+-import { MobileMenu } from './MobileMenu';
+-import AccountMenuControl from './AccountMenuControl';
+-import { ThemeToggle } from '@/components/ui/ThemeToggle';
+-
+-interface HeaderProps {
+-  /** Whether to show the sidebar toggle button (authenticated routes) */
+-  showSidebarToggle?: boolean;
+-  /** Callback to toggle sidebar */
+-  onToggleSidebar?: () => void;
+-  /** Whether to show search functionality */
+-  showSearch?: boolean;
+-  /** Header variant */
+-  variant?: 'default' | 'minimal';
+-  /** Additional CSS classes */
+-  className?: string;
+-}
+-
+-/**
+- * Unified Header Component
+- *
+- * Single header component that adapts to both public and authenticated contexts.
+- * Handles all navigation, search, notifications, and user interactions.
+- */
+-export function Header({
+-  showSidebarToggle = false,
+-  onToggleSidebar,
+-  showSearch = true,
+-  variant: _variant = 'default',
+-  className = '',
+-}: HeaderProps) {
+-  const [showNotifications, setShowNotifications] = useState(false);
+-  const notificationsButtonRef = useRef<HTMLButtonElement>(null);
+-
+-  const authState = useAuth();
+-  const authStatus = getAuthStatus(authState);
+-  // The header hides on scroll-down only where screen height is scarce. From
+-  // lg up the sidebar is pinned under it (`.app-sidebar` top), so a hidden
+-  // header left a 64px empty band above the sidebar.
+-  const isDesktop = useIsDesktop();
+-  const { isScrolled, isHidden } = useHeaderScroll({ hideOnScrollDown: !isDesktop });
+-
+-  // Announce the header's visibility on <html> so anything pinned below it
+-  // (`.sticky-below-header` in globals.css) can move up when it hides —
+-  // otherwise it leaves an empty band where the header was.
+-  useEffect(() => {
+-    document.documentElement.dataset.headerHidden = isHidden ? 'true' : 'false';
+-  }, [isHidden]);
+-  const mobileMenu = useMobileMenu();
+-  const isAuthRoute = useIsAuthRoute();
+-  const navigation = getHeaderNavigationItems();
+-
+-  // Marketing nav (top links + hamburger menu) is for anonymous visitors
+-  // only. Signed-in users get ONE navigation system — the app sidebar +
+-  // header actions — everywhere, including public pages and 404/error
+-  // pages, instead of a second competing marketing nav.
+-  // A visitor on an app surface (Discover, a public listing) gets it too: it
+-  // was their only way to the rest of the site. There it waits for auth to
+-  // settle, so a signed-in person never sees it flash before the sidebar.
+-  const showMarketingNav = !authStatus.authenticated && (!isAuthRoute || authStatus.ready);
+-
+-  // Mobile menu animation state
+-  const { menuRef, buttonRef, isClosing, handleClose } = useMobileMenuAnimation({
+-    isOpen: mobileMenu.isOpen,
+-    onClose: mobileMenu.close,
+-  });
+-
+-  // Signed in, the mark leads to the dashboard: "/" only redirects a member
+-  // to the Cat, so "home" meant a third place.
+-  const logoHref = authStatus.authenticated ? ROUTES.DASHBOARD.HOME : undefined;
+-
+-  // Header classes with scroll behavior
+-  const headerClasses = getHeaderClasses(isScrolled, isHidden, className);
+-
+-  return (
+-    <>
+-      <header
+-        className={`app-header ${headerClasses}`}
+-        style={{
+-          paddingTop: 'env(safe-area-inset-top, 0px)',
+-        }}
+-      >
+-        {/* Mobile-First Header: Optimized for small screens */}
+-        <div
+-          className={`mx-auto ${HEADER_SPACING.MAX_WIDTH} ${HEADER_DIMENSIONS.HEIGHT_MOBILE} ${HEADER_DIMENSIONS.HEIGHT_DESKTOP} ${HEADER_SPACING.CONTAINER_PADDING} flex items-center justify-between w-full ${HEADER_SPACING.ITEM_GAP}`}
+-        >
+-          {/* Left Section: Menu + Logo (Mobile-First) */}
+-          <div className={`flex items-center ${HEADER_SPACING.ITEM_GAP} shrink-0`}>
+-            {/* Sidebar/Menu Toggle - Always first, proper touch target */}
+-            {showSidebarToggle && onToggleSidebar ? (
+-              <MenuToggleButton onClick={onToggleSidebar} ariaLabel="Toggle sidebar" />
+-            ) : showMarketingNav ? (
+-              <MenuToggleButton
+-                ref={buttonRef}
+-                onClick={() => (mobileMenu.isOpen ? handleClose() : mobileMenu.open())}
+-                ariaLabel={mobileMenu.isOpen ? 'Close navigation menu' : 'Open navigation menu'}
+-                expanded={mobileMenu.isOpen}
+-                controls={VISITOR_MENU_ID}
+-              />
+-            ) : null}
+-
+-            {/* Logo - Icon only on mobile, text on larger screens */}
+-            <div className="flex-shrink-0 min-w-0">
+-              <Logo showText={false} size="sm" className="sm:hidden" href={logoHref} />
+-              <Logo showText={true} size="md" className="hidden sm:inline-flex" href={logoHref} />
+-            </div>
+-
+-            {/* Desktop Navigation Links — anonymous marketing surfaces only.
+-                Signed-in users navigate via the sidebar; rendering these for
+-                them (e.g. on 404/error or public pages) was a second,
+-                redundant nav system. */}
+-            {showMarketingNav && <DesktopNavigation items={navigation} />}
+-          </div>
+-
+-          {/* Center Section: Search trigger (Desktop only). Opens the
+-              CommandPalette — see src/components/search/CommandPalette.tsx. */}
+-          {showSearch && (
+-            <div className="hidden md:flex flex-1 min-w-0 max-w-sm lg:max-w-md mx-4 lg:mx-8">
+-              <SearchTrigger />
+-            </div>
+-          )}
+-
+-          {/* Right Section: Actions (Mobile-Optimized) */}
+-          <div className={`flex items-center ${HEADER_SPACING.ACTION_GAP} flex-shrink-0`}>
+-            {/* Mobile search — icon-only trigger that opens the same palette. */}
+-            {showSearch && (
+-              <div className="md:hidden">
+-                <SearchTrigger compact />
+-              </div>
+-            )}
+-
+-            {/* Create Button (signed in, in-app only) - Icon only on mobile */}
+-            {isAuthRoute && authStatus.authenticated && (
+-              <div className="hidden sm:block">
+-                <HeaderCreateButton />
+-              </div>
+-            )}
+-
+-            {/* Messages — md and up. Below md the bottom tab bar already carries
+-                Messages, and this duplicate is what pushed the right cluster
+-                past the edge on a zoomed phone (~314px CSS): a fixed header
+-                wider than the viewport widens the layout viewport on Android,
+-                so every card, the tab bar and the Cat button were clipped. */}
+-            {authStatus.authenticated && (
+-              <div className="hidden md:block">
+-                <MessagesButton />
+-              </div>
+-            )}
+-
+-            {/* Notifications - Always visible for authenticated users regardless of route */}
+-            {authStatus.authenticated && (
+-              <NotificationsButton
+-                ref={notificationsButtonRef}
+-                onClick={() => setShowNotifications(!showNotifications)}
+-                isOpen={showNotifications}
+-              />
+-            )}
+-
+-            {/* Theme Toggle */}
+-            <ThemeToggle />
+-
+-            {/* User Menu or Auth Buttons */}
+-            <div className="flex-shrink-0">
+-              {authStatus.authenticated ? <AccountMenuControl /> : <AuthButtons />}
+-            </div>
+-          </div>
+-        </div>
+-        {/* Email Confirmation Banner — inside the header, so it hides with it on
+-            scroll and sits below the notch like it. It used to be fixed at
+-            top-14 on its own: under the header on notched phones, left behind
+-            when the header hid, and laid over the top of every page. It
+-            publishes its height (--header-banner-height) so the page and
+-            sticky bars make room. Only on in-app surfaces. Hiding it on
+-            marketing/auth pages avoids pushing the sign-in form down. Also
+-            hide for anonymous users (signInAnonymously) — they have no email
+-            to confirm, so the banner is nonsensical and just adds noise to
+-            the "Try it anonymously" upgrade-anytime flow. */}
+-        {isAuthRoute &&
+-          authStatus.authenticated &&
+-          authState.user &&
+-          !authState.user.is_anonymous && (
+-            <EmailConfirmationBanner
+-              emailConfirmedAt={authState.user.email_confirmed_at}
+-              userId={authState.user.id}
+-            />
+-          )}
+-      </header>
+-
+-      {/* One palette for both triggers above (and ⌘K / "/" anywhere). */}
+-      {showSearch && <CommandPaletteHost />}
+-
+-      {/* Notification Center */}
+-      {showNotifications && (
+-        <NotificationCenter
+-          isOpen={showNotifications}
+-          onClose={() => setShowNotifications(false)}
+-          returnFocusRef={notificationsButtonRef}
+-        />
+-      )}
+-
+-      {/* Mobile Menu (anonymous marketing surfaces only) */}
+-      {showMarketingNav && (
+-        <MobileMenu
+-          isOpen={mobileMenu.isOpen}
+-          isClosing={isClosing}
+-          menuRef={menuRef}
+-          navigation={navigation}
+-          signIn={authNavigationItems[0]}
+-          getStarted={authNavigationItems[1]}
+-          onClose={handleClose}
+-        />
+-      )}
+-    </>
+-  );
+-}
+diff --git a/src/components/layout/useHeaderSlots.tsx b/src/components/layout/useHeaderSlots.tsx
+new file mode 100644
+index 0000000..f9a2a3d
+--- /dev/null
++++ b/src/components/layout/useHeaderSlots.tsx
+@@ -0,0 +1,177 @@
++'use client';
++
++import { useRef, useState, type ReactNode } from 'react';
++import { useAuth } from '@/hooks/useAuth';
++import { useMobileMenu } from '@/hooks/useMobileMenu';
++import { useIsAuthRoute } from '@/hooks/useRouteContext';
++import { useMobileMenuAnimation } from '@/hooks/useMobileMenuAnimation';
++import { authNavigationItems, getHeaderNavigationItems } from '@/config/navigation';
++import { getAuthStatus } from '@/lib/auth/utils';
++import { ROUTES } from '@/config/routes';
++import { APP_NAME } from '@/config/brand';
++import { VISITOR_MENU_ID } from '@/constants/header';
++import { BrandMark } from '@/components/shell/BrandMark';
++import AuthButtons from './AuthButtons';
++import { HeaderCreateButton } from '@/components/dashboard/HeaderCreateButton';
++import { CommandPaletteHost, SearchTrigger } from '@/components/search/SearchTrigger';
++import NotificationCenter from '@/components/notifications/NotificationCenter';
++import { EmailConfirmationBanner } from './EmailConfirmationBanner';
++import { MessagesButton, NotificationsButton } from './HeaderActions';
++import { MenuToggleButton } from './MenuToggleButton';
++import { DesktopNavigation } from './DesktopNavigation';
++import { MobileMenu } from './MobileMenu';
++import AccountMenuControl from './AccountMenuControl';
++import { ThemeToggle } from '@/components/ui/ThemeToggle';
++
++/** What OrangeCat puts in sitekit's AppFrame header: words, controls, state. */
++export interface HeaderSlots {
++  leading: ReactNode;
++  brand: ReactNode;
++  brandHref: string;
++  nav: ReactNode;
++  center: ReactNode;
++  actions: ReactNode;
++  banner: ReactNode;
++  /** The palette, the notification centre and the visitor menu: outside the header. */
++  overlays: ReactNode;
++}
++
++interface HeaderSlotsOptions {
++  /** Signed in on an app surface: the first control opens the sidebar. */
++  showSidebarToggle?: boolean;
++  onToggleSidebar?: () => void;
++  showSearch?: boolean;
++}
++
++/**
++ * The header's contents. The frame (fixed, one row, the status-bar inset, the
++ * banner's height, hiding on scroll-down below lg and never while keyboard
++ * focus is inside it) is @bitbaum/sitekit's AppFrame; what goes in it is
++ * OrangeCat's:
++ *
++ * - A visitor gets the marketing links and the menu button that opens them on
++ *   a phone; a signed-in person gets one navigation system, the sidebar, and
++ *   its toggle, everywhere, including public pages and 404s. On an app surface
++ *   the visitor's links wait for auth to settle, so a signed-in person never
++ *   sees them flash.
++ * - Signed in, the mark leads to the dashboard: "/" only redirects a member to
++ *   the Cat, so "home" meant a third place.
++ * - Messages from md only: below it the tab bar carries Messages, and the
++ *   duplicate pushed the cluster past the edge on a zoomed phone (~314px).
++ * - The email banner sits inside the header (hides with it, below the notch
++ *   like it) on in-app surfaces, for a person with an email to confirm.
++ */
++export function useHeaderSlots({
++  showSidebarToggle = false,
++  onToggleSidebar,
++  showSearch = true,
++}: HeaderSlotsOptions): HeaderSlots {
++  const [showNotifications, setShowNotifications] = useState(false);
++  const notificationsButtonRef = useRef<HTMLButtonElement>(null);
++  const authState = useAuth();
++  const authStatus = getAuthStatus(authState);
++  const mobileMenu = useMobileMenu();
++  const isAuthRoute = useIsAuthRoute();
++  const navigation = getHeaderNavigationItems();
++  const showMarketingNav = !authStatus.authenticated && (!isAuthRoute || authStatus.ready);
++  const { menuRef, buttonRef, isClosing, handleClose } = useMobileMenuAnimation({
++    isOpen: mobileMenu.isOpen,
++    onClose: mobileMenu.close,
++  });
++
++  const leading =
++    showSidebarToggle && onToggleSidebar ? (
++      <MenuToggleButton onClick={onToggleSidebar} ariaLabel="Toggle sidebar" />
++    ) : showMarketingNav ? (
++      <MenuToggleButton
++        ref={buttonRef}
++        onClick={() => (mobileMenu.isOpen ? handleClose() : mobileMenu.open())}
++        ariaLabel={mobileMenu.isOpen ? 'Close navigation menu' : 'Open navigation menu'}
++        expanded={mobileMenu.isOpen}
++        controls={VISITOR_MENU_ID}
++      />
++    ) : null;
++
++  // The frame makes the brand its link; the mark renders without one here.
++  const brand = (
++    <>
++      <BrandMark href="" compact className="sm:hidden" />
++      <BrandMark href="" className="hidden sm:flex" />
++      <span className="sr-only">{`${APP_NAME} — home`}</span>
++    </>
++  );
++
++  const actions = (
++    <>
++      {showSearch && (
++        <div className="md:hidden">
++          <SearchTrigger compact />
++        </div>
++      )}
++      {isAuthRoute && authStatus.authenticated && (
++        <div className="hidden sm:block">
++          <HeaderCreateButton />
++        </div>
++      )}
++      {authStatus.authenticated && (
++        <div className="hidden md:block">
++          <MessagesButton />
++        </div>
++      )}
++      {authStatus.authenticated && (
++        <NotificationsButton
++          ref={notificationsButtonRef}
++          onClick={() => setShowNotifications(!showNotifications)}
++          isOpen={showNotifications}
++        />
++      )}
++      <ThemeToggle />
++      <div className="flex-shrink-0">
++        {authStatus.authenticated ? <AccountMenuControl /> : <AuthButtons />}
++      </div>
++    </>
++  );
++
++  const banner =
++    isAuthRoute && authStatus.authenticated && authState.user && !authState.user.is_anonymous ? (
++      <EmailConfirmationBanner
++        emailConfirmedAt={authState.user.email_confirmed_at}
++        userId={authState.user.id}
++      />
++    ) : null;
++
++  const overlays = (
++    <>
++      {showSearch && <CommandPaletteHost />}
++      {showNotifications && (
++        <NotificationCenter
++          isOpen={showNotifications}
++          onClose={() => setShowNotifications(false)}
++          returnFocusRef={notificationsButtonRef}
++        />
++      )}
++      {showMarketingNav && (
++        <MobileMenu
++          isOpen={mobileMenu.isOpen}
++          isClosing={isClosing}
++          menuRef={menuRef}
++          navigation={navigation}
++          signIn={authNavigationItems[0]}
++          getStarted={authNavigationItems[1]}
++          onClose={handleClose}
++        />
++      )}
++    </>
++  );
++
++  return {
++    leading,
++    brand,
++    brandHref: authStatus.authenticated ? ROUTES.DASHBOARD.HOME : ROUTES.HOME,
++    nav: showMarketingNav ? <DesktopNavigation items={navigation} /> : null,
++    center: showSearch ? <SearchTrigger /> : null,
++    actions,
++    banner,
++    overlays,
++  };
++}
+diff --git a/src/components/sidebar/Sidebar.tsx b/src/components/sidebar/Sidebar.tsx
+deleted file mode 100644
+index 2c953db..0000000
+--- a/src/components/sidebar/Sidebar.tsx
++++ /dev/null
+@@ -1,200 +0,0 @@
+-/**
+- * Sidebar Component
+- *
+- * Main sidebar component that combines user profile and navigation
+- *
+- * Fixed-width pattern with flyout tooltips:
+- * - Desktop: Fixed w-16 (icons only), flyout tooltips on hover
+- * - Mobile: Full-width w-64 slide-out drawer
+- * - No jarring width animations
+- * - Content area stays fixed
+- *
+- * Created: 2025-01-07
+- * Last Modified: 2026-01-07
+- * Last Modified Summary: Replaced hover-to-expand with fixed-width + flyout tooltips for better UX
+- */
+-
+-'use client';
+-
+-import { X, PanelLeftClose, PanelLeft } from 'lucide-react';
+-import { useEffect } from 'react';
+-import FocusLock from 'react-focus-lock';
+-import { ContextSwitcher } from './ContextSwitcher';
+-import { SidebarNavigation } from './SidebarNavigation';
+-import type { NavSection, NavItem } from '@/hooks/useNavigation';
+-import type { Profile } from '@/types/database';
+-import { navigationLabels } from '@/config/navigation';
+-import { useIsDesktop } from '@/hooks/useMediaQuery';
+-import {
+-  SIDEBAR_Z_INDEX,
+-  SIDEBAR_TRANSITIONS,
+-  SIDEBAR_COLORS,
+-  SIDEBAR_SPACING,
+-} from '@/constants/sidebar';
+-
+-interface SidebarProps {
+-  user: { id: string } | null;
+-  profile: Profile | null;
+-  sections: NavSection[];
+-  bottomItems: NavItem[];
+-  navigationState: {
+-    isSidebarOpen: boolean;
+-    isSidebarCollapsed: boolean;
+-    collapsedSections: Set<string>;
+-  };
+-  isItemActive: (href: string, activeFor?: readonly string[]) => boolean;
+-  toggleSidebar: () => void;
+-  toggleSidebarCollapse: () => void;
+-  toggleSection: (sectionId: string) => void;
+-  onNavigate?: () => void;
+-  /** The mobile tab bar shows on this route: on a phone the drawer ends on top of it. */
+-  aboveMobileNav?: boolean;
+-}
+-
+-export function Sidebar({
+-  user,
+-  profile,
+-  sections,
+-  bottomItems,
+-  navigationState,
+-  isItemActive,
+-  toggleSidebar,
+-  toggleSidebarCollapse,
+-  toggleSection,
+-  onNavigate,
+-  aboveMobileNav = false,
+-}: SidebarProps) {
+-  const handleNavigate = () => {
+-    // On mobile, close sidebar after navigation
+-    if (navigationState.isSidebarOpen && onNavigate) {
+-      onNavigate();
+-    }
+-  };
+-
+-  // Desktop: w-64 (full width) or w-16 (collapsed, icons only) based on user preference
+-  // Mobile: w-64 full-width drawer when open, hidden when closed
+-  // Using useIsDesktop hook (SSR-safe, reactive to window resizing)
+-  const isDesktop = useIsDesktop();
+-  const mobileDrawerOpen = !isDesktop && navigationState.isSidebarOpen;
+-
+-  useEffect(() => {
+-    if (!mobileDrawerOpen) {
+-      return;
+-    }
+-    const onKeyDown = (event: KeyboardEvent) => {
+-      if (event.key === 'Escape') {
+-        event.preventDefault();
+-        toggleSidebar();
+-      }
+-    };
+-    document.addEventListener('keydown', onKeyDown);
+-    return () => document.removeEventListener('keydown', onKeyDown);
+-  }, [mobileDrawerOpen, toggleSidebar]);
+-
+-  // Desktop sidebar is always visible, mobile sidebar slides in/out
+-  const sidebarTranslate = navigationState.isSidebarOpen
+-    ? 'translate-x-0'
+-    : '-translate-x-full lg:translate-x-0';
+-
+-  // Determine sidebar width based on desktop collapse state
+-  const sidebarWidth = isDesktop ? (navigationState.isSidebarCollapsed ? 'w-16' : 'w-64') : 'w-64';
+-
+-  // isExpanded true on desktop when not collapsed, and on mobile when drawer is open
+-  const isExpanded = isDesktop
+-    ? !navigationState.isSidebarCollapsed
+-    : navigationState.isSidebarOpen;
+-
+-  return (
+-    <>
+-      {/* Mobile overlay backdrop — always rendered so opacity can transition smoothly */}
+-      <div
+-        className={`fixed inset-0 bg-black/20 backdrop-blur-sm z-30 lg:hidden transition-opacity duration-300 ${
+-          navigationState.isSidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+-        }`}
+-        onClick={toggleSidebar}
+-        aria-hidden="true"
+-      />
+-
+-      {/* Focus trap for mobile drawer (accessibility) */}
+-      {/* Disabled on desktop where sidebar is always visible */}
+-      <FocusLock disabled={!mobileDrawerOpen} returnFocus>
+-        {/* Desktop: w-64 (full width) or w-16 (collapsed, icons only) based on user preference
+-            Mobile: w-64 drawer when open
+-            Using literal class names for Tailwind JIT compatibility.
+-            Top, bottom and safe-area insets: .app-sidebar in globals.css. */}
+-        <aside
+-          data-fc-place={mobileDrawerOpen ? 'hidden' : undefined}
+-          data-above-mobile-nav={aboveMobileNav ? '' : undefined}
+-          inert={!isDesktop && !navigationState.isSidebarOpen}
+-          aria-hidden={!isDesktop && !navigationState.isSidebarOpen}
+-          className={`app-sidebar fixed left-0 ${SIDEBAR_Z_INDEX.SIDEBAR} flex flex-col ${SIDEBAR_COLORS.BACKGROUND} border-r ${SIDEBAR_COLORS.BORDER} ${sidebarTranslate} overflow-hidden transition-all ${SIDEBAR_TRANSITIONS.DURATION} ${SIDEBAR_TRANSITIONS.EASING} ${sidebarWidth}`}
+-        >
+-          {/* Wrapper to ensure tooltips can overflow */}
+-          <div className="flex h-full min-w-0 flex-col overflow-hidden">
+-            {/* Context Switcher (replaces static user profile) */}
+-            {user && profile && (
+-              <ContextSwitcher
+-                profile={profile}
+-                isExpanded={isExpanded}
+-                onExpand={toggleSidebarCollapse}
+-              />
+-            )}
+-
+-            {/* Navigation Sections */}
+-            <SidebarNavigation
+-              sections={sections}
+-              bottomItems={bottomItems}
+-              isExpanded={isExpanded}
+-              collapsedSections={navigationState.collapsedSections}
+-              isItemActive={isItemActive}
+-              toggleSection={toggleSection}
+-              onNavigate={handleNavigate}
+-              onExpand={isDesktop ? toggleSidebarCollapse : undefined}
+-            />
+-
+-            {/* Desktop Collapse Toggle Button */}
+-            {isDesktop && (
+-              <div className={`border-t border-subtle ${SIDEBAR_SPACING.PADDING_X} py-2 mt-auto`}>
+-                <button
+-                  onClick={toggleSidebarCollapse}
+-                  className={`flex w-full items-center gap-3 rounded-md p-2 text-fg-secondary transition-colors duration-200 hover:bg-surface-overlay hover:text-fg-primary ${
+-                    !isExpanded ? 'justify-center' : ''
+-                  }`}
+-                  aria-label={
+-                    navigationState.isSidebarCollapsed
+-                      ? navigationLabels.SIDEBAR_EXPAND
+-                      : navigationLabels.SIDEBAR_COLLAPSE
+-                  }
+-                  title={navigationState.isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+-                >
+-                  {navigationState.isSidebarCollapsed ? (
+-                    <PanelLeft className="h-5 w-5 flex-shrink-0" />
+-                  ) : (
+-                    <PanelLeftClose className="h-5 w-5 flex-shrink-0" />
+-                  )}
+-                  {isExpanded && (
+-                    <span>{navigationState.isSidebarCollapsed ? 'Expand' : 'Collapse'}</span>
+-                  )}
+-                </button>
+-              </div>
+-            )}
+-
+-            {/* Mobile Close Button */}
+-            {navigationState.isSidebarOpen && !isDesktop && (
+-              <div className={`border-t border-subtle ${SIDEBAR_SPACING.PADDING_X} py-2 mt-auto`}>
+-                <button
+-                  onClick={toggleSidebar}
+-                  type="button"
+-                  className="flex min-h-11 w-full items-center gap-3 rounded-md p-2 text-fg-secondary transition-colors duration-200 hover:bg-surface-overlay hover:text-fg-primary"
+-                >
+-                  <X className="h-5 w-5" aria-hidden />
+-                  <span>Close menu</span>
+-                </button>
+-              </div>
+-            )}
+-          </div>
+-        </aside>
+-      </FocusLock>
+-    </>
+-  );
+-}
+diff --git a/src/components/sidebar/SidebarPanel.tsx b/src/components/sidebar/SidebarPanel.tsx
+new file mode 100644
+index 0000000..0b64971
+--- /dev/null
++++ b/src/components/sidebar/SidebarPanel.tsx
+@@ -0,0 +1,158 @@
++/**
++ * What the app sidebar holds: the context switcher, the navigation, and the
++ * collapse (desktop) or close (phone drawer) control. Where it sits, how wide
++ * it is, how the drawer slides and that a closed drawer is out of the tab
++ * order are @bitbaum/sitekit's AppFrame (AppShell passes this as `sidebar`).
++ *
++ * The phone drawer traps focus while open and closes on Escape. From lg the
++ * column is 16rem or a 4rem rail (icons only, with flyout tooltips).
++ */
++
++'use client';
++
++import { X, PanelLeftClose, PanelLeft } from 'lucide-react';
++import { useEffect } from 'react';
++import FocusLock from 'react-focus-lock';
++import { ContextSwitcher } from './ContextSwitcher';
++import { SidebarNavigation } from './SidebarNavigation';
++import type { NavSection, NavItem } from '@/hooks/useNavigation';
++import type { Profile } from '@/types/database';
++import { navigationLabels } from '@/config/navigation';
++import { useIsDesktop } from '@/hooks/useMediaQuery';
++import { SIDEBAR_SPACING } from '@/constants/sidebar';
++
++interface SidebarPanelProps {
++  user: { id: string } | null;
++  profile: Profile | null;
++  sections: NavSection[];
++  bottomItems: NavItem[];
++  navigationState: {
++    isSidebarOpen: boolean;
++    isSidebarCollapsed: boolean;
++    collapsedSections: Set<string>;
++  };
++  isItemActive: (href: string, activeFor?: readonly string[]) => boolean;
++  toggleSidebar: () => void;
++  toggleSidebarCollapse: () => void;
++  toggleSection: (sectionId: string) => void;
++  onNavigate?: () => void;
++}
++
++export function SidebarPanel({
++  user,
++  profile,
++  sections,
++  bottomItems,
++  navigationState,
++  isItemActive,
++  toggleSidebar,
++  toggleSidebarCollapse,
++  toggleSection,
++  onNavigate,
++}: SidebarPanelProps) {
++  const handleNavigate = () => {
++    // On mobile, close sidebar after navigation
++    if (navigationState.isSidebarOpen && onNavigate) {
++      onNavigate();
++    }
++  };
++
++  const isDesktop = useIsDesktop();
++  const mobileDrawerOpen = !isDesktop && navigationState.isSidebarOpen;
++
++  useEffect(() => {
++    if (!mobileDrawerOpen) {
++      return;
++    }
++    const onKeyDown = (event: KeyboardEvent) => {
++      if (event.key === 'Escape') {
++        event.preventDefault();
++        toggleSidebar();
++      }
++    };
++    document.addEventListener('keydown', onKeyDown);
++    return () => document.removeEventListener('keydown', onKeyDown);
++  }, [mobileDrawerOpen, toggleSidebar]);
++
++  // isExpanded true on desktop when not collapsed, and on mobile when drawer is open
++  const isExpanded = isDesktop
++    ? !navigationState.isSidebarCollapsed
++    : navigationState.isSidebarOpen;
++
++  return (
++    // The frame (fixed under the header, a drawer on a phone and a column or
++    // rail from lg, the page beside it, a closed drawer out of the tab order)
++    // is @bitbaum/sitekit's AppFrame; this is what is in it.
++    <FocusLock disabled={!mobileDrawerOpen} returnFocus className="h-full">
++      {/* A closed phone drawer is off screen; inert as well as hidden (the
++          frame hides it), so nothing in it is reachable in any engine. */}
++      <div
++        className="flex h-full min-w-0 flex-col overflow-hidden"
++        inert={!isDesktop && !navigationState.isSidebarOpen}
++        aria-hidden={!isDesktop && !navigationState.isSidebarOpen}
++      >
++        {/* Context Switcher (replaces static user profile) */}
++        {user && profile && (
++          <ContextSwitcher
++            profile={profile}
++            isExpanded={isExpanded}
++            onExpand={toggleSidebarCollapse}
++          />
++        )}
++
++        {/* Navigation Sections */}
++        <SidebarNavigation
++          sections={sections}
++          bottomItems={bottomItems}
++          isExpanded={isExpanded}
++          collapsedSections={navigationState.collapsedSections}
++          isItemActive={isItemActive}
++          toggleSection={toggleSection}
++          onNavigate={handleNavigate}
++          onExpand={isDesktop ? toggleSidebarCollapse : undefined}
++        />
++
++        {/* Desktop Collapse Toggle Button */}
++        {isDesktop && (
++          <div className={`border-t border-subtle ${SIDEBAR_SPACING.PADDING_X} py-2 mt-auto`}>
++            <button
++              onClick={toggleSidebarCollapse}
++              className={`flex w-full items-center gap-3 rounded-md p-2 text-fg-secondary transition-colors duration-200 hover:bg-surface-overlay hover:text-fg-primary ${
++                !isExpanded ? 'justify-center' : ''
++              }`}
++              aria-label={
++                navigationState.isSidebarCollapsed
++                  ? navigationLabels.SIDEBAR_EXPAND
++                  : navigationLabels.SIDEBAR_COLLAPSE
++              }
++              title={navigationState.isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
++            >
++              {navigationState.isSidebarCollapsed ? (
++                <PanelLeft className="h-5 w-5 flex-shrink-0" />
++              ) : (
++                <PanelLeftClose className="h-5 w-5 flex-shrink-0" />
++              )}
++              {isExpanded && (
++                <span>{navigationState.isSidebarCollapsed ? 'Expand' : 'Collapse'}</span>
++              )}
++            </button>
++          </div>
++        )}
++
++        {/* Mobile Close Button */}
++        {navigationState.isSidebarOpen && !isDesktop && (
++          <div className={`border-t border-subtle ${SIDEBAR_SPACING.PADDING_X} py-2 mt-auto`}>
++            <button
++              onClick={toggleSidebar}
++              type="button"
++              className="flex min-h-11 w-full items-center gap-3 rounded-md p-2 text-fg-secondary transition-colors duration-200 hover:bg-surface-overlay hover:text-fg-primary"
++            >
++              <X className="h-5 w-5" aria-hidden />
++              <span>Close menu</span>
++            </button>
++          </div>
++        )}
++      </div>
++    </FocusLock>
++  );
++}
+diff --git a/src/hooks/useHeaderScroll.ts b/src/hooks/useHeaderScroll.ts
+index c6e25f3..781c1e9 100644
+--- a/src/hooks/useHeaderScroll.ts
++++ b/src/hooks/useHeaderScroll.ts
+@@ -1,119 +1,12 @@
+ /**
+- * Shared hook for header scroll behavior
++ * The phone tab bar's compact mode on scroll (useBottomNavScroll).
+  *
+- * Handles:
+- * - Scroll detection for backdrop blur
+- * - Hide/show on scroll down/up
+- *
+- * Created: 2025-01-07
+- * Last Modified: 2026-09-20
+- * Last Modified Summary: Bottom-nav transparency removed — see useBottomNavScroll
++ * The header's hide-on-scroll used to live here too (useHeaderScroll); it is
++ * @bitbaum/sitekit's AppFrame now, which also keeps the header on screen while
++ * keyboard focus is inside it.
+  */
+ 
+-import { useState, useEffect, useRef } from 'react';
+-
+-interface UseHeaderScrollOptions {
+-  hideOnScrollDown?: boolean;
+-  scrollThreshold?: number;
+-}
+-
+-interface UseHeaderScrollReturn {
+-  isScrolled: boolean;
+-  isHidden: boolean;
+-}
+-
+-export function useHeaderScroll(options: UseHeaderScrollOptions = {}): UseHeaderScrollReturn {
+-  const { hideOnScrollDown = true, scrollThreshold = 80 } = options;
+-  const [isScrolled, setIsScrolled] = useState(false);
+-  const [isHidden, setIsHidden] = useState(false);
+-  const lastScrollRef = useRef<number>(0);
+-  const tickingRef = useRef<boolean>(false);
+-  const hideTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+-  const minScrollDelta = 16; // Minimum scroll delta to prevent flickering from tiny movements and layout shifts
+-
+-  useEffect(() => {
+-    const handleScroll = () => {
+-      if (!tickingRef.current) {
+-        window.requestAnimationFrame(() => {
+-          const current = window.scrollY;
+-          const scrollDelta = Math.abs(current - lastScrollRef.current);
+-
+-          setIsScrolled(current > 0);
+-
+-          // When near the top, always show the header and clear pending hides
+-          if (current <= scrollThreshold) {
+-            if (hideTimeoutRef.current) {
+-              clearTimeout(hideTimeoutRef.current);
+-              hideTimeoutRef.current = null;
+-            }
+-            setIsHidden(false);
+-          }
+-
+-          if (hideOnScrollDown) {
+-            // Only process if scroll delta is significant enough to prevent flickering
+-            if (scrollDelta >= minScrollDelta) {
+-              const isScrollingDown = current > lastScrollRef.current && current > scrollThreshold;
+-              const isScrollingUp = current < lastScrollRef.current;
+-
+-              // Clear any pending hide timeout
+-              if (hideTimeoutRef.current) {
+-                clearTimeout(hideTimeoutRef.current);
+-                hideTimeoutRef.current = null;
+-              }
+-
+-              if (isScrollingDown) {
+-                // Add small delay before hiding to prevent flickering
+-                hideTimeoutRef.current = setTimeout(() => {
+-                  setIsHidden(true);
+-                }, 100);
+-              } else if (isScrollingUp) {
+-                // Show immediately when scrolling up
+-                setIsHidden(false);
+-              }
+-            }
+-          }
+-
+-          lastScrollRef.current = current;
+-          tickingRef.current = false;
+-        });
+-
+-        tickingRef.current = true;
+-      }
+-    };
+-
+-    // Keyboard focus that lands in the header brings it back. Tab past the
+-    // last control on a page wraps to the header's own controls; the CSS keeps
+-    // a focused header on screen, and this clears the hidden state so what is
+-    // pinned below it (`.sticky-below-header`) moves back down as well.
+-    const handleFocusIn = (event: FocusEvent) => {
+-      if (event.target instanceof Element && event.target.closest('.app-header')) {
+-        if (hideTimeoutRef.current) {
+-          clearTimeout(hideTimeoutRef.current);
+-          hideTimeoutRef.current = null;
+-        }
+-        setIsHidden(false);
+-      }
+-    };
+-
+-    // Turned off (a wide screen keeps its header): show it now, not on the
+-    // next scroll up.
+-    if (!hideOnScrollDown) {
+-      setIsHidden(false);
+-    }
+-
+-    window.addEventListener('scroll', handleScroll, { passive: true });
+-    document.addEventListener('focusin', handleFocusIn);
+-    return () => {
+-      window.removeEventListener('scroll', handleScroll);
+-      document.removeEventListener('focusin', handleFocusIn);
+-      if (hideTimeoutRef.current) {
+-        clearTimeout(hideTimeoutRef.current);
+-      }
+-    };
+-  }, [hideOnScrollDown, scrollThreshold]);
+-
+-  return { isScrolled, isHidden };
+-}
++import { useState, useEffect } from 'react';
+ 
+ /**
+  * Bottom-nav density on scroll.
+diff --git a/src/lib/ui/header-utils.ts b/src/lib/ui/header-utils.ts
+index 1c42472..654d8e4 100644
+--- a/src/lib/ui/header-utils.ts
++++ b/src/lib/ui/header-utils.ts
+@@ -10,33 +10,6 @@
+ import { cn } from '@/lib/utils';
+ import { Z_INDEX_CLASSES } from '@/constants/z-index';
+ 
+-/**
+- * Get header classes based on scroll state
+- *
+- * @param isScrolled - Whether page is scrolled
+- * @param isHidden - Whether header should be hidden
+- * @param className - Additional classes
+- * @returns Combined class string
+- */
+-export function getHeaderClasses(
+-  isScrolled: boolean,
+-  isHidden: boolean,
+-  className?: string
+-): string {
+-  return cn(
+-    'fixed top-0 left-0 right-0 transition-all duration-200',
+-    Z_INDEX_CLASSES.HEADER,
+-    isScrolled
+-      ? 'bg-surface-page/95 backdrop-blur-xl shadow-sm border-b border-default'
+-      : 'bg-surface-page/95 backdrop-blur-lg border-b border-default',
+-    // Hidden on scroll-down, but never while keyboard focus is inside it: past
+-    // the last control on a page, Tab wraps to the header's own controls, and
+-    // they took focus off-screen at y=-51 (WCAG 2.4.11).
+-    isHidden ? '-translate-y-full has-focus-visible:translate-y-0' : 'translate-y-0',
+-    className
+-  );
+-}
+-
+ /**
+  * Get mobile menu backdrop classes
+  *
+-- 
+2.43.0
+

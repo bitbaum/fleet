@@ -1,7 +1,7 @@
 From 79ef622c5510e25b6cacabcba746b6a2629bc078 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 07:43:37 +0000
-Subject: [PATCH 8/9] fix(footer): at most four columns; a wide group takes
+Subject: [PATCH 08/12] fix(footer): at most four columns; a wide group takes
  none
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

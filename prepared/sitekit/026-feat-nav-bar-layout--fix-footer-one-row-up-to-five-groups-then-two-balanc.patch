@@ -1,0 +1,86 @@
+From 75783383f70250e8966ed706fdfc7e50dd935275 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 08:25:45 +0000
+Subject: [PATCH 12/12] fix(footer): one row up to five groups, then two
+ balanced rows
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                   |  2 +-
+ src/react/SiteChrome.tsx       | 17 ++++++++++++-----
+ test/application-shell.test.js |  4 +++-
+ 3 files changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 341a0db..52ebe7b 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,7 +7,7 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
+-- Footer: at most four group columns; a fifth group starts a second row, and a `wide` group no longer reserves an empty column. (Eight groups made eight 70px columns, and a German word ran past the screen.)
++- Footer: up to five groups share one row; more fold into two balanced rows (eight make two rows of four), and a `wide` group no longer reserves an empty column. (Eight groups made eight 70px columns, and a German word ran past the screen.)
+ 
+ - Sheet mode phone menu: the account actions first, then one fold per group (the one holding the current page open). A group can be `menuOnly` (phone menu, not the bar) and can list different pages there (`menuItems`).
+ 
+diff --git a/src/react/SiteChrome.tsx b/src/react/SiteChrome.tsx
+index 8d36622..0182794 100644
+--- a/src/react/SiteChrome.tsx
++++ b/src/react/SiteChrome.tsx
+@@ -214,6 +214,12 @@ function footerLinks(Link: LinkLike, links: FooterLink[]) {
+     );
+ }
+ 
++/** Columns for `count` footer groups: one row up to five, then two balanced rows. */
++function footerColumns(count: number): number {
++  if (count <= 1) return 1;
++  return count <= 5 ? count : Math.ceil(count / 2);
++}
++
+ /**
+  * The copyright year: an integer from 1 to 9999, or null for none. Anything
+  * else (an untyped caller's string, false, NaN, 0, 1e21) counts as omitted,
+@@ -294,11 +300,12 @@ export function SiteFooter({
+                 className="sk-footer-groups"
+                 style={
+                   {
+-                    // At most four across; a fifth group starts a second row.
+-                    // A `wide` group has a row of its own and takes no column.
+-                    '--sk-footer-columns': Math.max(
+-                      1,
+-                      Math.min(4, shownGroups.filter((group) => !group.wide).length),
++                    // Up to five groups share one row; more fold into two
++                    // balanced rows (eight make two rows of four, not 5 + 3,
++                    // and never eight 70px columns). A `wide` group has a row
++                    // of its own and takes no column.
++                    '--sk-footer-columns': footerColumns(
++                      shownGroups.filter((group) => !group.wide).length,
+                     ),
+                   } as CSSProperties
+                 }
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index 40c30aa..7c2678a 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -356,13 +356,15 @@ test('a group can list different pages in the phone menu than in its bar panel',
+   assert.ok(menu.includes('Coverage'), 'the phone menu lists menuItems');
+ });
+ 
+-test('footer columns: at most four across, a wide group takes none', () => {
++test('footer columns: one row up to five, then two balanced rows; a wide group takes none', () => {
+   const group = (label, wide) => ({ label, wide, links: [{ href: '/' + label, label }] });
+   const cols = (groups) =>
+     renderToStaticMarkup(h(SiteFooter, { chrome, appearance: 'application', groups })).match(
+       /--sk-footer-columns:(\d+)/,
+     )[1];
+   assert.equal(cols(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((l) => group(l))), '4');
++  assert.equal(cols(['a', 'b', 'c', 'd', 'e'].map((l) => group(l))), '5');
++  assert.equal(cols(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((l) => group(l))), '4');
+   assert.equal(cols([group('a'), group('b'), group('c'), group('d'), group('lang', true)]), '4');
+   assert.equal(cols([group('a'), group('lang', true)]), '1');
+ });
+-- 
+2.43.0
+

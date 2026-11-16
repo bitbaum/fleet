@@ -1,0 +1,75 @@
+From 48724d386a593456c9d13a4c97aff4bf22832454 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 08:12:09 +0000
+Subject: [PATCH 11/12] feat(shell): AppFrame takes a root class and can leave
+ the skip link to the host
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ src/react/AppFrame.tsx         | 16 +++++++++++-----
+ test/application-shell.test.js |  5 +++++
+ 2 files changed, 16 insertions(+), 5 deletions(-)
+
+diff --git a/src/react/AppFrame.tsx b/src/react/AppFrame.tsx
+index 4a92fc9..5652874 100644
+--- a/src/react/AppFrame.tsx
++++ b/src/react/AppFrame.tsx
+@@ -51,7 +51,10 @@ export interface AppFrameProps {
+   bodyClassName?: string;
+   /** Further attributes for the sidebar region (`data-*`). */
+   sidebarProps?: Record<`data-${string}`, string | undefined>;
+-  skipLabel?: string;
++  /** The skip link's words; `null` when the host page already has one. */
++  skipLabel?: string | null;
++  /** Class on the frame's root (the host's page background, a foot inset). */
++  className?: string;
+   footer?: ReactNode;
+   /** Siblings that must sit outside the page flow (tab bar, launchers). */
+   after?: ReactNode;
+@@ -81,6 +84,7 @@ export function AppFrame({
+   bodyClassName,
+   sidebarProps,
+   skipLabel = 'Skip to content',
++  className,
+   footer,
+   after,
+   children,
+@@ -88,12 +92,14 @@ export function AppFrame({
+   const hasSidebar = sidebar !== undefined && sidebar !== null && sidebar !== false;
+   return (
+     <div
+-      className="sk-app"
++      className={['sk-app', className].filter(Boolean).join(' ')}
+       data-sk-sidebar={hasSidebar ? (sidebarCollapsed ? 'rail' : 'full') : 'none'}
+     >
+-      <a className="sk-skip" href={'#' + mainId}>
+-        {skipLabel}
+-      </a>
++      {skipLabel && (
++        <a className="sk-skip" href={'#' + mainId}>
++          {skipLabel}
++        </a>
++      )}
+       {hideHeaderBelow > 0 && <AppFrameBehavior hideBelow={hideHeaderBelow} />}
+       <header className={['sk-app-header', headerClassName].filter(Boolean).join(' ')}>
+         <div className="sk-app-row">
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index 6b1a8e0..40c30aa 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -323,6 +323,11 @@ test('AppFrame renders its slots, skip link, sidebar state and no sidebar when n
+   assert.ok(/<aside[^>]*data-fc-place="hidden"/.test(withSide));
+   const bare = renderToStaticMarkup(h(AppFrame, { brand: 'Cat' }, h('p', null, 'page')));
+   assert.ok(bare.includes('data-sk-sidebar="none"'));
++  const host = renderToStaticMarkup(
++    h(AppFrame, { brand: 'Cat', skipLabel: null, className: 'bg-page' }, h('p', null, 'page')),
++  );
++  assert.ok(!host.includes('sk-skip'), 'no second skip link when the host has one');
++  assert.ok(host.includes('class="sk-app bg-page"'));
+   assert.ok(!bare.includes('sk-app-sidebar'));
+ });
+ 
+-- 
+2.43.0
+
