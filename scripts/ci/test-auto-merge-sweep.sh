@@ -187,7 +187,10 @@ echo "auto-merge sweep — base branch guard"
 
 # Fleet calls the script directly rather than through the reusable workflow.
 # Its production caller must supply the write identity the script requires.
-if grep -Fq 'MERGE_TOKEN: ${{ secrets.FLEET_PAT }}' "$HERE/../../.github/workflows/auto-merge.yml"; then
+# Either the personal token, or the short-lived app token with the personal one
+# as its fallback (docs/fleet-app-token.md): both supply a write identity.
+if grep -Fq 'MERGE_TOKEN: ${{ secrets.FLEET_PAT }}' "$HERE/../../.github/workflows/auto-merge.yml" \
+   || grep -Fq 'MERGE_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}' "$HERE/../../.github/workflows/auto-merge.yml"; then
   ok 'Fleet production caller supplies the shared write token'
 else
   no 'Fleet production caller supplies the shared write token'
