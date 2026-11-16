@@ -1,0 +1,645 @@
+From 54ae6f17be7ac856a7e5ec4198c57530ff82cd26 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:08:24 +0000
+Subject: [PATCH 1/2] ArticleComposer: details and options slots, and the app's
+ own fields kept in the draft
+
+An app whose article carries more than title and text (excerpt, cover,
+visibility) keeps that state itself and renders it through details/options;
+draftExtra/onDraftRestored carry it through the device draft. Real-browser
+check covers a reload.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                    |   9 +++
+ README.md                       |   4 ++
+ demo/composer.tsx               |  39 +++++++++++-
+ dist/react/ArticleComposer.d.ts |  18 +++++-
+ dist/react/ArticleComposer.js   |  17 ++++--
+ src/react/ArticleComposer.tsx   |  34 ++++++++++-
+ test/browser.mjs                |  77 +++++++++++++++++------
+ test/render.test.js             | 104 +++++++++++++++++++++++---------
+ 8 files changed, 246 insertions(+), 56 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 4ce0d24..d82baf8 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,14 @@
+ # Changelog
+ 
++## Unreleased
++
++- **`ArticleComposer` slots for what an app keeps beside title and text**:
++  `details` (between the title and the editor: an excerpt, a cover image),
++  `options` (above the buttons: who can read it), and `draftExtra` /
++  `onDraftRestored`, which keep the app's own fields in the device draft and
++  hand them back when it returns. Checked in the browser: an excerpt and a
++  visibility choice survive a reload with the draft.
++
+ ## 0.4.0 — AI-first writing: compose an article from a pile
+ 
+ - **`PileComposer`** (react): throw everything in (typed or spoken thoughts,
+diff --git a/README.md b/README.md
+index f3c6394..a96863e 100644
+--- a/README.md
++++ b/README.md
+@@ -31,6 +31,10 @@ import '@bitbaum/writingkit/styles.css'; // chatkit's --ck-* tokens; nothing new
+   photos={pick => <MyPhotoSearch onPick={pick} />} // optional; Photo tool appears with it
+   above={<WhatYouAreAnswering />} // context slot
+   below={<BylineField />} // e.g. a first byline
++  details={<ExcerptAndCover />} // between the title and the editor
++  options={<VisibilityChoice />} // above the buttons
++  draftExtra={{ excerpt, cover, visibility }} // kept in the device draft
++  onDraftRestored={(extra) => { /* set the fields from it */ }}
+   extraActions={<a className="wk-btn" href="/desk">Cancel</a>}
+   transport={{
+     assist: async ({ mode, instruction, title, body }) => callMyRoute(...), // {title, body} | null
+diff --git a/demo/composer.tsx b/demo/composer.tsx
+index 953e74c..3423734 100644
+--- a/demo/composer.tsx
++++ b/demo/composer.tsx
+@@ -2,7 +2,11 @@
+ // way an app mounts it, with stub transports so the checks are deterministic.
+ import { useState } from "react";
+ import { createRoot } from "react-dom/client";
+-import { ArticleComposer, PileComposer, type PileResult } from "../src/react/index.js";
++import {
++  ArticleComposer,
++  PileComposer,
++  type PileResult,
++} from "../src/react/index.js";
+ import { ArticleChart } from "../src/react/ArticleChart.js";
+ 
+ const params = new URLSearchParams(location.search);
+@@ -24,7 +28,8 @@ function PileFixture() {
+         onComposed={setArticle}
+         transport={{
+           uploadImage: async (file) => {
+-            if (/huge/.test(file.name)) throw new Error("the picture is over 10 MB. Use a smaller one.");
++            if (/huge/.test(file.name))
++              throw new Error("the picture is over 10 MB. Use a smaller one.");
+             return { src: `https://example.org/${file.name}` };
+           },
+           compose: async (items) => {
+@@ -44,6 +49,9 @@ function PileFixture() {
+ }
+ 
+ function Fixture({ initial }: { initial?: { title: string; body: string } }) {
++  // What an app keeps beside title and text: an excerpt and who may read it.
++  const [excerpt, setExcerpt] = useState("");
++  const [visibility, setVisibility] = useState("public");
+   return (
+     <div style={{ maxWidth: 760, margin: "0 auto", padding: 16 }}>
+       <ArticleComposer
+@@ -71,6 +79,33 @@ function Fixture({ initial }: { initial?: { title: string; body: string } }) {
+             Use the dam photo
+           </button>
+         )}
++        details={
++          <label>
++            Excerpt
++            <input
++              id="demo-excerpt"
++              value={excerpt}
++              onChange={(e) => setExcerpt(e.target.value)}
++            />
++          </label>
++        }
++        options={
++          <select
++            id="demo-visibility"
++            aria-label="Who can read"
++            value={visibility}
++            onChange={(e) => setVisibility(e.target.value)}
++          >
++            <option value="public">Public</option>
++            <option value="private">Only me</option>
++          </select>
++        }
++        draftExtra={{ excerpt, visibility }}
++        onDraftRestored={(extra) => {
++          const kept = extra as { excerpt?: string; visibility?: string };
++          if (kept.excerpt) setExcerpt(kept.excerpt);
++          if (kept.visibility) setVisibility(kept.visibility);
++        }}
+         extraActions={
+           <a className="wk-btn" href="/cancel">
+             Cancel
+diff --git a/dist/react/ArticleComposer.d.ts b/dist/react/ArticleComposer.d.ts
+index d8daf22..e569064 100644
+--- a/dist/react/ArticleComposer.d.ts
++++ b/dist/react/ArticleComposer.d.ts
+@@ -66,6 +66,22 @@ export interface ArticleComposerProps {
+     above?: ReactNode;
+     /** Between the text and the buttons: the byline field. */
+     below?: ReactNode;
++    /**
++     * Between the title and the editor: what the app's article carries besides
++     * title and text (an excerpt, a cover image). The app owns that state;
++     * `draftExtra` keeps it with the draft.
++     */
++    details?: ReactNode;
++    /** Just above the buttons: a choice that goes with publishing (who can read it). */
++    options?: ReactNode;
++    /**
++     * What the app keeps beside title and text (the excerpt, the cover, the
++     * visibility). Saved in the device draft and handed back to
++     * `onDraftRestored` when a draft comes back. Anything JSON can hold.
++     */
++    draftExtra?: unknown;
++    /** A draft came back: set the app's own fields from what `draftExtra` was. */
++    onDraftRestored?: (extra: unknown) => void;
+     /** Extra equal cells beside "Save as draft" (Cancel). */
+     extraActions?: ReactNode;
+     /** The body's text area, for an app that puts the caret there (a headline's "Write about it"). */
+@@ -94,4 +110,4 @@ export interface ArticleComposerProps {
+  * same microphone as in every chat. Apps pass transports and context, never a
+  * second composer.
+  */
+-export declare function ArticleComposer({ transport, initial, draftKey, anonymousDraftKey, storage, signedIn, signInHref, authorName, canPublish, editingPublished, voice, photos, above, below, extraActions, bodyRef: externalBodyRef, renderPreview, renderChart, formatTime, limits, labels: overrides, }: ArticleComposerProps): import("react").JSX.Element;
++export declare function ArticleComposer({ transport, initial, draftKey, anonymousDraftKey, storage, signedIn, signInHref, authorName, canPublish, editingPublished, voice, photos, above, below, details, options, draftExtra, onDraftRestored, extraActions, bodyRef: externalBodyRef, renderPreview, renderChart, formatTime, limits, labels: overrides, }: ArticleComposerProps): import("react").JSX.Element;
+diff --git a/dist/react/ArticleComposer.js b/dist/react/ArticleComposer.js
+index ace6de3..f6f322c 100644
+--- a/dist/react/ArticleComposer.js
++++ b/dist/react/ArticleComposer.js
+@@ -18,7 +18,7 @@ import { SuggestionCard } from "./SuggestionCard.js";
+  * same microphone as in every chat. Apps pass transports and context, never a
+  * second composer.
+  */
+-export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKey, storage, signedIn, signInHref, authorName, canPublish = true, editingPublished = false, voice = {}, photos, above, below, extraActions, bodyRef: externalBodyRef, renderPreview, renderChart, formatTime = (iso) => new Date(iso).toLocaleString(), limits = { title: 160, body: ASSIST_LIMITS.body }, labels: overrides, }) {
++export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKey, storage, signedIn, signInHref, authorName, canPublish = true, editingPublished = false, voice = {}, photos, above, below, details, options, draftExtra, onDraftRestored, extraActions, bodyRef: externalBodyRef, renderPreview, renderChart, formatTime = (iso) => new Date(iso).toLocaleString(), limits = { title: 160, body: ASSIST_LIMITS.body }, labels: overrides, }) {
+     const labels = { ...DEFAULT_COMPOSER_LABELS, ...overrides };
+     const [title, setTitle] = useState(initial?.title ?? "");
+     const [body, setBody] = useState(initial?.body ?? "");
+@@ -54,11 +54,14 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+                 return;
+             setTitle((current) => current || found.title);
+             setBody((current) => current || found.body);
++            if (found.extra !== undefined)
++                onDraftRestored?.(found.extra);
+             setRestored(found.savedAt);
+         });
+         // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+     }, []);
+     // Keep the draft on this device as it is written.
++    const extraJson = draftExtra === undefined ? "" : JSON.stringify(draftExtra);
+     useEffect(() => {
+         if (!title && !body)
+             return;
+@@ -69,12 +72,13 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+                     title,
+                     body,
+                     savedAt: new Date().toISOString(),
++                    ...(extraJson ? { extra: JSON.parse(extraJson) } : {}),
+                 })
+                 : false);
+         }, 600);
+         return () => window.clearTimeout(handle);
+         // eslint-disable-next-line react-hooks/exhaustive-deps -- store() reads only props
+-    }, [title, body, draftKey]);
++    }, [title, body, draftKey, extraJson]);
+     const setArea = (el) => {
+         areaRef.current = el;
+         if (externalBodyRef)
+@@ -227,7 +231,7 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+                         return;
+                     }
+                     void save("published");
+-                }, children: [_jsx(DictationField, { label: labels.titleLabel, className: "wk-title", value: title, onValueChange: setTitle, multiline: false, maxLength: limits.title, placeholder: labels.titlePlaceholder, voice: voice, improve: improveTitle, disabled: Boolean(busy) || assisting }), _jsxs("div", { className: "wk-editor-head", children: [_jsx("div", { className: "wk-tabs", role: "tablist", "aria-label": `${labels.tabWrite} / ${labels.tabPreview}`, children: ["write", "preview"].map((which) => (_jsx("button", { type: "button", role: "tab", "aria-selected": tab === which, className: "wk-tab", onClick: () => setTab(which), children: which === "write" ? labels.tabWrite : labels.tabPreview }, which))) }), _jsxs("div", { className: "wk-tools", role: "toolbar", "aria-label": labels.toolsLabel, children: [_jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "speak", onClick: () => toggle("speak"), children: labels.speak }), photos && (_jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "photo", onClick: () => toggle("photo"), children: labels.photo })), _jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "chart", onClick: () => toggle("chart"), children: labels.chart })] })] }), _jsx("div", { className: "wk-format", role: "toolbar", "aria-label": labels.formatLabel, children: format.map(([glyph, name, before, after, placeholder]) => (_jsx("button", { type: "button", className: "wk-tool", title: name, "aria-label": name, disabled: tab !== "write", onClick: () => wrap(before, after, placeholder), children: glyph }, name))) }), panel === "speak" && (_jsx(SpeakPanel, { labels: labels, voice: voice, busy: assisting, canDraft: canAssist, signInHref: signInHref, onBrief: (brief) => void draftFromBrief(brief), onInsert: insert })), panel === "photo" && photos && (_jsx("div", { className: "wk-panel", children: photos((photo) => insert(figureMarkdown(photo))) })), panel === "chart" && _jsx(ChartPanel, { labels: labels, onInsert: insert }), tab === "write" ? (_jsx(DictationField, { label: _jsx("span", { className: "wk-sr", children: labels.bodyLabel }), className: "wk-body", value: body, onValueChange: setBody, rows: 12, maxLength: limits.body, placeholder: labels.bodyPlaceholder, voice: voice, improve: improveBody, inputRef: setArea, disabled: Boolean(busy) || assisting })) : (_jsx("div", { className: "wk-preview", "aria-label": labels.tabPreview, children: body.trim() ? (splitChartBlocks(body).map((segment, i) => {
++                }, children: [_jsx(DictationField, { label: labels.titleLabel, className: "wk-title", value: title, onValueChange: setTitle, multiline: false, maxLength: limits.title, placeholder: labels.titlePlaceholder, voice: voice, improve: improveTitle, disabled: Boolean(busy) || assisting }), details, _jsxs("div", { className: "wk-editor-head", children: [_jsx("div", { className: "wk-tabs", role: "tablist", "aria-label": `${labels.tabWrite} / ${labels.tabPreview}`, children: ["write", "preview"].map((which) => (_jsx("button", { type: "button", role: "tab", "aria-selected": tab === which, className: "wk-tab", onClick: () => setTab(which), children: which === "write" ? labels.tabWrite : labels.tabPreview }, which))) }), _jsxs("div", { className: "wk-tools", role: "toolbar", "aria-label": labels.toolsLabel, children: [_jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "speak", onClick: () => toggle("speak"), children: labels.speak }), photos && (_jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "photo", onClick: () => toggle("photo"), children: labels.photo })), _jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "chart", onClick: () => toggle("chart"), children: labels.chart })] })] }), _jsx("div", { className: "wk-format", role: "toolbar", "aria-label": labels.formatLabel, children: format.map(([glyph, name, before, after, placeholder]) => (_jsx("button", { type: "button", className: "wk-tool", title: name, "aria-label": name, disabled: tab !== "write", onClick: () => wrap(before, after, placeholder), children: glyph }, name))) }), panel === "speak" && (_jsx(SpeakPanel, { labels: labels, voice: voice, busy: assisting, canDraft: canAssist, signInHref: signInHref, onBrief: (brief) => void draftFromBrief(brief), onInsert: insert })), panel === "photo" && photos && (_jsx("div", { className: "wk-panel", children: photos((photo) => insert(figureMarkdown(photo))) })), panel === "chart" && _jsx(ChartPanel, { labels: labels, onInsert: insert }), tab === "write" ? (_jsx(DictationField, { label: _jsx("span", { className: "wk-sr", children: labels.bodyLabel }), className: "wk-body", value: body, onValueChange: setBody, rows: 12, maxLength: limits.body, placeholder: labels.bodyPlaceholder, voice: voice, improve: improveBody, inputRef: setArea, disabled: Boolean(busy) || assisting })) : (_jsx("div", { className: "wk-preview", "aria-label": labels.tabPreview, children: body.trim() ? (splitChartBlocks(body).map((segment, i) => {
+                             const draw = renderPreview ?? ((md) => _jsx(Markdown, { text: md }));
+                             if (segment.kind === "markdown")
+                                 return _jsx("div", { children: draw(segment.text) }, i);
+@@ -236,11 +240,14 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+                             return (_jsx("div", { children: renderChart
+                                     ? renderChart(segment.parsed.chart)
+                                     : draw(chartTableMarkdown(segment.parsed.chart)) }, i));
+-                        })) : (_jsx("p", { className: "wk-meta", children: labels.previewEmpty })) })), proposal && (_jsx(SuggestionCard, { suggestion: proposal.suggestion, onAccept: acceptProposal, onReject: () => setProposal(null), labels: { accept: labels.suggestionAccept, reject: labels.suggestionReject } })), undo && (_jsxs("p", { className: "wk-meta", role: "status", children: [labels.assistChanged, " ", _jsx("button", { type: "button", className: "wk-link", onClick: () => {
++                        })) : (_jsx("p", { className: "wk-meta", children: labels.previewEmpty })) })), proposal && (_jsx(SuggestionCard, { suggestion: proposal.suggestion, onAccept: acceptProposal, onReject: () => setProposal(null), labels: {
++                            accept: labels.suggestionAccept,
++                            reject: labels.suggestionReject,
++                        } })), undo && (_jsxs("p", { className: "wk-meta", role: "status", children: [labels.assistChanged, " ", _jsx("button", { type: "button", className: "wk-link", onClick: () => {
+                                     setTitle(undo.title);
+                                     setBody(undo.body);
+                                     setUndo(null);
+-                                }, children: labels.assistUndo })] })), below, _jsxs("p", { className: "wk-meta", "aria-live": "polite", children: [labels.wordCount(words, readingMinutes(body)), restored ? ` · ${labels.draftRestored(formatTime(restored))}` : "", !restored && kept ? ` · ${labels.draftKept}` : ""] }), problems.length > 0 && (_jsx("div", { role: "alert", className: "wk-problems", children: _jsx("ul", { children: problems.map((p) => (_jsx("li", { children: p }, p))) }) })), _jsxs("div", { className: "wk-publish", children: [_jsx("button", { type: "submit", className: "wk-btn wk-btn-primary wk-btn-wide", disabled: signedIn ? !ready : false, children: publishLabel }), (signedIn || extraActions) && (_jsxs("div", { className: "wk-actions-row", children: [signedIn && (_jsx("button", { type: "button", className: "wk-btn", disabled: !ready, onClick: () => void save("draft"), children: busy === "draft" ? labels.savingDraft : labels.saveDraft })), extraActions] }))] }), _jsx("p", { className: "wk-meta", children: signedIn
++                                }, children: labels.assistUndo })] })), below, _jsxs("p", { className: "wk-meta", "aria-live": "polite", children: [labels.wordCount(words, readingMinutes(body)), restored ? ` · ${labels.draftRestored(formatTime(restored))}` : "", !restored && kept ? ` · ${labels.draftKept}` : ""] }), problems.length > 0 && (_jsx("div", { role: "alert", className: "wk-problems", children: _jsx("ul", { children: problems.map((p) => (_jsx("li", { children: p }, p))) }) })), options, _jsxs("div", { className: "wk-publish", children: [_jsx("button", { type: "submit", className: "wk-btn wk-btn-primary wk-btn-wide", disabled: signedIn ? !ready : false, children: publishLabel }), (signedIn || extraActions) && (_jsxs("div", { className: "wk-actions-row", children: [signedIn && (_jsx("button", { type: "button", className: "wk-btn", disabled: !ready, onClick: () => void save("draft"), children: busy === "draft" ? labels.savingDraft : labels.saveDraft })), extraActions] }))] }), _jsx("p", { className: "wk-meta", children: signedIn
+                             ? labels.publishedAs(authorName?.trim() || "you")
+                             : labels.signedOutNote })] })] }));
+ }
+diff --git a/src/react/ArticleComposer.tsx b/src/react/ArticleComposer.tsx
+index fcc5bd4..8e8c9d9 100644
+--- a/src/react/ArticleComposer.tsx
++++ b/src/react/ArticleComposer.tsx
+@@ -99,6 +99,22 @@ export interface ArticleComposerProps {
+   above?: ReactNode;
+   /** Between the text and the buttons: the byline field. */
+   below?: ReactNode;
++  /**
++   * Between the title and the editor: what the app's article carries besides
++   * title and text (an excerpt, a cover image). The app owns that state;
++   * `draftExtra` keeps it with the draft.
++   */
++  details?: ReactNode;
++  /** Just above the buttons: a choice that goes with publishing (who can read it). */
++  options?: ReactNode;
++  /**
++   * What the app keeps beside title and text (the excerpt, the cover, the
++   * visibility). Saved in the device draft and handed back to
++   * `onDraftRestored` when a draft comes back. Anything JSON can hold.
++   */
++  draftExtra?: unknown;
++  /** A draft came back: set the app's own fields from what `draftExtra` was. */
++  onDraftRestored?: (extra: unknown) => void;
+   /** Extra equal cells beside "Save as draft" (Cancel). */
+   extraActions?: ReactNode;
+   /** The body's text area, for an app that puts the caret there (a headline's "Write about it"). */
+@@ -142,6 +158,10 @@ export function ArticleComposer({
+   photos,
+   above,
+   below,
++  details,
++  options,
++  draftExtra,
++  onDraftRestored,
+   extraActions,
+   bodyRef: externalBodyRef,
+   renderPreview,
+@@ -186,12 +206,14 @@ export function ArticleComposer({
+       if (!found) return;
+       setTitle((current) => current || found.title);
+       setBody((current) => current || found.body);
++      if (found.extra !== undefined) onDraftRestored?.(found.extra);
+       setRestored(found.savedAt);
+     });
+     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+   }, []);
+ 
+   // Keep the draft on this device as it is written.
++  const extraJson = draftExtra === undefined ? "" : JSON.stringify(draftExtra);
+   useEffect(() => {
+     if (!title && !body) return;
+     const handle = window.setTimeout(() => {
+@@ -202,13 +224,14 @@ export function ArticleComposer({
+               title,
+               body,
+               savedAt: new Date().toISOString(),
++              ...(extraJson ? { extra: JSON.parse(extraJson) as unknown } : {}),
+             })
+           : false,
+       );
+     }, 600);
+     return () => window.clearTimeout(handle);
+     // eslint-disable-next-line react-hooks/exhaustive-deps -- store() reads only props
+-  }, [title, body, draftKey]);
++  }, [title, body, draftKey, extraJson]);
+ 
+   const setArea = (el: HTMLTextAreaElement | HTMLInputElement | null) => {
+     areaRef.current = el as HTMLTextAreaElement | null;
+@@ -398,6 +421,8 @@ export function ArticleComposer({
+           disabled={Boolean(busy) || assisting}
+         />
+ 
++        {details}
++
+         <div className="wk-editor-head">
+           <div
+             className="wk-tabs"
+@@ -534,7 +559,10 @@ export function ArticleComposer({
+             suggestion={proposal.suggestion}
+             onAccept={acceptProposal}
+             onReject={() => setProposal(null)}
+-            labels={{ accept: labels.suggestionAccept, reject: labels.suggestionReject }}
++            labels={{
++              accept: labels.suggestionAccept,
++              reject: labels.suggestionReject,
++            }}
+           />
+         )}
+         {undo && (
+@@ -571,6 +599,8 @@ export function ArticleComposer({
+           </div>
+         )}
+ 
++        {options}
++
+         <div className="wk-publish">
+           <button
+             type="submit"
+diff --git a/test/browser.mjs b/test/browser.mjs
+index 2341e04..078d2ee 100644
+--- a/test/browser.mjs
++++ b/test/browser.mjs
+@@ -200,8 +200,7 @@ try {
+       .click();
+     await page
+       .waitForFunction(
+-        () =>
+-          document.querySelector(".wk-suggestion") !== null,
++        () => document.querySelector(".wk-suggestion") !== null,
+         null,
+         { timeout: 5000 },
+       )
+@@ -245,6 +244,8 @@ try {
+     );
+     await page.getByRole("tab", { name: "Write" }).click();
+     await body.fill("Original text that is long enough.");
++    await page.locator("#demo-excerpt").fill("A short excerpt");
++    await page.locator("#demo-visibility").selectOption("private");
+     await page.getByRole("tab", { name: "Preview" }).click();
+     await page.getByRole("tab", { name: "Write" }).click();
+ 
+@@ -265,6 +266,12 @@ try {
+         "Original text that is long enough.",
+       "draft: kept on the device and restored after a reload",
+     );
++    check(
++      (await page.locator("#demo-excerpt").inputValue()) ===
++        "A short excerpt" &&
++        (await page.locator("#demo-visibility").inputValue()) === "private",
++      "draft: what the app keeps beside the text (excerpt, visibility) comes back too",
++    );
+     await page.close();
+   }
+ 
+@@ -364,15 +371,20 @@ try {
+   }
+ 
+   // AI-first: throw everything in, one action, the article opens for changes.
+-  for (const [name, width] of [["pile phone", 390], ["pile narrow", 320]]) {
++  for (const [name, width] of [
++    ["pile phone", 390],
++    ["pile narrow", 320],
++  ]) {
+     const page = await browser.newPage({ viewport: { width, height: 900 } });
+     const errors = [];
+     page.on("pageerror", (e) => errors.push(e.message));
+     await page.goto(base + "?pile");
+     await page.waitForSelector(".wk-pile");
+-    await page.locator(".wk-pile textarea.ck-field-input").fill(
+-      "my thoughts after the launch, a long pasted chat\nhttps://example.com/a-very-long-path/that-should-not-overflow-the-phone-screen",
+-    );
++    await page
++      .locator(".wk-pile textarea.ck-field-input")
++      .fill(
++        "my thoughts after the launch, a long pasted chat\nhttps://example.com/a-very-long-path/that-should-not-overflow-the-phone-screen",
++      );
+     await page.locator('.wk-pile input[type="file"]').setInputFiles({
+       name: "launch.jpg",
+       mimeType: "image/jpeg",
+@@ -384,14 +396,27 @@ try {
+       mics: document.querySelectorAll(".wk-pile .ck-mic").length,
+       chips: document.querySelectorAll(".wk-chip").length,
+       primaries: document.querySelectorAll(".wk-btn-primary").length,
+-      small: [...document.querySelectorAll(".wk-pile .wk-tool, .wk-pile .wk-btn, .wk-pile .ck-icon-btn")]
++      small: [
++        ...document.querySelectorAll(
++          ".wk-pile .wk-tool, .wk-pile .wk-btn, .wk-pile .ck-icon-btn",
++        ),
++      ]
+         .map((e) => e.getBoundingClientRect())
+         .filter((r) => r.width > 0 && (r.width < 44 || r.height < 44)).length,
+     }));
+-    check(m.overflow <= 0, `${name}: no horizontal scroll (${m.overflow}px over)`);
++    check(
++      m.overflow <= 0,
++      `${name}: no horizontal scroll (${m.overflow}px over)`,
++    );
+     check(m.mics === 1, `${name}: a microphone on the material (${m.mics})`);
+-    check(m.chips === 2, `${name}: the link and the picture are shown (${m.chips})`);
+-    check(m.primaries === 1, `${name}: exactly one primary action (${m.primaries})`);
++    check(
++      m.chips === 2,
++      `${name}: the link and the picture are shown (${m.chips})`,
++    );
++    check(
++      m.primaries === 1,
++      `${name}: exactly one primary action (${m.primaries})`,
++    );
+     check(m.small === 0, `${name}: every control >= 44px (${m.small} smaller)`);
+     await page.getByRole("button", { name: "Write the article" }).click();
+     await page.waitForSelector("input.ck-field-input");
+@@ -399,23 +424,41 @@ try {
+       title: document.querySelector("input.ck-field-input")?.value,
+       body: document.querySelector("textarea.ck-field-input")?.value,
+     }));
+-    check(after.title === "Composed title", `${name}: the article opens with its title`);
+-    check(/2 item\(s\): text, image/.test(after.body ?? ""), `${name}: text and picture both went to compose`);
++    check(
++      after.title === "Composed title",
++      `${name}: the article opens with its title`,
++    );
++    check(
++      /2 item\(s\): text, image/.test(after.body ?? ""),
++      `${name}: text and picture both went to compose`,
++    );
+     check(errors.length === 0, `${name}: no page errors ${errors.join("; ")}`);
+     await page.close();
+   }
+   {
+-    const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
++    const page = await browser.newPage({
++      viewport: { width: 390, height: 900 },
++    });
+     await page.goto(base + "?pile");
+     await page.waitForSelector(".wk-pile");
+     await page.getByRole("button", { name: "Write the article" }).click();
+     const empty = await page.locator(".wk-pile [role=alert]").textContent();
+-    check(/Add some thoughts/.test(empty ?? ""), "pile: an empty pile says what to add");
++    check(
++      /Add some thoughts/.test(empty ?? ""),
++      "pile: an empty pile says what to add",
++    );
+     await page.locator(".wk-pile textarea.ck-field-input").fill("please fail");
+     await page.getByRole("button", { name: "Write the article" }).click();
+-    await page.waitForSelector(".wk-pile [role=alert]:has-text('No model answered')");
+-    const kept = await page.locator(".wk-pile textarea.ck-field-input").inputValue();
+-    check(kept === "please fail", "pile: a failed compose keeps the material and says what to do");
++    await page.waitForSelector(
++      ".wk-pile [role=alert]:has-text('No model answered')",
++    );
++    const kept = await page
++      .locator(".wk-pile textarea.ck-field-input")
++      .inputValue();
++    check(
++      kept === "please fail",
++      "pile: a failed compose keeps the material and says what to do",
++    );
+     await page.locator('.wk-pile input[type="file"]').setInputFiles({
+       name: "huge.jpg",
+       mimeType: "image/jpeg",
+diff --git a/test/render.test.js b/test/render.test.js
+index d96ecd8..ae28597 100644
+--- a/test/render.test.js
++++ b/test/render.test.js
+@@ -1,78 +1,98 @@
+-import { test } from 'node:test';
+-import assert from 'node:assert/strict';
+-import { createElement } from 'react';
+-import { renderToStaticMarkup } from 'react-dom/server';
+-import { ArticleComposer } from '@bitbaum/writingkit/react';
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { createElement } from "react";
++import { renderToStaticMarkup } from "react-dom/server";
++import { ArticleComposer } from "@bitbaum/writingkit/react";
+ 
+ const transport = { publish: async () => {}, assist: async () => null };
+-const render = props =>
++const render = (props) =>
+   renderToStaticMarkup(
+-    createElement(ArticleComposer, { transport, draftKey: 'k', signedIn: true, ...props })
++    createElement(ArticleComposer, {
++      transport,
++      draftKey: "k",
++      signedIn: true,
++      ...props,
++    }),
+   );
+ 
+-test('title and text both carry the microphone path, labelled', () => {
++test("title and text both carry the microphone path, labelled", () => {
+   const html = render({});
+   assert.equal((html.match(/ck-field-wrap/g) ?? []).length >= 2, true);
+   assert.match(html, /<label[^>]*>Title<\/label>/);
+   assert.match(html, /Speak/);
+ });
+ 
+-test('one primary action; a signed-in writer can also save a draft', () => {
++test("one primary action; a signed-in writer can also save a draft", () => {
+   const html = render({});
+   assert.equal((html.match(/wk-btn-primary/g) ?? []).length, 1);
+   assert.match(html, /Save as draft/);
+   assert.match(html, />Publish</);
+ });
+ 
+-test('a signed-out writer is shown the way to sign in, not a dead end', () => {
+-  const html = render({ signedIn: false, signInHref: '/sign-in?next=/write' });
++test("a signed-out writer is shown the way to sign in, not a dead end", () => {
++  const html = render({ signedIn: false, signInHref: "/sign-in?next=/write" });
+   assert.match(html, /Sign in to publish/);
+   assert.doesNotMatch(html, /Save as draft/);
+   assert.match(html, /stays on this device/);
+ });
+ 
+-test('editing a published article offers Save changes, and the photo tool only with a finder', () => {
++test("editing a published article offers Save changes, and the photo tool only with a finder", () => {
+   assert.match(render({ editingPublished: true }), /Save changes/);
+   assert.doesNotMatch(render({}), />Photo</);
+   assert.match(render({ photos: () => null }), />Photo</);
+ });
+ 
+-test('extra actions and context are slotted, not rebuilt', () => {
++test("extra actions and context are slotted, not rebuilt", () => {
+   const html = render({
+-    above: createElement('p', { id: 'ctx' }, 'In response to X'),
+-    extraActions: createElement('a', { href: '/cancel' }, 'Cancel'),
++    above: createElement("p", { id: "ctx" }, "In response to X"),
++    extraActions: createElement("a", { href: "/cancel" }, "Cancel"),
+   });
+   assert.match(html, /In response to X/);
+   assert.match(html, /href="\/cancel"/);
+ });
+ 
+-test('a chart block draws through chartkit on the server, with title and source', async () => {
+-  const { ArticleChartBlock } = await import('@bitbaum/writingkit/react/chart');
++test("a chart block draws through chartkit on the server, with title and source", async () => {
++  const { ArticleChartBlock } = await import("@bitbaum/writingkit/react/chart");
+   const html = renderToStaticMarkup(
+     createElement(ArticleChartBlock, {
+-      source: 'title: Boxes sold\nsource: Our ledger\nyear,Boxes\n2024,120\n2025,340',
+-    })
++      source:
++        "title: Boxes sold\nsource: Our ledger\nyear,Boxes\n2024,120\n2025,340",
++    }),
+   );
+   assert.match(html, /class="wk-chart"/);
+   assert.match(html, /ck-chart-columns/);
+-  assert.match(html, /<figcaption class="ck-chart-caption">Boxes sold. Source: Our ledger/);
++  assert.match(
++    html,
++    /<figcaption class="ck-chart-caption">Boxes sold. Source: Our ledger/,
++  );
+   assert.match(html, /<table class="ck-chart-table"/);
+   assert.equal((html.match(/Boxes sold/g) ?? []).length, 2); // caption + table caption, once each
+-  assert.equal(renderToStaticMarkup(createElement(ArticleChartBlock, { source: 'nope' })), '');
++  assert.equal(
++    renderToStaticMarkup(createElement(ArticleChartBlock, { source: "nope" })),
++    "",
++  );
+   assert.match(
+-    renderToStaticMarkup(createElement(ArticleChartBlock, { source: 'nope', showProblem: true })),
+-    /cannot be drawn yet/
++    renderToStaticMarkup(
++      createElement(ArticleChartBlock, { source: "nope", showProblem: true }),
++    ),
++    /cannot be drawn yet/,
+   );
+ });
+ 
+-test('a suggestion is shown as what changes, with Use this and Keep mine', async () => {
+-  const { SuggestionCard } = await import('@bitbaum/writingkit/react');
++test("a suggestion is shown as what changes, with Use this and Keep mine", async () => {
++  const { SuggestionCard } = await import("@bitbaum/writingkit/react");
+   const html = renderToStaticMarkup(
+     createElement(SuggestionCard, {
+-      suggestion: { id: '1', field: 'body', label: 'Make it tighter', before: 'the river rose very fast that night', after: 'the river rose fast that night' },
++      suggestion: {
++        id: "1",
++        field: "body",
++        label: "Make it tighter",
++        before: "the river rose very fast that night",
++        after: "the river rose fast that night",
++      },
+       onAccept: () => {},
+       onReject: () => {},
+-    })
++    }),
+   );
+   assert.match(html, /Suggestion: Make it tighter/);
+   assert.match(html, /<del[^>]*>very <\/del>/);
+@@ -81,11 +101,37 @@ test('a suggestion is shown as what changes, with Use this and Keep mine', async
+   assert.equal((html.match(/wk-btn-primary/g) ?? []).length, 0); // Publish stays the one primary
+   const rewrite = renderToStaticMarkup(
+     createElement(SuggestionCard, {
+-      suggestion: { id: '2', field: 'body', label: 'Draft', before: 'one two three', after: 'something else entirely new' },
++      suggestion: {
++        id: "2",
++        field: "body",
++        label: "Draft",
++        before: "one two three",
++        after: "something else entirely new",
++      },
+       onAccept: () => {},
+       onReject: () => {},
+-    })
++    }),
+   );
+   assert.match(rewrite, /Replaces your text/);
+   assert.doesNotMatch(rewrite, /<del/);
+ });
++
++test("details sit between the title and the editor, options above the buttons", () => {
++  const html = render({
++    details: createElement("div", { id: "excerpt" }, "Excerpt"),
++    options: createElement("div", { id: "visibility" }, "Who can read"),
++  });
++  const at = (id) => html.indexOf(`id="${id}"`);
++  assert.ok(
++    html.indexOf("wk-title") < at("excerpt"),
++    "excerpt after the title",
++  );
++  assert.ok(
++    at("excerpt") < html.indexOf("wk-editor-head"),
++    "excerpt before the editor",
++  );
++  assert.ok(
++    at("visibility") < html.indexOf("wk-publish"),
++    "visibility before the buttons",
++  );
++});
+-- 
+2.43.0
+

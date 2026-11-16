@@ -1,0 +1,47 @@
+From d307ad6bba3ef91acb0a66adc43b2ee0a299d96b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:09:12 +0000
+Subject: [PATCH 3/3] OrangeCat article editor gap: writingkit has the slots;
+ what is left is stated
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ package-plan.json | 14 ++++++++++----
+ 1 file changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/package-plan.json b/package-plan.json
+index 27dee3d..c6c52fc 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -111,8 +111,14 @@
+     "shell": {
+       "package": "@bitbaum/sitekit",
+       "bindings": [
+-        { "file": "src/components/layout/AppShell.tsx", "symbols": ["AppFrame"] },
+-        { "file": "src/components/layout/Footer.tsx", "symbols": ["SiteFooter"] }
++        {
++          "file": "src/components/layout/AppShell.tsx",
++          "symbols": ["AppFrame"]
++        },
++        {
++          "file": "src/components/layout/Footer.tsx",
++          "symbols": ["SiteFooter"]
++        }
+       ]
+     },
+     "article-editor": {
+@@ -121,8 +127,8 @@
+       "bindings": [],
+       "gap": {
+         "owner": "fleet-remediation",
+-        "reason": "src/app/(public)/articles/new/ArticleComposer.tsx is OrangeCat's own editor. writingkit's ArticleComposer covers title, body, the microphone, writing help, photos, preview and one draft that survives sign-in, but OrangeCat's also keeps several local drafts with a list to switch between them, an excerpt, a cover image with upload and a picker, a visibility choice, project walls, a byline prompt, an import notice and an edit-in-place mode. Swapping now would delete those features.",
+-        "replacementCondition": "writingkit's composer gains a draft list (more than one draft per account, switch and discard), an excerpt and cover field with a host upload slot, and a visibility slot beside the publish action; the project-walls and byline fields go in its existing `below` slot and the import notice in `above`; then ArticleComposer.tsx becomes writingkit's with those slots, ComposerEditor, MarkdownToolbar and the local drafts hook are deleted, and localArticleEditors returns to 0."
++        "reason": "src/app/(public)/articles/new/ArticleComposer.tsx is OrangeCat's own editor. writingkit's ArticleComposer now has the slots OrangeCat needs (details for excerpt and cover, options for visibility, above for the drafts list and import notice, below for byline and project walls, photos for the image finder, draftExtra to keep the excerpt, cover and visibility in the device draft, canSaveDraft=false), unreleased. What is left is the move itself and one decision: OrangeCat's 'Ask Cat' is selection-aware with cancel and undo (useArticleAi), while writingkit's writing help is title-and-text with an undo; parity needs the selection-aware mode in writingkit's assist, not a rewrite in OrangeCat. The multi-draft list keeps working through a DraftStorage adapter over services/articles/local-drafts.ts, so stored drafts survive.",
++        "replacementCondition": "writingkit's assist accepts a selection and a cancel signal; then ArticleComposer.tsx becomes writingkit's with those slots, ComposerEditor, PublishBar's markup, MarkdownToolbar, useMarkdownTextarea and useLocalArticleDrafts are deleted (the drafts list stays, on the storage adapter), the article page is checked in a browser signed in (mock-session harness) at 320 and 390px, and localArticleEditors returns to 0."
+       }
+     }
+   },
+-- 
+2.43.0
+

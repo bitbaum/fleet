@@ -1,0 +1,105 @@
+From 9e7f8fb15cf4239c7b2fbbbd0a9fc05cbc8be229 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:09:11 +0000
+Subject: [PATCH 2/2] ArticleComposer canSaveDraft: drop Save as draft for
+ device-only drafts
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ dist/react/ArticleComposer.d.ts | 4 +++-
+ dist/react/ArticleComposer.js   | 4 ++--
+ src/react/ArticleComposer.tsx   | 7 +++++--
+ test/render.test.js             | 5 +++++
+ 4 files changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/dist/react/ArticleComposer.d.ts b/dist/react/ArticleComposer.d.ts
+index e569064..c3355d9 100644
+--- a/dist/react/ArticleComposer.d.ts
++++ b/dist/react/ArticleComposer.d.ts
+@@ -72,6 +72,8 @@ export interface ArticleComposerProps {
+      * `draftExtra` keeps it with the draft.
+      */
+     details?: ReactNode;
++    /** `false`: no "Save as draft" button, for an app whose drafts live only on the device. */
++    canSaveDraft?: boolean;
+     /** Just above the buttons: a choice that goes with publishing (who can read it). */
+     options?: ReactNode;
+     /**
+@@ -110,4 +112,4 @@ export interface ArticleComposerProps {
+  * same microphone as in every chat. Apps pass transports and context, never a
+  * second composer.
+  */
+-export declare function ArticleComposer({ transport, initial, draftKey, anonymousDraftKey, storage, signedIn, signInHref, authorName, canPublish, editingPublished, voice, photos, above, below, details, options, draftExtra, onDraftRestored, extraActions, bodyRef: externalBodyRef, renderPreview, renderChart, formatTime, limits, labels: overrides, }: ArticleComposerProps): import("react").JSX.Element;
++export declare function ArticleComposer({ transport, initial, draftKey, anonymousDraftKey, storage, signedIn, signInHref, authorName, canPublish, editingPublished, voice, photos, above, below, details, options, canSaveDraft, draftExtra, onDraftRestored, extraActions, bodyRef: externalBodyRef, renderPreview, renderChart, formatTime, limits, labels: overrides, }: ArticleComposerProps): import("react").JSX.Element;
+diff --git a/dist/react/ArticleComposer.js b/dist/react/ArticleComposer.js
+index f6f322c..08664ef 100644
+--- a/dist/react/ArticleComposer.js
++++ b/dist/react/ArticleComposer.js
+@@ -18,7 +18,7 @@ import { SuggestionCard } from "./SuggestionCard.js";
+  * same microphone as in every chat. Apps pass transports and context, never a
+  * second composer.
+  */
+-export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKey, storage, signedIn, signInHref, authorName, canPublish = true, editingPublished = false, voice = {}, photos, above, below, details, options, draftExtra, onDraftRestored, extraActions, bodyRef: externalBodyRef, renderPreview, renderChart, formatTime = (iso) => new Date(iso).toLocaleString(), limits = { title: 160, body: ASSIST_LIMITS.body }, labels: overrides, }) {
++export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKey, storage, signedIn, signInHref, authorName, canPublish = true, editingPublished = false, voice = {}, photos, above, below, details, options, canSaveDraft = true, draftExtra, onDraftRestored, extraActions, bodyRef: externalBodyRef, renderPreview, renderChart, formatTime = (iso) => new Date(iso).toLocaleString(), limits = { title: 160, body: ASSIST_LIMITS.body }, labels: overrides, }) {
+     const labels = { ...DEFAULT_COMPOSER_LABELS, ...overrides };
+     const [title, setTitle] = useState(initial?.title ?? "");
+     const [body, setBody] = useState(initial?.body ?? "");
+@@ -247,7 +247,7 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+                                     setTitle(undo.title);
+                                     setBody(undo.body);
+                                     setUndo(null);
+-                                }, children: labels.assistUndo })] })), below, _jsxs("p", { className: "wk-meta", "aria-live": "polite", children: [labels.wordCount(words, readingMinutes(body)), restored ? ` · ${labels.draftRestored(formatTime(restored))}` : "", !restored && kept ? ` · ${labels.draftKept}` : ""] }), problems.length > 0 && (_jsx("div", { role: "alert", className: "wk-problems", children: _jsx("ul", { children: problems.map((p) => (_jsx("li", { children: p }, p))) }) })), options, _jsxs("div", { className: "wk-publish", children: [_jsx("button", { type: "submit", className: "wk-btn wk-btn-primary wk-btn-wide", disabled: signedIn ? !ready : false, children: publishLabel }), (signedIn || extraActions) && (_jsxs("div", { className: "wk-actions-row", children: [signedIn && (_jsx("button", { type: "button", className: "wk-btn", disabled: !ready, onClick: () => void save("draft"), children: busy === "draft" ? labels.savingDraft : labels.saveDraft })), extraActions] }))] }), _jsx("p", { className: "wk-meta", children: signedIn
++                                }, children: labels.assistUndo })] })), below, _jsxs("p", { className: "wk-meta", "aria-live": "polite", children: [labels.wordCount(words, readingMinutes(body)), restored ? ` · ${labels.draftRestored(formatTime(restored))}` : "", !restored && kept ? ` · ${labels.draftKept}` : ""] }), problems.length > 0 && (_jsx("div", { role: "alert", className: "wk-problems", children: _jsx("ul", { children: problems.map((p) => (_jsx("li", { children: p }, p))) }) })), options, _jsxs("div", { className: "wk-publish", children: [_jsx("button", { type: "submit", className: "wk-btn wk-btn-primary wk-btn-wide", disabled: signedIn ? !ready : false, children: publishLabel }), ((signedIn && canSaveDraft) || extraActions) && (_jsxs("div", { className: "wk-actions-row", children: [signedIn && canSaveDraft && (_jsx("button", { type: "button", className: "wk-btn", disabled: !ready, onClick: () => void save("draft"), children: busy === "draft" ? labels.savingDraft : labels.saveDraft })), extraActions] }))] }), _jsx("p", { className: "wk-meta", children: signedIn
+                             ? labels.publishedAs(authorName?.trim() || "you")
+                             : labels.signedOutNote })] })] }));
+ }
+diff --git a/src/react/ArticleComposer.tsx b/src/react/ArticleComposer.tsx
+index 8e8c9d9..1ec6e31 100644
+--- a/src/react/ArticleComposer.tsx
++++ b/src/react/ArticleComposer.tsx
+@@ -105,6 +105,8 @@ export interface ArticleComposerProps {
+    * `draftExtra` keeps it with the draft.
+    */
+   details?: ReactNode;
++  /** `false`: no "Save as draft" button, for an app whose drafts live only on the device. */
++  canSaveDraft?: boolean;
+   /** Just above the buttons: a choice that goes with publishing (who can read it). */
+   options?: ReactNode;
+   /**
+@@ -160,6 +162,7 @@ export function ArticleComposer({
+   below,
+   details,
+   options,
++  canSaveDraft = true,
+   draftExtra,
+   onDraftRestored,
+   extraActions,
+@@ -609,9 +612,9 @@ export function ArticleComposer({
+           >
+             {publishLabel}
+           </button>
+-          {(signedIn || extraActions) && (
++          {((signedIn && canSaveDraft) || extraActions) && (
+             <div className="wk-actions-row">
+-              {signedIn && (
++              {signedIn && canSaveDraft && (
+                 <button
+                   type="button"
+                   className="wk-btn"
+diff --git a/test/render.test.js b/test/render.test.js
+index ae28597..304c19b 100644
+--- a/test/render.test.js
++++ b/test/render.test.js
+@@ -135,3 +135,8 @@ test("details sit between the title and the editor, options above the buttons",
+     "visibility before the buttons",
+   );
+ });
++
++test('an app whose drafts live only on the device can drop "Save as draft"', () => {
++  assert.doesNotMatch(render({ canSaveDraft: false }), /Save as draft/);
++  assert.match(render({ canSaveDraft: false }), />Publish</);
++});
+-- 
+2.43.0
+
