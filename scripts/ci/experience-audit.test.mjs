@@ -116,3 +116,31 @@ test('kebab-case and lowercase file names count the same as PascalCase', () => {
   // A name that only contains a chrome word is not chrome.
   assert.deepEqual(classify('src/components/section-nav.tsx', plain), []);
 });
+
+test('a Textarea imported from the app’s own wrapper of the package’s field is not bare', () => {
+  const user = "import { Textarea } from '@/components/ui/Textarea';\nexport const A = () => <Textarea rows={3} />;\n";
+  const wrapped = new Set(['Textarea']);
+  assert.deepEqual(classify('src/A.tsx', user, wrapped), []);
+  // Without a wrapper that is the package's, the same file is a bare box.
+  assert.deepEqual(classify('src/A.tsx', user), ['bareTextareas']);
+  // A raw <textarea is never excused by the wrapper existing.
+  assert.deepEqual(classify('src/B.tsx', 'export const B = () => <textarea />;', wrapped), ['bareTextareas']);
+  // A Textarea from somewhere else is not the wrapper.
+  const other = "import { Textarea } from 'some-lib';\nexport const C = () => <Textarea />;\n";
+  assert.deepEqual(classify('src/C.tsx', other, wrapped), ['bareTextareas']);
+});
+
+test('measure finds the wrapper by what it imports', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'exp-'));
+  try {
+    mkdirSync(join(dir, 'src/ui'), { recursive: true });
+    writeFileSync(join(dir, 'src/ui/Textarea.tsx'), "import { DictationField } from '@bitbaum/chatkit/react';\nexport const Textarea = () => <DictationField />;\n");
+    writeFileSync(join(dir, 'src/A.tsx'), "import { Textarea } from './ui/Textarea';\nexport const A = () => <Textarea />;\n");
+    assert.equal(measure(dir).counts.bareTextareas, 0);
+    // A wrapper that is NOT the package's is itself a bare box, and so is its user.
+    writeFileSync(join(dir, 'src/ui/Textarea.tsx'), 'export const Textarea = (p) => <textarea {...p} />;\n');
+    assert.equal(measure(dir).counts.bareTextareas, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

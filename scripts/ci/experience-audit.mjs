@@ -117,7 +117,16 @@ function* walk(dir, root = dir) {
 export const pascalName = (file) =>
   file.replace(/^[^.]+/, (stem) => stem.split(/[-_]/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(''));
 
-export function classify(path, source) {
+/**
+ * App text-box components that are the package's underneath: a file named
+ * Textarea.tsx (or .jsx) that imports chatkit or writingkit. A file using
+ * `<Textarea` from such a wrapper has the microphone, so it is not a bare box;
+ * the wrapper is judged on its own imports.
+ */
+const WRAPPER_FILE = /^(Textarea)\.(tsx|jsx)$/;
+
+/** What this file counts as, if anything. Pure on (path, source, wrapped). */
+export function classify(path, source, wrapped = new Set()) {
   const name = pascalName(basename(path));
   const firstLines = source.split('\n', 3).join('\n');
   if (EXEMPT.test(firstLines.replace(/^\s*['"]use (client|server)['"];?\s*\n/, ''))) return [];
@@ -125,7 +134,13 @@ export function classify(path, source) {
   const chatkit = imports(source, '@bitbaum/chatkit');
   const sitekit = imports(source, '@bitbaum/sitekit');
   const writingkit = imports(source, '@bitbaum/writingkit');
-  if (/<(textarea|Textarea)\b/.test(source) && !chatkit && !writingkit) kinds.push('bareTextareas');
+  // `<Textarea` imported from the app's own wrapper of the package's field is
+  // the package's; a raw `<textarea`, or a Textarea from anywhere else, is not.
+  const usesWrapper = [...wrapped].some((name) =>
+    new RegExp(`import\\s+(?:${name}|\\{[^}]*\\b${name}\\b[^}]*\\})[^;]*from\\s+['"][^'"]*/${name}['"]`).test(source),
+  );
+  const rawBox = /<textarea\b/.test(source) || (/<Textarea\b/.test(source) && !usesWrapper);
+  if (rawBox && !chatkit && !writingkit) kinds.push('bareTextareas');
   if (CHROME.test(name) && !sitekit) kinds.push('localChrome');
   if (COMPOSER.test(name) && !chatkit) kinds.push('localComposers');
   if (COMMENTS.test(name) && !chatkit) kinds.push('localComments');
@@ -143,14 +158,26 @@ export function classify(path, source) {
 export function measure(dir) {
   const counts = Object.fromEntries(KINDS.map((k) => [k, 0]));
   const files = Object.fromEntries(KINDS.map((k) => [k, []]));
-  for (const path of walk(dir)) {
+  const paths = [...walk(dir)];
+  const wrapped = new Set();
+  for (const path of paths) {
+    const match = WRAPPER_FILE.exec(basename(path));
+    if (!match) continue;
+    try {
+      const source = readFileSync(join(dir, path), 'utf8');
+      if (imports(source, '@bitbaum/chatkit') || imports(source, '@bitbaum/writingkit')) wrapped.add(match[1]);
+    } catch {
+      /* unreadable: not a wrapper */
+    }
+  }
+  for (const path of paths) {
     let source;
     try {
       source = readFileSync(join(dir, path), 'utf8');
     } catch {
       continue;
     }
-    for (const kind of classify(path, source)) {
+    for (const kind of classify(path, source, wrapped)) {
       counts[kind] += 1;
       files[kind].push(path);
     }
