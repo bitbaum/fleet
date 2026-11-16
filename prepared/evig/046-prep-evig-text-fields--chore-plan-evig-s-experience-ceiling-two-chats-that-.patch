@@ -1,0 +1,106 @@
+From e342702e643672c47e10e1c61bc889edae30ba9c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:08:07 +0000
+Subject: [PATCH] chore(plan): evig's experience ceiling, two chats that say
+ why they take no files, the shell gap named
+
+evig's 95 'bare' text boxes were the audit not recognising ui/textarea.tsx,
+which is chatkit's DictationField (fixed in fleet). The two Hirn chats that
+take no files say why on the line. Header, footer and bottom nav stay local:
+the plan says what sitekit's masthead still needs (the hide-on-scroll that
+publishes --header-offset for the sub-navigation bars) and what moves then.
+Ceiling: 0 for everything except localChrome 4 (it may fall, not rise).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ AGENTS.md                             | 10 ++++++++++
+ package-plan.json                     | 20 ++++++++++++++++++++
+ src/components/admin/HirnChat.tsx     |  2 +-
+ src/components/hirn/HirnChatPanel.tsx |  2 +-
+ 4 files changed, 32 insertions(+), 2 deletions(-)
+
+diff --git a/AGENTS.md b/AGENTS.md
+index ef297b2..254b8ee 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -283,3 +283,13 @@ the CSS build.
+ `docs/SHARED_CONTEXT.md` (stack, database, structure, access points),
+ `docs/COMMANDS.md` (scripts), `docs/MISSION_STATEMENT.md`,
+ `docs/AUDIT_BACKLOG_2026-08.md` (open audit findings).
++
++<!-- BEGIN:nextjs-agent-rules -->
++
++## This is NOT the Next.js you know
++
++This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
++
++This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
++
++<!-- END:nextjs-agent-rules -->
+diff --git a/package-plan.json b/package-plan.json
+index d896077..6bc8465 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -12,6 +12,16 @@
+           "symbols": ["DoughnutChart"]
+         }
+       ]
++    },
++    "shell": {
++      "package": "@bitbaum/sitekit",
++      "status": "pending",
++      "bindings": [],
++      "gap": {
++        "owner": "fleet-remediation",
++        "reason": "Header.tsx, MegaMenuContent.tsx, Footer.tsx, BottomNav.tsx and navigation.tsx render locally. The header hides on scroll and publishes --header-offset so sub-navigation bars slide up into the freed space; it carries an account menu, a command palette, a language switcher, a theme toggle and a contact action, with controls that appear only from xl; its menus are sectioned, i18n'd, multi-column and carry badges and icons. sitekit's masthead (bar layout, sheet panels, sections, menu-only groups) covers the menus; it has no hide-on-scroll for a document masthead that publishes an offset, and BottomNav has no extra-slot form that matches the admin shell.",
++        "replacementCondition": "sitekit's masthead gains the same hide-on-scroll and published offset that AppFrame has (or evig's sub-navigation moves to AppFrame's .sk-app-sticky); then Header, MegaMenuContent and navigation.tsx become SiteMasthead with navLayout=bar and navPanel=sheet, Footer becomes SiteFooter, BottomNav becomes SiteTabBar, the responsive checks pass at 320 and 390px in every locale, and localChrome returns to 0."
++      }
+     }
+   },
+   "exceptions": {
+@@ -21,5 +31,15 @@
+       "files": ["src/components/analyse/charts/TrendBarChart.tsx"],
+       "reason": "Previous vs current year side by side for each revenue category, the current-year bar coloured by the sign of the change (up, down, unchanged). ChartKit 0.7.0's ColumnChart now prints category labels whole (the eight-character cut is gone), but a series still has one colour: ColumnPoint has no tone, so the direction of each change would be lost. BarChart rows take a tone but draw one series, so they cannot pair two years. Migrate when ColumnChart takes a per-point tone."
+     }
++  },
++  "experience": {
++    "ceiling": {
++      "bareTextareas": 0,
++      "localChrome": 4,
++      "localComposers": 0,
++      "localComments": 0,
++      "localArticleEditors": 0,
++      "mutedChats": 0
++    }
+   }
+ }
+diff --git a/src/components/admin/HirnChat.tsx b/src/components/admin/HirnChat.tsx
+index dc1e7a4..a837fb9 100644
+--- a/src/components/admin/HirnChat.tsx
++++ b/src/components/admin/HirnChat.tsx
+@@ -202,7 +202,7 @@ export function HirnChat({ compact = false }: HirnChatProps) {
+       composer={{
+         ariaLabel: t('inputPlaceholder'),
+         // /api/admin/hirn/chat takes a message and no files.
+-        attach: false,
++        attach: false, // experience-exempt: /api/admin/hirn/chat takes a message and no files; uploads there are open work.
+         voice: { transcribe: transcribeForHirn },
+         labels: labels.composer,
+         density: compact ? 'compact' : 'comfortable',
+diff --git a/src/components/hirn/HirnChatPanel.tsx b/src/components/hirn/HirnChatPanel.tsx
+index a3db620..7fb33c5 100644
+--- a/src/components/hirn/HirnChatPanel.tsx
++++ b/src/components/hirn/HirnChatPanel.tsx
+@@ -211,7 +211,7 @@ export function HirnChatPanel({
+             composer={{
+               ariaLabel: t('inputPlaceholder'),
+               // /api/hirn/chat takes a message and no files.
+-              attach: false,
++              attach: false, // experience-exempt: /api/hirn/chat takes a message and no files; uploads there are open work.
+               voice: { transcribe: transcribeForHirn },
+               labels: labels.composer,
+               autoFocus: true,
+-- 
+2.43.0
+
