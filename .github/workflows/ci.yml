@@ -232,6 +232,9 @@ jobs:
       - name: Registry publication concurrency and recovery
         run: node --test scripts/ci/publish-package-registry.test.mjs
 
+      - name: Every vendor says what covers it
+        run: node --test scripts/ci/vendors-register.test.mjs
+
       - name: Required app check policy regression tests
         run: node --test scripts/ci/app-required-checks.test.mjs
 

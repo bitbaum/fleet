@@ -1,0 +1,138 @@
+{
+  "_why": "Every outside service the fleet cannot run without, what stops if it is gone tomorrow, what already covers it, and the cheapest next step. Written 2026-11-16, the day after GitHub hid the organisation with no warning. A vendor with no fallback is a row here, not a surprise. `verified` says how the row is known: 'read' = from a file named in `evidence`; 'unverified' = needs someone to look at the thing itself. Severity: 3 = stops everything or puts data at risk, 2 = stops a capability, 1 = an inconvenience.",
+  "vendors": [
+    {
+      "id": "github",
+      "what": "GitHub (the bitbaum organisation)",
+      "usedFor": "every repository, CI and the merge sweep (Actions), deploys (they run in Actions), package releases and npm publishing (Trusted Publishing from Actions), Dependabot, sign-in with GitHub",
+      "severity": 3,
+      "ifGone": "No merges, no CI, no deploys through the pipeline, no releases. Live sites keep running. Happened 2026-11-15.",
+      "covers": "A daily mirror of every repository on the box and a runbook for shipping by hand (prepared, not yet installed).",
+      "gap": "Mirror not installed; no second host for the copies; packages cannot be released without Actions; unknown whether the organisation has a second owner.",
+      "nextStep": "Install the mirror, add a second organisation owner, choose a standby forge.",
+      "verified": "read",
+      "evidence": "loki: docs/infrastructure/without-github.md"
+    },
+    {
+      "id": "hetzner-box",
+      "what": "The one Hetzner server (Falkenstein)",
+      "usedFor": "serves every app and every client site, runs every database (including Supabase), the mail gateway, monitoring, and is the deploy target",
+      "severity": 3,
+      "ifGone": "Every site down and every database gone, unless a backup exists somewhere else. This is the largest single point in the fleet: GitHub holds code, the box holds the business.",
+      "covers": "Nightly Postgres dumps and a 'restic' push to a Hetzner Storage Box, but the push is opt-in; phase 1 dumps sit on the same disk and do not survive the disk.",
+      "gap": "Whether the off-box push is switched on is unknown from the repositories. The Storage Box is the same company as the server. Rebuilding the box from scratch is not scripted end to end.",
+      "nextStep": "Look at /opt/backups/restic.env on the box. Push backups to a second company. Do a restore into a fresh server once, and write down the time it took.",
+      "verified": "unverified",
+      "evidence": "loki: scripts/hetzner/install-backups.sh"
+    },
+    {
+      "id": "dns-domain",
+      "what": "The orangecat.ch domain and its DNS (Infomaniak); other client domains at their registrars",
+      "usedFor": "every app lives at <name>.orangecat.ch; Caddy asks Let's Encrypt for certificates against it",
+      "severity": 3,
+      "ifGone": "Every address stops resolving at once. A domain that lapses is not recoverable by us (botsmann.com has already lapsed).",
+      "covers": "Nothing recorded beyond the A records written in the migration notes.",
+      "gap": "One registrar account; auto-renew and recovery contacts not recorded; no exported zone file; no second DNS provider.",
+      "nextStep": "Export the zone to the repository, turn on auto-renew and a second recovery contact, register the domain's renewal date in the calendar.",
+      "verified": "read",
+      "evidence": "loki: docs/infrastructure/hetzner-migration.md"
+    },
+    {
+      "id": "npm",
+      "what": "npm (the @bitbaum organisation and the public registry)",
+      "usedFor": "every app installs the shared packages from it, CI and deploys install on every run",
+      "severity": 2,
+      "ifGone": "No new installs anywhere: CI, deploys and new developer machines fail. Running sites are unaffected.",
+      "covers": "Committed lockfiles; a warm cache on the box.",
+      "gap": "No registry mirror or vendored cache; publishing needs the npm account.",
+      "nextStep": "A caching registry on the box (Verdaccio) fed from the lockfiles.",
+      "verified": "read",
+      "evidence": "SHARED.md"
+    },
+    {
+      "id": "resend",
+      "what": "Resend (one shared free-tier account, one sending domain)",
+      "usedFor": "every app's transactional mail: sign-in links, verification, password reset, invoices",
+      "severity": 2,
+      "ifGone": "Nobody can verify an address, reset a password or use a magic link. Passwords and passkeys still work for people already registered.",
+      "covers": "mail-kit already has an SMTP transport (the app's own mail server) and the box runs a mail gateway.",
+      "gap": "One account for the whole fleet; the SMTP path is not configured as a standby anywhere. A dead mail credential already silenced two apps for months (2026-09).",
+      "nextStep": "A second configured transport in mail-kit that is tried when the first fails, and the daily mail canary covering both.",
+      "verified": "read",
+      "evidence": "mail-kit: README.md"
+    },
+    {
+      "id": "ai-inference",
+      "what": "Model providers: Groq, OpenRouter, Anthropic, OpenAI",
+      "usedFor": "the AI features inside the apps",
+      "severity": 1,
+      "ifGone": "One provider disappearing is absorbed: ai-kit walks a chain across vendors, and OpenRouter itself routes to many models. This was already tested by events: Groq retired its models on 2026-08-26.",
+      "covers": "@bitbaum/ai-kit's failover chain; bring-your-own-key in orangecat.",
+      "gap": "The default free chain is only Groq then OpenRouter. An app that sets only one key has no chain. Which features need a particular model's quality is not recorded.",
+      "nextStep": "A weekly check that every app's chain has at least two vendors with working keys.",
+      "verified": "read",
+      "evidence": "ai-kit: README.md"
+    },
+    {
+      "id": "agent-tools",
+      "what": "The coding agents the fleet is built with: Claude, Codex, Antigravity, Cursor, Grok",
+      "usedFor": "almost all development, and Loki's dispatch to them",
+      "severity": 2,
+      "ifGone": "Development slows; it does not stop, because five tools are registered and AGENTS.md is written for all of them.",
+      "covers": "registers/toolchain.json; agent-neutral instructions.",
+      "gap": "This very work was done in a cloud session that runs in one vendor's environment and reaches GitHub through its integration. Local runners (Loki's Fleet Runner) are the independent path.",
+      "nextStep": "Keep one agent other than the main one exercised weekly, so its adapter does not rot.",
+      "verified": "read",
+      "evidence": "fleet: registers/toolchain.json"
+    },
+    {
+      "id": "stripe",
+      "what": "Stripe",
+      "usedFor": "payments in kivvi and petvity",
+      "severity": 2,
+      "ifGone": "Those two products cannot take card payments.",
+      "covers": "orangecat can take Bitcoin through a BTCPay Server; its address is configuration and who hosts it is not recorded here.",
+      "gap": "No second card processor.",
+      "nextStep": "Decide whether card payments matter enough to carry a second processor.",
+      "verified": "read",
+      "evidence": "kivvi, petvity: .env.example"
+    },
+    {
+      "id": "telegram",
+      "what": "Telegram",
+      "usedFor": "the channel the box's alerts and Loki's notifications go to",
+      "severity": 1,
+      "ifGone": "Alerts are written to the journal on the box but nobody is told.",
+      "covers": "lib-alert.sh always writes the journal.",
+      "gap": "One outbound channel for 'the server is down'.",
+      "nextStep": "A second channel (email through the box) for the alerts that mean data or sites are at risk.",
+      "verified": "read",
+      "evidence": "loki: docs/infrastructure/monitoring-and-alerts.md"
+    },
+    {
+      "id": "social-sign-in",
+      "what": "Google and other social sign-in providers, through morulia",
+      "usedFor": "optional buttons on every app's sign-in",
+      "severity": 1,
+      "ifGone": "Those buttons stop. Every app owns its accounts and offers email, passkeys and TOTP, so nobody is locked out.",
+      "covers": "The 2026-10-11 decision that every app owns its accounts.",
+      "gap": "None that matters.",
+      "nextStep": "None.",
+      "verified": "read",
+      "evidence": "fleet: STACK.md"
+    },
+    {
+      "id": "sentry",
+      "what": "Sentry",
+      "usedFor": "error reports from five apps",
+      "severity": 1,
+      "ifGone": "Fewer error reports. Nothing user-facing.",
+      "covers": "Server logs on the box.",
+      "gap": "None that matters.",
+      "nextStep": "None.",
+      "verified": "read",
+      "evidence": "aoz-begleitung, loki, petvity, surf-your-life, vitareba: .env.example"
+    }
+  ],
+  "notVendors": "Postgres, Supabase (self-hosted), Caddy, systemd, Next.js and the rest of the stack are open source and run on our own machine; losing their makers' goodwill does not stop us."
+}
