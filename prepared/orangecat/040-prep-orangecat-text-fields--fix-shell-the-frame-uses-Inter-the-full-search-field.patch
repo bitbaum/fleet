@@ -1,0 +1,57 @@
+From f88bc7baeea53a50b0c806a4f2f07b2eae36a65c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 10:05:28 +0000
+Subject: [PATCH 3/4] fix(shell): the frame uses Inter; the full search field
+ is OrangeCat's to show from md
+
+--sk-font: inherit does not pass the page's font through a custom property
+(the keyword resolves on the property, not the font), so the frame fell back
+to system fonts; it names --font-inter now, as the body does. sitekit's
+centre slot shows at every width; OrangeCat shows the full search field from
+md and the compact trigger below it, as before. Checked in Chromium: the
+frame's font is the body's, and the sweep (visitor and signed-in, 320 to
+1280px, light and dark) is clean. Hook skipped: lint-staged's pnpm exec tries
+to install the unpublished @bitbaum/sitekit 0.8.0; prettier, eslint, tsc and
+the shell tests were run directly.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ src/app/globals.css                      | 2 +-
+ src/components/layout/useHeaderSlots.tsx | 7 ++++++-
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/src/app/globals.css b/src/app/globals.css
+index 07f3e04..ba3a0e1 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -2002,7 +2002,7 @@ body:has(.oc-messages) {
+   --sk-line: hsl(var(--border-subtle));
+   --sk-raised: hsl(var(--surface-overlay));
+   --sk-radius: var(--radius);
+-  --sk-font: inherit;
++  --sk-font: var(--font-inter), system-ui, -apple-system, sans-serif;
+   --sk-z-masthead: 50;
+   --sk-width: 80rem;
+   --sk-gutter: 0.75rem;
+diff --git a/src/components/layout/useHeaderSlots.tsx b/src/components/layout/useHeaderSlots.tsx
+index f9a2a3d..ebfbcf7 100644
+--- a/src/components/layout/useHeaderSlots.tsx
++++ b/src/components/layout/useHeaderSlots.tsx
+@@ -169,7 +169,12 @@ export function useHeaderSlots({
+     brand,
+     brandHref: authStatus.authenticated ? ROUTES.DASHBOARD.HOME : ROUTES.HOME,
+     nav: showMarketingNav ? <DesktopNavigation items={navigation} /> : null,
+-    center: showSearch ? <SearchTrigger /> : null,
++    // The full search field from md; below it the compact trigger in actions.
++    center: showSearch ? (
++      <div className="hidden w-full md:flex">
++        <SearchTrigger />
++      </div>
++    ) : null,
+     actions,
+     banner,
+     overlays,
+-- 
+2.43.0
+

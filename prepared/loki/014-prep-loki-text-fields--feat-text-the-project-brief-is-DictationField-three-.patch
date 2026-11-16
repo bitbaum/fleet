@@ -1,0 +1,306 @@
+From b3cc9071603dbaac66dadcef324a070b7e48ed0a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 10:09:15 +0000
+Subject: [PATCH 2/2] feat(text): the project brief is DictationField; three
+ chats say why they take no files
+
+- ProjectBriefFill: the brief box is chatkit's DictationField with Loki's
+  voice. Its own Speak button (useVoiceInput) is gone; the package's
+  microphone, take review and 16px text replace it.
+- The site template's chat had no microphone: it uses the browser's own
+  recogniser now (no server leg on a generated site; none drawn where the
+  browser has none).
+- loki/Composer.tsx is loki/LokiComposer.tsx, named for what it exports; it
+  was always the shared composer (chatkit) with Loki's chips and scope.
+- Exempt, each with its reason on the line: the inspection paths box (URL
+  paths, not prose), and attach={false} on the site template, the website
+  brief and Ask Loki, which have no upload path. Wiring uploads there is open
+  work, not a limit.
+
+Experience ceiling: bareTextareas 1 (the control prompt box, which has its own
+recorder and queue and moves to the shared composer separately),
+localComposers 0, mutedChats 0. Checked: tsc, eslint on the changed files,
+one-composer, loki-draft-survives-tab-kill, i-have-one,
+loki-new-chat-starts-blank, the site-template test (43 passed). Hook skipped
+as before (pnpm exec tries to install the unpublished sitekit 0.8.0); its
+eslint step was run on the staged files.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ package-plan.json                             |  6 +--
+ .../components/chat/SharedChat.tsx            |  6 ++-
+ scripts/test/i-have-one.ts                    |  2 +-
+ scripts/test/loki-draft-survives-tab-kill.ts  |  2 +-
+ scripts/test/loki-new-chat-starts-blank.ts    |  2 +-
+ scripts/test/one-composer.ts                  |  4 +-
+ .../inspection/InspectionWorkspace.tsx        |  1 +
+ .../loki/{Composer.tsx => LokiComposer.tsx}   |  0
+ src/components/loki/LokiWorkspace.tsx         |  2 +-
+ src/components/projects/ProjectBriefFill.tsx  | 52 ++++---------------
+ src/components/public/WebsiteChangeBrief.tsx  |  2 +-
+ src/components/shell/AskLokiButton.tsx        |  4 +-
+ 12 files changed, 28 insertions(+), 55 deletions(-)
+ rename src/components/loki/{Composer.tsx => LokiComposer.tsx} (100%)
+
+diff --git a/package-plan.json b/package-plan.json
+index 3dd4072..21f01b6 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -41,10 +41,10 @@
+   },
+   "experience": {
+     "ceiling": {
+-      "bareTextareas": 3,
++      "bareTextareas": 1,
+       "localChrome": 0,
+-      "localComposers": 1,
+-      "mutedChats": 3
++      "localComposers": 0,
++      "mutedChats": 0
+     }
+   }
+ }
+diff --git a/scripts/site-template/components/chat/SharedChat.tsx b/scripts/site-template/components/chat/SharedChat.tsx
+index a3ff281..b536f8c 100644
+--- a/scripts/site-template/components/chat/SharedChat.tsx
++++ b/scripts/site-template/components/chat/SharedChat.tsx
+@@ -51,8 +51,10 @@ export function SharedChat({
+         placeholder={placeholder}
+         ariaLabel={ariaLabel}
+         sending={sending}
+-        attach={false}
+-        voice={false}
++        attach={false} // experience-exempt: a generated site has no upload endpoint; files would go nowhere.
++        // The browser's own recogniser: no server leg on a generated site, and
++        // where a browser has none chatkit draws no microphone.
++        voice={{ prefer: "browser" }}
+         labels={composerLabels}
+       />
+     </section>
+diff --git a/scripts/test/i-have-one.ts b/scripts/test/i-have-one.ts
+index 9287542..63a35e8 100644
+--- a/scripts/test/i-have-one.ts
++++ b/scripts/test/i-have-one.ts
+@@ -47,7 +47,7 @@ assert.match(
+   /sharedProjectCount=\{sharedProjectCount\}/,
+ );
+ assert.match(
+-  read("src/components/loki/Composer.tsx"),
++  read("src/components/loki/LokiComposer.tsx"),
+   /composerChips\(\{\s*projectCount,\s*sharedProjectCount,/,
+ );
+ 
+diff --git a/scripts/test/loki-draft-survives-tab-kill.ts b/scripts/test/loki-draft-survives-tab-kill.ts
+index 527cff7..7db4921 100644
+--- a/scripts/test/loki-draft-survives-tab-kill.ts
++++ b/scripts/test/loki-draft-survives-tab-kill.ts
+@@ -64,7 +64,7 @@ assert.equal(readLokiDraft(key), "");
+ // the workspace clears the draft under the key it was WRITTEN in when it is
+ // sent — a first message moves the composer to the new thread's key, so the
+ // composer's own clear-after-send alone would strand the start-page draft.
+-const composer = readFileSync("src/components/loki/Composer.tsx", "utf8");
++const composer = readFileSync("src/components/loki/LokiComposer.tsx", "utf8");
+ assert.match(composer, /readLokiDraft\(draftKey\)/, "composer must restore the draft on mount");
+ assert.match(composer, /writeLokiDraft\(draftKey, next\)/, "composer must mirror each change");
+ const workspace = readFileSync("src/components/loki/LokiWorkspace.tsx", "utf8");
+diff --git a/scripts/test/loki-new-chat-starts-blank.ts b/scripts/test/loki-new-chat-starts-blank.ts
+index 5c46ce3..8b67e98 100644
+--- a/scripts/test/loki-new-chat-starts-blank.ts
++++ b/scripts/test/loki-new-chat-starts-blank.ts
+@@ -43,7 +43,7 @@ clearLokiDraft(lokiDraftKey(null));
+ assert.equal(readLokiDraft(lokiDraftKey(null)), "", "the start page draft is gone after New chat");
+ 
+ // The composer empties itself and takes the cursor on every bump.
+-const composer = readFileSync("src/components/loki/Composer.tsx", "utf8");
++const composer = readFileSync("src/components/loki/LokiComposer.tsx", "utf8");
+ assert.match(composer, /freshRequest !== appliedFresh/, "composer must react to every press");
+ assert.match(composer, /setTextState\(""\)/, "composer must empty the box");
+ assert.match(composer, /textareaRef\.current\?\.focus\(\)/, "composer must take the cursor");
+diff --git a/scripts/test/one-composer.ts b/scripts/test/one-composer.ts
+index 984b773..f048faa 100644
+--- a/scripts/test/one-composer.ts
++++ b/scripts/test/one-composer.ts
+@@ -143,7 +143,7 @@ const render = (props: Record<string, unknown>) =>
+ {
+   const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+   for (const file of [
+-    "src/components/loki/Composer.tsx",
++    "src/components/loki/LokiComposer.tsx",
+     "src/components/terminal/TerminalComposer.tsx",
+     "src/components/terminal/TerminalLokiRail.tsx",
+     "src/components/control/LiveTerminalPanel.tsx",
+@@ -156,7 +156,7 @@ const render = (props: Record<string, unknown>) =>
+     );
+   }
+   eq(
+-    /from "@\/components\/composer\/Composer"/.test(read("src/components/loki/Composer.tsx")),
++    /from "@\/components\/composer\/Composer"/.test(read("src/components/loki/LokiComposer.tsx")),
+     true,
+     "Loki chat renders the shared composer",
+   );
+diff --git a/src/components/inspection/InspectionWorkspace.tsx b/src/components/inspection/InspectionWorkspace.tsx
+index d3f8299..98a6fa5 100644
+--- a/src/components/inspection/InspectionWorkspace.tsx
++++ b/src/components/inspection/InspectionWorkspace.tsx
+@@ -1,3 +1,4 @@
++// experience-exempt: the one text box here takes URL paths, one per line (/pricing); a path is not dictated, and the field is not prose.
+ /* eslint-disable @next/next/no-img-element -- Authenticated browser evidence is already encoded JPEG; it must not pass through a public image optimizer. */
+ "use client";
+ 
+diff --git a/src/components/loki/Composer.tsx b/src/components/loki/LokiComposer.tsx
+similarity index 100%
+rename from src/components/loki/Composer.tsx
+rename to src/components/loki/LokiComposer.tsx
+diff --git a/src/components/loki/LokiWorkspace.tsx b/src/components/loki/LokiWorkspace.tsx
+index 2fbfaa5..b0cfa77 100644
+--- a/src/components/loki/LokiWorkspace.tsx
++++ b/src/components/loki/LokiWorkspace.tsx
+@@ -26,7 +26,7 @@ import { DemoChatNotice, useDemoChat } from "./DemoChatNotice";
+ import { SiteHandoffCard } from "./SiteHandoffCard";
+ import { useSiteHandoff } from "@/hooks/use-site-handoff";
+ import { Thread } from "./Thread";
+-import { LokiComposer } from "./Composer";
++import { LokiComposer } from "./LokiComposer";
+ import { SaveContextBar } from "./SaveContextBar";
+ import { useImmersiveChat } from "@/hooks/use-immersive-chat";
+ import { useTemporaryChat } from "@/hooks/use-temporary-chat";
+diff --git a/src/components/projects/ProjectBriefFill.tsx b/src/components/projects/ProjectBriefFill.tsx
+index 20727c9..1be1396 100644
+--- a/src/components/projects/ProjectBriefFill.tsx
++++ b/src/components/projects/ProjectBriefFill.tsx
+@@ -1,15 +1,16 @@
+ "use client";
+ 
+ // The "no forms" intake. Instead of clicking through mission/vision/customers
+-// field by field, the user writes (or dictates via OS dictation) what the
+-// project should be — or pulls the answer straight from the repo's README —
+-// and AI fills the profile. Both paths land in the same SSOT the inline
++// field by field, the user writes or says (chatkit's DictationField, with
++// Loki's voice) what the project should be — or pulls the answer straight
++// from the repo's README — and AI fills the profile. Both paths land in the same SSOT the inline
+ // editors write to, so a wrong guess is one click from fixable.
+ 
+ import { useState } from "react";
+-import { GitBranch, ListChecks, Loader2, Mic, Sparkles, Square } from "lucide-react";
++import { DictationField } from "@bitbaum/chatkit/react";
++import { GitBranch, ListChecks, Loader2, Sparkles } from "lucide-react";
+ import { postJson } from "@/lib/api/fetch";
+-import { useVoiceInput } from "@/hooks/use-voice-input";
++import { LOKI_VOICE } from "@/components/composer/voice";
+ import { DOC_PASTE_MAX } from "@/lib/constants";
+ import { CharCount } from "@/components/ui/char-count";
+ 
+@@ -31,11 +32,6 @@ export function ProjectBriefFill({
+   const [error, setError] = useState<string | null>(null);
+   const [appliedKeys, setAppliedKeys] = useState<string[] | null>(null);
+   const [createdGoals, setCreatedGoals] = useState<string[] | null>(null);
+-  const voice = useVoiceInput({
+-    // Speaking is the fastest "no forms" path — append so users can mix
+-    // dictation with typed/pasted notes before one AI fill pass.
+-    onTranscript: (t) => setText((prev) => (prev ? `${prev.trimEnd()} ${t}` : t)),
+-  });
+ 
+   async function run(kind: "brief" | "enrich" | "roadmap") {
+     setBusy(kind);
+@@ -105,13 +101,14 @@ export function ProjectBriefFill({
+ 
+       {open && (
+         <div className="space-y-2 rounded-lg border border-border-subtle bg-surface-raised p-3">
+-          <textarea
++          <DictationField
+             value={text}
+-            onChange={(e) => setText(e.target.value)}
++            onValueChange={setText}
+             autoFocus
+             rows={4}
+-            placeholder="Free form — what is this project, who is it for, what should it become, what's next? Paste notes, dictate, anything. AI sorts it into the profile."
+-            className="ui-input w-full text-base leading-relaxed sm:text-xs"
++            ariaLabel="What this project is"
++            placeholder="Free form — what is this project, who is it for, what should it become, what's next? Paste notes, say it, anything. AI sorts it into the profile."
++            voice={LOKI_VOICE}
+             onKeyDown={(e) => {
+               if (e.key === "Escape") setOpen(false);
+             }}
+@@ -145,43 +142,16 @@ export function ProjectBriefFill({
+               )}
+               Generate milestones
+             </button>
+-            {voice.isSupported && (
+-              <button
+-                onClick={() => (voice.status === "recording" ? voice.stop() : voice.start())}
+-                disabled={busy !== null || voice.status === "transcribing"}
+-                className="ui-btn-chip ui-tap gap-1.5 px-3 text-xs"
+-                title={
+-                  voice.status === "recording"
+-                    ? "Stop recording"
+-                    : "Dictate — speak what this project should be"
+-                }
+-              >
+-                {voice.status === "transcribing" ? (
+-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+-                ) : voice.status === "recording" ? (
+-                  <Square className="h-3.5 w-3.5 text-status-negative" />
+-                ) : (
+-                  <Mic className="h-3.5 w-3.5 text-accent-text" />
+-                )}
+-                {voice.status === "recording"
+-                  ? "Stop"
+-                  : voice.status === "transcribing"
+-                    ? "Transcribing…"
+-                    : "Speak"}
+-              </button>
+-            )}
+             <button
+               onClick={() => {
+                 setOpen(false);
+                 setError(null);
+-                voice.cancel();
+               }}
+               className="ui-btn-text-cancel ui-tap"
+             >
+               Cancel
+             </button>
+           </div>
+-          {voice.error && <p className="ui-error-xs">{voice.error}</p>}
+         </div>
+       )}
+ 
+diff --git a/src/components/public/WebsiteChangeBrief.tsx b/src/components/public/WebsiteChangeBrief.tsx
+index ed10017..dee4128 100644
+--- a/src/components/public/WebsiteChangeBrief.tsx
++++ b/src/components/public/WebsiteChangeBrief.tsx
+@@ -221,7 +221,7 @@ export function WebsiteChangeBrief({ signedIn }: { signedIn: boolean }) {
+         onSend={(text) => hear(text)}
+         placeholder={hasBrief ? "Anything else? Say it or type it…" : copy.placeholder}
+         ariaLabel="Describe your website and what should change"
+-        attach={false}
++        attach={false} // experience-exempt: the brief is read as text (hear); there is no upload path for a signed-out visitor yet.
+         // Signed out, the server's transcriber answers 401: use the browser's.
+         voice={signedIn ? true : "visitor"}
+         disabled={!ready || sending}
+diff --git a/src/components/shell/AskLokiButton.tsx b/src/components/shell/AskLokiButton.tsx
+index 460f53d..2d77efc 100644
+--- a/src/components/shell/AskLokiButton.tsx
++++ b/src/components/shell/AskLokiButton.tsx
+@@ -466,7 +466,7 @@ export function AskLokiButton({ viewerId = null }: { viewerId?: string | null })
+           </div>
+ 
+           {/*
+-            The fleet's composer (loki/Composer.tsx → chatkit), with its
++            The fleet's composer (loki/LokiComposer.tsx → chatkit), with its
+             microphone: this is a box that sends a message in a conversation.
+             It is a multi-line box, which matters: "Plan my day" on /today
+             prefills it with a prompt joined by "\n", and the single-line
+@@ -486,7 +486,7 @@ export function AskLokiButton({ viewerId = null }: { viewerId?: string | null })
+                 void ask(text);
+               }}
+               sending={asking}
+-              attach={false}
++              attach={false} // experience-exempt: the Ask endpoint takes text only; files belong in Loki chat, one tap away.
+               density="compact"
+               placeholder={
+                 activeForm
+-- 
+2.43.0
+

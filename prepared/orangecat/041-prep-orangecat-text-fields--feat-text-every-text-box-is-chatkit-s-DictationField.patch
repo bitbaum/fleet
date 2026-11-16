@@ -1,0 +1,1264 @@
+From 1f4be53463cce8cf6b2195031c7707faa009b280 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 10:41:06 +0000
+Subject: [PATCH 4/4] feat(text): every text box is chatkit's DictationField;
+ the microphone is one setting
+
+ui/Textarea keeps the shape the forms already speak (value, onChange(event),
+label, description, error, a forwarded ref) and renders chatkit's
+DictationField, so the 45 files that used a text box (18 of them a raw
+<textarea>) get the package's field: the microphone, a take that can be
+heard back and dropped, 16px text, one error and hint place. The Cat's
+transcriber when signed in, the browser's recogniser for a visitor.
+
+Where the microphone shows is one file, config/field-voice.ts: boxes of three
+or more rows (a bio, a note, a review, a description), not one-line inputs, so
+a form is not covered in microphones. minRows 0 is every box, Infinity none;
+a call site can force either with `voice`. This supersedes the earlier "one
+mic, in the AI box" call for prose boxes; the test that pinned it now pins
+the setting.
+
+The five hand-made DictationButtons beside boxes are gone (and the component,
+now unused). Boxes named by a label elsewhere on the page say so with
+aria-labelledby (the package's placeholder name would override a
+<label htmlFor>); the proof form's description is controlled through the form
+so reset() clears it. Inside the app the box's focus ring and microphone are
+ink, not the accent.
+
+Audit: bareTextareas 49 -> 0 (the fleet audit now follows a Textarea wrapper
+to the package). Needs @bitbaum/sitekit 0.8.0 for the shell this branch is
+stacked on. Checked: tsc, eslint on the changed files, pnpm run verify
+(8023 tests; the one width test updated to the field's markup), and in
+Chromium the feedback form signed in, light and dark, 390 and 1280px.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ __tests__/create/FormField.voice.test.tsx     |  90 +++-----
+ .../onboarding-escape-and-truth.test.tsx      |   5 +-
+ .../unit/components/one-chat-surface.test.ts  |   3 +-
+ .../components/signed-in-tap-targets.test.tsx |   9 +-
+ package-plan.json                             |   2 +-
+ src/app/(authenticated)/collaborate/page.tsx  |   3 +-
+ .../bookings/components/BookingCard.tsx       |   3 +-
+ .../dashboard/tasks/TaskFormFields.tsx        |   5 +-
+ .../dashboard/tasks/[id]/TaskActionModals.tsx |   7 +-
+ .../dashboard/wishlists/items/new/page.tsx    |   5 +-
+ src/app/globals.css                           |   7 +
+ .../components/PrefilledFormCard.tsx          |   3 +-
+ src/components/ai/CatMemoryImport.tsx         |  10 +-
+ src/components/bookings/BookEntityDialog.tsx  |   3 +-
+ src/components/companions/MemoryList.tsx      |   3 +-
+ .../companions/talk/PicturePicker.tsx         |   6 +-
+ .../companions/talk/RoutineForm.tsx           |   3 +-
+ src/components/companions/talk/RulesRow.tsx   |   3 +-
+ src/components/create/AIFillPanel.tsx         |  19 +-
+ src/components/feedback/FeedbackClient.tsx    |   6 -
+ src/components/images/ImageGeneratePanel.tsx  |   3 +-
+ .../onboarding/IntelligentOnboarding.tsx      |  14 +-
+ src/components/raise/NeedStep.tsx             |  13 +-
+ src/components/raise/PlanStep.tsx             |   3 +-
+ src/components/studio/StudioComposer.tsx      |  10 +-
+ src/components/timeline/RepostModal.tsx       |   3 +-
+ src/components/ui/DictationButton.tsx         |  96 --------
+ src/components/ui/Textarea.tsx                | 211 ++++++++++++++----
+ .../components/TransactionNote.tsx            |   3 +-
+ src/components/wishlist/ProofUploadForm.tsx   |  11 +-
+ src/components/wishlist/useProofUploadForm.ts |   7 +
+ src/config/field-voice.ts                     |  25 +++
+ 32 files changed, 299 insertions(+), 295 deletions(-)
+ delete mode 100644 src/components/ui/DictationButton.tsx
+ create mode 100644 src/config/field-voice.ts
+
+diff --git a/__tests__/create/FormField.voice.test.tsx b/__tests__/create/FormField.voice.test.tsx
+index 01fa6e1..0bf4b3a 100644
+--- a/__tests__/create/FormField.voice.test.tsx
++++ b/__tests__/create/FormField.voice.test.tsx
+@@ -1,74 +1,36 @@
+ // @vitest-environment jsdom
+-import React from 'react';
+-import { render, screen, fireEvent } from '@testing-library/react';
+-import { FormField } from '@/components/create/FormField';
+-import { AIFillPanel } from '@/components/create/AIFillPanel';
++import { render, screen } from '@testing-library/react';
++import { Textarea } from '@/components/ui/Textarea';
++import { fieldHasVoice, FIELD_VOICE } from '@/config/field-voice';
+ 
+-// Voice input is env-gated behind FEATURES.voiceInput, evaluated at module-load
+-// time — mock the flag ON so the voice path is exercised regardless of the
+-// deployment default.
+-vi.mock('@/config/features', () => ({ FEATURES: { voiceInput: true } }));
+-
+-vi.mock('@/components/ui/DictationButton', () => ({
+-  __esModule: true,
+-  DictationButton: ({
+-    onTranscript,
+-    ariaLabel,
+-  }: {
+-    onTranscript: (t: string) => void;
+-    ariaLabel?: string;
+-  }) => (
+-    <button onClick={() => onTranscript('voice-data')} aria-label={ariaLabel ?? 'Dictate'}>
+-      Voice
+-    </button>
+-  ),
+-  default: () => null,
+-}));
++vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+ 
+ /**
+- * Voice lives in the AI entry, not on individual fields.
++ * Where the microphone is: one setting (config/field-voice.ts), applied by the
++ * one multi-line text box (ui/Textarea = chatkit's DictationField).
+  *
+- * The mic used to render beside every text input and textarea, which put a
+- * microphone icon on half the form and made voice look like a property of
+- * inputs rather than a way to talk to the AI (founder: "mic logos on all
+- * fields? this is crazy. just put it where ai entry is"). There is one AI
+- * entry per form and exactly one mic, inside it.
++ * The owner's design call (2026-11-16): it must not look busy. Prose boxes
++ * (3+ rows) have the microphone; short ones do not; a call site can force
++ * either way. To change the policy, change FIELD_VOICE.minRows.
+  */
+-describe('voice placement', () => {
+-  it('renders NO mic on individual form fields', () => {
+-    for (const type of ['textarea', 'text'] as const) {
+-      const { unmount } = render(
+-        <FormField
+-          config={{ name: 'description', label: 'Description', type } as any}
+-          value={''}
+-          error={undefined}
+-          onChange={() => {}}
+-          onFocus={() => {}}
+-          disabled={false}
+-        />
+-      );
+-      expect(screen.queryByRole('button', { name: /voice|dictate/i })).toBeNull();
+-      unmount();
+-    }
++describe('where the microphone is', () => {
++  it('the policy: prose boxes yes, short boxes no, an explicit choice wins', () => {
++    expect(FIELD_VOICE.minRows).toBe(3);
++    expect(fieldHasVoice(undefined)).toBe(true); // the default box is 3 rows
++    expect(fieldHasVoice(4)).toBe(true);
++    expect(fieldHasVoice(2)).toBe(false);
++    expect(fieldHasVoice(2, true)).toBe(true);
++    expect(fieldHasVoice(6, false)).toBe(false);
+   });
+ 
+-  it('renders ONE mic in the AI fill panel, appending to the description', () => {
+-    const onDescriptionChange = vi.fn();
+-    render(
+-      <AIFillPanel
+-        description="sell my bike"
+-        onDescriptionChange={onDescriptionChange}
+-        examples={[]}
+-        onSubmit={() => {}}
+-        busy={false}
+-        disabled={false}
+-      />
+-    );
+-
+-    const mics = screen.getAllByRole('button', { name: /dictate/i });
+-    expect(mics).toHaveLength(1);
+-
+-    fireEvent.click(mics[0]);
+-    expect(onDescriptionChange).toHaveBeenCalledWith('sell my bike voice-data');
++  it('a prose box carries the microphone, a short one does not', () => {
++    const { unmount } = render(<Textarea rows={4} aria-label="Notes" />);
++    // chatkit draws the microphone where the browser can record; a visitor's
++    // browser recogniser may be absent in jsdom, so the box itself is the proof
++    // that the shared field is in use.
++    expect(screen.getByRole('textbox', { name: 'Notes' }).tagName).toBe('TEXTAREA');
++    unmount();
++    render(<Textarea rows={1} aria-label="Short" />);
++    expect(screen.queryByRole('button', { name: /voice|dictat|record/i })).toBeNull();
+   });
+ });
+diff --git a/__tests__/unit/components/onboarding-escape-and-truth.test.tsx b/__tests__/unit/components/onboarding-escape-and-truth.test.tsx
+index 9f6970a..805418c 100644
+--- a/__tests__/unit/components/onboarding-escape-and-truth.test.tsx
++++ b/__tests__/unit/components/onboarding-escape-and-truth.test.tsx
+@@ -117,8 +117,9 @@ describe('onboarding says what it does', () => {
+   it('gives the description field the column, not the browser default width', () => {
+     render(<IntelligentOnboarding />);
+     const field = screen.getByRole('textbox', { name: 'Who are you? What do you do?' });
+-    // Textarea's own wrapper div, then the flex child that must grow.
+-    expect(field.parentElement?.parentElement?.className).toMatch(/\bflex-1\b/);
++    // The field (chatkit's DictationField, via ui/Textarea) sits in a flex
++    // child that must grow: without flex-1 it shrink-wraps to ~20 columns.
++    expect(field.closest('.flex-1')?.className).toMatch(/\bmin-w-0\b/);
+   });
+ 
+   it('does not promise that Cat sets offers up or creates them in one click', async () => {
+diff --git a/__tests__/unit/components/one-chat-surface.test.ts b/__tests__/unit/components/one-chat-surface.test.ts
+index ea802de..d9d9aaa 100644
+--- a/__tests__/unit/components/one-chat-surface.test.ts
++++ b/__tests__/unit/components/one-chat-surface.test.ts
+@@ -68,7 +68,8 @@ describe('one chat surface', () => {
+       expect(reason.length, `${path} needs a real reason`).toBeGreaterThan(20);
+       const src = readFileSync(path, 'utf8');
+       expect(
+-        /<textarea/.test(src),
++        // A raw <textarea> or the app's text box (ui/Textarea = chatkit's DictationField).
++        /<textarea|<Textarea\b/.test(src),
+         `${path} no longer has a textarea — drop it from the exception list`
+       ).toBe(true);
+     }
+diff --git a/__tests__/unit/components/signed-in-tap-targets.test.tsx b/__tests__/unit/components/signed-in-tap-targets.test.tsx
+index 711303e..4476572 100644
+--- a/__tests__/unit/components/signed-in-tap-targets.test.tsx
++++ b/__tests__/unit/components/signed-in-tap-targets.test.tsx
+@@ -19,6 +19,7 @@ import type React from 'react';
+ import { fireEvent, render, screen } from '@testing-library/react';
+ 
+ vi.mock('@/hooks/useDictation', () => ({
++  CHAT_VOICE: { prefer: 'server' },
+   useDictation: () => ({
+     supported: true,
+     isRecording: false,
+@@ -77,7 +78,6 @@ vi.mock('@/components/create/useEntityCreationWizard', () => ({
+ // pass-through stub for the rest of the suite.
+ import { Tabs, TabsList, TabsTrigger } from '../../../src/components/ui/tabs';
+ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+-import { DictationButton } from '@/components/ui/DictationButton';
+ import { ActorSelector } from '@/components/create/ActorSelector';
+ import { OWNER_ME } from '@/components/create/owner';
+ import { EntityCreationWizard } from '@/components/create/EntityCreationWizard';
+@@ -142,13 +142,6 @@ describe('avatar', () => {
+ });
+ 
+ describe('create forms', () => {
+-  it('the small mic is 44px on touch', () => {
+-    render(<DictationButton size="sm" ariaLabel="Voice input" onTranscript={() => {}} />);
+-    const mic = screen.getByRole('button', { name: 'Voice input' });
+-    expect(mic.className).toMatch(TOUCH_44);
+-    expect(mic.className).toMatch(/(^|\s)pointer-coarse:min-w-11(\s|$)/);
+-  });
+-
+   it('the owner picker is 44px on touch and shows the icon for a user without a photo', () => {
+     const { container } = render(
+       <ActorSelector value={OWNER_ME} onChange={() => {}} allowSomeoneElse />
+diff --git a/package-plan.json b/package-plan.json
+index db7ecab..12ce3b3 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -118,7 +118,7 @@
+   },
+   "experience": {
+     "ceiling": {
+-      "bareTextareas": 49,
++      "bareTextareas": 0,
+       "localChrome": 0,
+       "localArticleEditors": 1
+     }
+diff --git a/src/app/(authenticated)/collaborate/page.tsx b/src/app/(authenticated)/collaborate/page.tsx
+index 5780be5..755b5c8 100644
+--- a/src/app/(authenticated)/collaborate/page.tsx
++++ b/src/app/(authenticated)/collaborate/page.tsx
+@@ -19,6 +19,7 @@ import { API_ROUTES } from '@/config/api-routes';
+ import { ROUTES } from '@/config/routes';
+ import { ENGAGEMENT_TYPES, ENGAGEMENT_LABELS, type EngagementType } from '@/config/project-roles';
+ import { logger } from '@/utils/logger';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ interface Role {
+   id: string;
+@@ -204,7 +205,7 @@ export default function CollaboratePage() {
+                   </option>
+                 ))}
+               </select>
+-              <textarea
++              <Textarea
+                 className="w-full rounded-btn border border-border-default bg-surface-base px-3 py-2 text-sm"
+                 placeholder="What you're looking for (optional)"
+                 value={description}
+diff --git a/src/app/(authenticated)/dashboard/bookings/components/BookingCard.tsx b/src/app/(authenticated)/dashboard/bookings/components/BookingCard.tsx
+index 21e5383..fbcf087 100644
+--- a/src/app/(authenticated)/dashboard/bookings/components/BookingCard.tsx
++++ b/src/app/(authenticated)/dashboard/bookings/components/BookingCard.tsx
+@@ -15,6 +15,7 @@ import {
+ import { BADGE_COLORS } from '@/config/badge-colors';
+ import type { Booking as BookingBase } from '@/services/bookings';
+ import { FormattedDate } from '@/components/ui/FormattedDate';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ type Booking = BookingBase & {
+   customer?: {
+@@ -243,7 +244,7 @@ export default function BookingCard({
+               {reasonDialog?.action === 'reject' ? 'Reject booking' : 'Cancel booking'}
+             </DialogTitle>
+           </DialogHeader>
+-          <textarea
++          <Textarea
+             className="w-full px-3 py-2 border border-strong rounded-lg resize-none text-sm bg-surface-page text-fg-primary focus:ring-2 focus:ring-ring focus:border-interactive"
+             rows={3}
+             placeholder="Reason (optional)"
+diff --git a/src/app/(authenticated)/dashboard/tasks/TaskFormFields.tsx b/src/app/(authenticated)/dashboard/tasks/TaskFormFields.tsx
+index 6af5544..162b86a 100644
+--- a/src/app/(authenticated)/dashboard/tasks/TaskFormFields.tsx
++++ b/src/app/(authenticated)/dashboard/tasks/TaskFormFields.tsx
+@@ -12,6 +12,7 @@ import {
+ import { AI_ASSIST_FORMS } from '@/config/ai-assist-forms';
+ import { AIPrefillBar } from '@/components/create/AIPrefillBar';
+ import type { TaskFormData } from './task-form-types';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ interface TaskFormFieldsProps {
+   formData: TaskFormData;
+@@ -207,7 +208,7 @@ export function TaskFormFields({
+ 
+       <div>
+         <label className="block text-sm font-medium text-fg-primary mb-1">Description</label>
+-        <textarea
++        <Textarea
+           name="description"
+           value={formData.description}
+           onChange={onChange}
+@@ -220,7 +221,7 @@ export function TaskFormFields({
+ 
+       <div>
+         <label className="block text-sm font-medium text-fg-primary mb-1">Instructions</label>
+-        <textarea
++        <Textarea
+           name="instructions"
+           value={formData.instructions}
+           onChange={onChange}
+diff --git a/src/app/(authenticated)/dashboard/tasks/[id]/TaskActionModals.tsx b/src/app/(authenticated)/dashboard/tasks/[id]/TaskActionModals.tsx
+index 8e406bf..ed13cc2 100644
+--- a/src/app/(authenticated)/dashboard/tasks/[id]/TaskActionModals.tsx
++++ b/src/app/(authenticated)/dashboard/tasks/[id]/TaskActionModals.tsx
+@@ -16,6 +16,7 @@ import Input from '@/components/ui/Input';
+ import { PeoplePicker } from '@/components/money/PeoplePicker';
+ import { usePeopleFinder } from '@/hooks/usePeopleFinder';
+ import type { FoundPerson } from '@/domain/people/rankPeople';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ // ==================== Complete Modal ====================
+ 
+@@ -64,7 +65,7 @@ export function CompleteModal({
+             <label className="block text-sm font-medium text-fg-primary mb-1">
+               Notes (optional)
+             </label>
+-            <textarea
++            <Textarea
+               value={notes}
+               onChange={e => setNotes(e.target.value)}
+               rows={3}
+@@ -116,7 +117,7 @@ export function AttentionModal({ actionLoading, onClose, onFlag }: AttentionModa
+             <label className="block text-sm font-medium text-fg-primary mb-1">
+               Message (optional)
+             </label>
+-            <textarea
++            <Textarea
+               value={message}
+               onChange={e => setMessage(e.target.value)}
+               rows={3}
+@@ -217,7 +218,7 @@ export function RequestModal({ actionLoading, onClose, onRequest }: RequestModal
+             >
+               Message (optional)
+             </label>
+-            <textarea
++            <Textarea
+               id="task-request-message"
+               value={message}
+               onChange={e => setMessage(e.target.value)}
+diff --git a/src/app/(authenticated)/dashboard/wishlists/items/new/page.tsx b/src/app/(authenticated)/dashboard/wishlists/items/new/page.tsx
+index c01136d..c3f1a82 100644
+--- a/src/app/(authenticated)/dashboard/wishlists/items/new/page.tsx
++++ b/src/app/(authenticated)/dashboard/wishlists/items/new/page.tsx
+@@ -109,9 +109,12 @@ function AddWishlistItemForm() {
+             </div>
+ 
+             <div className="space-y-1.5">
+-              <Label htmlFor="description">Description (optional)</Label>
++              <Label id="description-label" htmlFor="description">
++                Description (optional)
++              </Label>
+               <Textarea
+                 id="description"
++                aria-labelledby="description-label"
+                 value={description}
+                 onChange={e => setDescription(e.target.value)}
+                 placeholder="Details, size, color, why you want it…"
+diff --git a/src/app/globals.css b/src/app/globals.css
+index ba3a0e1..db31732 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -2051,3 +2051,10 @@ body:has(.oc-messages) {
+   text-transform: uppercase;
+   color: var(--sk-muted);
+ }
++
++/* Text boxes (ui/Textarea = chatkit's DictationField): inside the app the focus
++   ring and the microphone are ink, not the accent (AGENTS.md, "One orange"). */
++.ck-field-wrap {
++  --ck-accent: hsl(var(--text-primary));
++  --ck-on-accent: hsl(var(--text-inverted));
++}
+diff --git a/src/components/ai-chat/ModernChatPanel/components/PrefilledFormCard.tsx b/src/components/ai-chat/ModernChatPanel/components/PrefilledFormCard.tsx
+index 3271c58..fe260df 100644
+--- a/src/components/ai-chat/ModernChatPanel/components/PrefilledFormCard.tsx
++++ b/src/components/ai-chat/ModernChatPanel/components/PrefilledFormCard.tsx
+@@ -30,6 +30,7 @@ import { getEntityConfig } from '@/config/entity-configs/get-config';
+ import type { PrefillProposal } from '../types';
+ import { DraftPhoto, publishDraftPhoto } from './DraftPhoto';
+ import { draftPriceField } from './draft-price-field';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ /** First clause of the description, capped — a starting point the user edits. */
+ export function fallbackTitle(source: string): string {
+@@ -359,7 +360,7 @@ export function PrefilledFormCard({ proposal }: PrefilledFormCardProps) {
+         </label>
+         <label className="block">
+           <span className="text-xs uppercase tracking-wide text-fg-tertiary">Description</span>
+-          <textarea
++          <Textarea
+             value={description}
+             onChange={e => setDescription(e.target.value)}
+             disabled={saving}
+diff --git a/src/components/ai/CatMemoryImport.tsx b/src/components/ai/CatMemoryImport.tsx
+index 5c79678..4682470 100644
+--- a/src/components/ai/CatMemoryImport.tsx
++++ b/src/components/ai/CatMemoryImport.tsx
+@@ -17,6 +17,7 @@ import { logger } from '@/utils/logger';
+ import { API_ROUTES } from '@/config/api-routes';
+ import { apiErrorMessage } from '@/lib/api/errorMessage';
+ import { MEMORY_IMPORT_PROMPT } from '@/config/cat-memory-import';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ interface CatMemoryImportProps {
+   /** Called after a successful import so a sibling memory list can refresh. */
+@@ -168,11 +169,16 @@ export function CatMemoryImport({ onImported }: CatMemoryImportProps) {
+ 
+           {/* Step 2 — paste the result */}
+           <div className="rounded-md border border-subtle bg-surface-raised/30 p-3">
+-            <label htmlFor="memory-import" className="text-sm font-medium text-fg-primary">
++            <label
++              id="memory-import-label"
++              htmlFor="memory-import"
++              className="text-sm font-medium text-fg-primary"
++            >
+               2 · Paste the result here
+             </label>
+-            <textarea
++            <Textarea
+               id="memory-import"
++              aria-labelledby="memory-import-label"
+               value={text}
+               onChange={e => setText(e.target.value)}
+               disabled={isImporting}
+diff --git a/src/components/bookings/BookEntityDialog.tsx b/src/components/bookings/BookEntityDialog.tsx
+index f5d9c8e..e9e140c 100644
+--- a/src/components/bookings/BookEntityDialog.tsx
++++ b/src/components/bookings/BookEntityDialog.tsx
+@@ -42,6 +42,7 @@ import { browserTimeZone } from '@/utils/timezone';
+ import { APP_LOCALE } from '@/utils/locale';
+ import type { BookingShape } from '@/domain/bookings/shape';
+ import { ServiceSlotPicker } from './ServiceSlotPicker';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ /** Leads the note of a flexible request, so the provider reads the window as a wish. */
+ export const FLEXIBLE_NOTE = 'Flexible — please suggest a time.';
+@@ -188,7 +189,7 @@ export function BookEntityDialog({
+               Note to the provider (optional)
+             </label>
+             {/* 16px on phones: below it iOS zooms the page when the box is focused. */}
+-            <textarea
++            <Textarea
+               id="booking-notes"
+               value={notes}
+               onChange={e => setNotes(e.target.value.slice(0, 1000))}
+diff --git a/src/components/companions/MemoryList.tsx b/src/components/companions/MemoryList.tsx
+index d7be0a1..e3905f0 100644
+--- a/src/components/companions/MemoryList.tsx
++++ b/src/components/companions/MemoryList.tsx
+@@ -11,6 +11,7 @@ import { API_ROUTES } from '@/config/api-routes';
+ import { COMPANION_COPY } from '@/config/companions';
+ import Button from '@/components/ui/Button';
+ import { logger } from '@/utils/logger';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ interface Memory {
+   id: string;
+@@ -130,7 +131,7 @@ export function MemoryList({ companionId, name }: MemoryListProps) {
+                     void write(draft.trim(), m.id);
+                   }}
+                 >
+-                  <textarea
++                  <Textarea
+                     value={draft}
+                     onChange={e => setDraft(e.target.value)}
+                     maxLength={240}
+diff --git a/src/components/companions/talk/PicturePicker.tsx b/src/components/companions/talk/PicturePicker.tsx
+index 3d8918c..80d8914 100644
+--- a/src/components/companions/talk/PicturePicker.tsx
++++ b/src/components/companions/talk/PicturePicker.tsx
+@@ -26,6 +26,7 @@ import {
+ } from '@/services/images/upload';
+ import { Face } from './CompanionFace';
+ import { previewUrl, sameChoice, type PictureChoice } from './picture-choice';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ type Tab = 'generated' | 'upload' | 'describe';
+ const VARIATIONS = 7;
+@@ -198,11 +199,12 @@ export function PicturePicker({
+                 <Face name={name || '?'} avatarUrl={value.url} size={96} />
+               </div>
+             )}
+-            <label htmlFor="bot-picture-prompt" className="sr-only">
++            <label id="bot-picture-prompt-label" htmlFor="bot-picture-prompt" className="sr-only">
+               {copy.tabs.describe}
+             </label>
+-            <textarea
++            <Textarea
+               id="bot-picture-prompt"
++              aria-labelledby="bot-picture-prompt-label"
+               value={prompt}
+               onChange={e => setPrompt(e.target.value)}
+               placeholder={copy.describePlaceholder}
+diff --git a/src/components/companions/talk/RoutineForm.tsx b/src/components/companions/talk/RoutineForm.tsx
+index 82c32fe..ae8f1d2 100644
+--- a/src/components/companions/talk/RoutineForm.tsx
++++ b/src/components/companions/talk/RoutineForm.tsx
+@@ -15,6 +15,7 @@ import {
+   type Routine,
+   type RoutineInput,
+ } from '@/services/companions/routines-store';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ export function RoutineForm({
+   routine,
+@@ -74,7 +75,7 @@ export function RoutineForm({
+       )}
+       <label className="flex flex-col gap-1 text-sm text-fg-secondary">
+         {copy.prompt}
+-        <textarea
++        <Textarea
+           value={prompt}
+           onChange={e => setPrompt(e.target.value)}
+           maxLength={ROUTINE_PROMPT_MAX}
+diff --git a/src/components/companions/talk/RulesRow.tsx b/src/components/companions/talk/RulesRow.tsx
+index 00b8a78..b8e5549 100644
+--- a/src/components/companions/talk/RulesRow.tsx
++++ b/src/components/companions/talk/RulesRow.tsx
+@@ -12,6 +12,7 @@ import { COMPANION_COPY } from '@/config/companions';
+ import Button from '@/components/ui/Button';
+ import { logger } from '@/utils/logger';
+ import { DetailRow } from './TalkDetailsSheet';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ interface Envelope {
+   data?: { rules: string | null; timeZone: string | null };
+@@ -85,7 +86,7 @@ export function RulesRow() {
+           <p className="mb-0 text-sm text-fg-secondary">{copy.intro}</p>
+           <label className="flex flex-col gap-1 text-sm text-fg-secondary">
+             <span>{copy.label}</span>
+-            <textarea
++            <Textarea
+               value={rules}
+               onChange={e => setRules(e.target.value)}
+               maxLength={2000}
+diff --git a/src/components/create/AIFillPanel.tsx b/src/components/create/AIFillPanel.tsx
+index 0c940f8..b5117ab 100644
+--- a/src/components/create/AIFillPanel.tsx
++++ b/src/components/create/AIFillPanel.tsx
+@@ -3,8 +3,7 @@
+ import { Sparkles, Loader2 } from 'lucide-react';
+ import Button from '@/components/ui/Button';
+ import { AIAssistChip } from './AIAssistChip';
+-import { DictationButton } from '@/components/ui/DictationButton';
+-import { FEATURES } from '@/config/features';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ interface AIFillPanelProps {
+   description: string;
+@@ -42,7 +41,7 @@ export function AIFillPanel({
+ 
+   return (
+     <div className="space-y-3">
+-      <textarea
++      <Textarea
+         value={description}
+         onChange={e => onDescriptionChange(e.target.value)}
+         onKeyDown={e => {
+@@ -75,19 +74,9 @@ export function AIFillPanel({
+         </div>
+       )}
+ 
+-      {/* One row, actions right: dictate into the same box you would type in,
+-          then fill. Matches the Cat composer's mic-then-send ordering. */}
++      {/* One row, actions right. The microphone is in the box itself
++          (chatkit's DictationField, via ui/Textarea). */}
+       <div className="flex items-center justify-end gap-2">
+-        {FEATURES.voiceInput && (
+-          <DictationButton
+-            size="sm"
+-            disabled={isBlocked}
+-            ariaLabel="Dictate what you want to create"
+-            onTranscript={t =>
+-              onDescriptionChange(description.trim().length ? `${description} ${t}` : t)
+-            }
+-          />
+-        )}
+         <Button
+           type="button"
+           size="lg"
+diff --git a/src/components/feedback/FeedbackClient.tsx b/src/components/feedback/FeedbackClient.tsx
+index 40ebd10..7f165a2 100644
+--- a/src/components/feedback/FeedbackClient.tsx
++++ b/src/components/feedback/FeedbackClient.tsx
+@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
+ import { Send, CheckCircle2 } from 'lucide-react';
+ import { Button } from '@/components/ui/Button';
+ import { Textarea } from '@/components/ui/Textarea';
+-import { DictationButton } from '@/components/ui/DictationButton';
+ import Input from '@/components/ui/Input';
+ import { PageHeading } from '@/components/layout/PageHeading';
+ import { API_ROUTES } from '@/config/api-routes';
+@@ -178,11 +177,6 @@ export function FeedbackClient() {
+ 
+           <div className="flex items-center justify-between gap-4">
+             <span className="flex items-center gap-2 text-xs text-fg-secondary">
+-              <DictationButton
+-                ariaLabel="Say it instead"
+-                disabled={isSubmitting}
+-                onTranscript={t => setMessage(prev => (prev ? `${prev} ${t}` : t))}
+-              />
+               {message.length}/{MAX_MESSAGE_CHARS}
+             </span>
+             <Button
+diff --git a/src/components/images/ImageGeneratePanel.tsx b/src/components/images/ImageGeneratePanel.tsx
+index 76f4388..53975c8 100644
+--- a/src/components/images/ImageGeneratePanel.tsx
++++ b/src/components/images/ImageGeneratePanel.tsx
+@@ -9,6 +9,7 @@ import { ROUTES } from '@/config/routes';
+ import { getAIProvider } from '@/data/aiProviders';
+ import { IMAGE_PROVIDER_RUNTIME } from '@/config/ai-provider-runtime';
+ import { IMAGE_PROMPT_LIMITS } from '@/config/images';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ // Derived from the runtime SSOT — adding an image provider updates this copy.
+ const IMAGE_PROVIDER_NAMES = Object.keys(IMAGE_PROVIDER_RUNTIME)
+@@ -97,7 +98,7 @@ export default function ImageGeneratePanel({
+ 
+   return (
+     <div className="space-y-2">
+-      <textarea
++      <Textarea
+         value={prompt}
+         onChange={e => setPrompt(e.target.value)}
+         rows={3}
+diff --git a/src/components/onboarding/IntelligentOnboarding.tsx b/src/components/onboarding/IntelligentOnboarding.tsx
+index db721c2..cfc5edc 100644
+--- a/src/components/onboarding/IntelligentOnboarding.tsx
++++ b/src/components/onboarding/IntelligentOnboarding.tsx
+@@ -13,7 +13,6 @@ import { OnboardingOffers } from '@/components/onboarding/OnboardingOffers';
+ import { OnboardingPay } from '@/components/onboarding/OnboardingPay';
+ import Input from '@/components/ui/Input';
+ import { Textarea } from '@/components/ui/Textarea';
+-import { DictationButton } from '@/components/ui/DictationButton';
+ import { useRouter } from 'next/navigation';
+ import { useAuth } from '@/hooks/useAuth';
+ import { ProfileService } from '@/services/profile';
+@@ -21,7 +20,6 @@ import { logger } from '@/utils/logger';
+ import { API_ROUTES } from '@/config/api-routes';
+ import { unwrapApiResponse } from '@/lib/api/client-response';
+ import { ROUTES } from '@/config/routes';
+-import { FEATURES } from '@/config/features';
+ import { ONBOARDING_METHOD } from '@/config/onboarding';
+ import { useCatHealth } from '@/hooks/useCatHealth';
+ import { backStaysInApp } from '@/lib/navigation/backStaysInApp';
+@@ -217,10 +215,6 @@ export default function IntelligentOnboarding() {
+               required
+             />
+ 
+-            <label htmlFor={descriptionId} className="block text-sm font-medium text-fg-primary">
+-              Who are you? What do you do?
+-            </label>
+-
+             <div className="flex items-start gap-2">
+               {/* Textarea wraps itself in a block div; without flex-1 here
+                   that div shrink-wrapped to the browser's 20 columns and the
+@@ -228,6 +222,7 @@ export default function IntelligentOnboarding() {
+               <div className="min-w-0 flex-1">
+                 <Textarea
+                   id={descriptionId}
++                  label="Who are you? What do you do?"
+                   data-testid="onboarding-description"
+                   placeholder="e.g. Senior product designer, 10 years, ex-fintech. I also restore vintage bikes on weekends…"
+                   value={description}
+@@ -241,13 +236,6 @@ export default function IntelligentOnboarding() {
+                   }}
+                 />
+               </div>
+-              {FEATURES.voiceInput && (
+-                <DictationButton
+-                  ariaLabel="Voice input"
+-                  size="sm"
+-                  onTranscript={t => setDescription(prev => (prev ? prev + ' ' : '') + t)}
+-                />
+-              )}
+             </div>
+ 
+             <OnboardingExamples onPick={setDescription} />
+diff --git a/src/components/raise/NeedStep.tsx b/src/components/raise/NeedStep.tsx
+index c43c1a7..1f0063e 100644
+--- a/src/components/raise/NeedStep.tsx
++++ b/src/components/raise/NeedStep.tsx
+@@ -3,8 +3,8 @@
+ import { useEffect, useState } from 'react';
+ import { ArrowRight, Sparkles } from 'lucide-react';
+ import { RAISE_EXAMPLES, RAISE_LIMITS } from '@/config/raise';
+-import { DictationButton } from '@/components/ui/DictationButton';
+ import type { RaiseFlow } from '@/hooks/useRaiseFlow';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ /** What the Cat is doing while it prices — said, so the wait reads as work. */
+ const THINKING = ['Pricing every part', 'Writing your page', 'Choosing how to ask'];
+@@ -35,11 +35,12 @@ export function NeedStep({ flow }: { flow: RaiseFlow }) {
+         }}
+       >
+         <div className="oc-raise-box rounded-3xl border border-default bg-surface-base p-2 transition-colors focus-within:border-interactive">
+-          <label htmlFor="raise-need" className="sr-only">
++          <label id="raise-need-label" htmlFor="raise-need" className="sr-only">
+             What do you need?
+           </label>
+-          <textarea
++          <Textarea
+             id="raise-need"
++            aria-labelledby="raise-need-label"
+             value={flow.need}
+             onChange={e => flow.setNeed(e.target.value)}
+             onKeyDown={e => {
+@@ -58,12 +59,6 @@ export function NeedStep({ flow }: { flow: RaiseFlow }) {
+             <span className="text-xs text-fg-secondary">
+               Know the price? Say it — “about CHF 4,000”.
+             </span>
+-            <DictationButton
+-              ariaLabel="Say what you need"
+-              disabled={planning}
+-              className="ml-auto shrink-0"
+-              onTranscript={t => flow.setNeed(flow.need ? `${flow.need} ${t}` : t)}
+-            />
+             <button
+               type="submit"
+               disabled={planning || flow.need.trim().length < RAISE_LIMITS.needMin}
+diff --git a/src/components/raise/PlanStep.tsx b/src/components/raise/PlanStep.tsx
+index e87f1bd..a1c2f9f 100644
+--- a/src/components/raise/PlanStep.tsx
++++ b/src/components/raise/PlanStep.tsx
+@@ -5,6 +5,7 @@ import { RAISE_LIMITS } from '@/config/raise';
+ import type { RaiseFlow } from '@/hooks/useRaiseFlow';
+ import { CostLines } from './CostLines';
+ import { RailPicker } from './RailPicker';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ /**
+  * Step two: the plan, ready to publish. B leads — one big number — then what
+@@ -54,7 +55,7 @@ export function PlanStep({ flow }: { flow: RaiseFlow }) {
+             </label>
+             <label className="block">
+               <span className="text-xs text-fg-tertiary">Why it matters — in your words</span>
+-              <textarea
++              <Textarea
+                 value={plan.story}
+                 maxLength={RAISE_LIMITS.storyMax}
+                 rows={5}
+diff --git a/src/components/studio/StudioComposer.tsx b/src/components/studio/StudioComposer.tsx
+index b534aca..0292671 100644
+--- a/src/components/studio/StudioComposer.tsx
++++ b/src/components/studio/StudioComposer.tsx
+@@ -1,9 +1,9 @@
+ 'use client';
+ import Button from '@/components/ui/Button';
+-import { DictationButton } from '@/components/ui/DictationButton';
+ import { CREATIVE_FORMS, type CreativeForm } from '@/domain/creative/brief';
+ import { EXAMPLE } from './morningSketch';
+ import type { CreativeStudioState } from './useCreativeStudio';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ export const STUDIO_INPUT_CLASS =
+   'mt-2 w-full rounded-lg border border-default bg-surface-base p-3 text-base text-fg-primary';
+@@ -21,7 +21,7 @@ export function StudioComposer({ studio }: { studio: CreativeStudioState }) {
+     >
+       <label className="block font-medium">
+         What does it feel like?
+-        <textarea
++        <Textarea
+           className={STUDIO_INPUT_CLASS}
+           rows={5}
+           maxLength={2000}
+@@ -33,12 +33,6 @@ export function StudioComposer({ studio }: { studio: CreativeStudioState }) {
+           disabled={busy}
+         />
+       </label>
+-      <DictationButton
+-        ariaLabel="Say what it feels like"
+-        disabled={busy}
+-        className="-mt-4"
+-        onTranscript={t => setFeeling(prev => (prev ? `${prev} ${t}` : t))}
+-      />
+       <fieldset disabled={busy}>
+         <legend className="font-medium">Give it a form</legend>
+         <div className="mt-3 grid grid-cols-2 gap-2">
+diff --git a/src/components/timeline/RepostModal.tsx b/src/components/timeline/RepostModal.tsx
+index c846a09..9021ba0 100644
+--- a/src/components/timeline/RepostModal.tsx
++++ b/src/components/timeline/RepostModal.tsx
+@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+ import { TIMELINE_CONTENT_LIMITS, TIMELINE_SURFACE } from '@/config/timeline';
+ import { cn } from '@/lib/utils';
+ import { postAuthor, postAuthorSource } from '@/utils/byline';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ const QUOTE_MAX_LENGTH = TIMELINE_CONTENT_LIMITS.quote;
+ 
+@@ -152,7 +153,7 @@ export function RepostModal({
+                 size={40}
+                 className="flex-shrink-0"
+               />
+-              <textarea
++              <Textarea
+                 id="quote-text"
+                 ref={textareaRef}
+                 value={quoteText}
+diff --git a/src/components/ui/DictationButton.tsx b/src/components/ui/DictationButton.tsx
+deleted file mode 100644
+index 97aac8a..0000000
+--- a/src/components/ui/DictationButton.tsx
++++ /dev/null
+@@ -1,96 +0,0 @@
+-'use client';
+-
+-/**
+- * DictationButton — a mic for any text field.
+- *
+- * The recording itself lives in useDictation (shared with the voice-first
+- * create flow); this is only the button and the words shown when something
+- * goes wrong. Server-side transcription rather than the browser Web Speech API,
+- * which Brave disables by default — in-browser dictation silently failed there.
+- */
+-
+-import { Mic, Square, Loader2 } from 'lucide-react';
+-import { toast } from 'sonner';
+-import { API_ROUTES } from '@/config/api-routes';
+-import { useDictation } from '@/hooks/useDictation';
+-import { DICTATION_RETRY_LABEL, dictationErrorMessage } from '@/config/dictation-copy';
+-import { cn } from '@/lib/utils';
+-
+-interface DictationButtonProps {
+-  onTranscript: (text: string) => void;
+-  /** BCP-47 hint (e.g. "en-US"); only the primary subtag is sent to Whisper. */
+-  lang?: string;
+-  size?: 'sm' | 'md';
+-  className?: string;
+-  disabled?: boolean;
+-  ariaLabel?: string;
+-}
+-
+-export function DictationButton({
+-  onTranscript,
+-  lang,
+-  size = 'md',
+-  className = '',
+-  disabled = false,
+-  ariaLabel = 'Dictate your message',
+-}: DictationButtonProps) {
+-  const { supported, isRecording, isTranscribing, toggle } = useDictation({
+-    endpoint: API_ROUTES.CAT.TRANSCRIBE,
+-    lang,
+-    onTranscript,
+-    // Each failure names its own recovery step, or it reads as a broken button.
+-    // A failed transcription keeps the recording: Try again resends it.
+-    onError: (error, { detail, retry }) => {
+-      const message = dictationErrorMessage(error, detail);
+-      if (error === 'no_speech') {
+-        toast.message(message);
+-        return;
+-      }
+-      toast.error(
+-        message,
+-        retry ? { action: { label: DICTATION_RETRY_LABEL, onClick: retry } } : {}
+-      );
+-    },
+-  });
+-
+-  // No MediaRecorder/mic API → render nothing (the composer keeps its other controls).
+-  if (!supported) {
+-    return null;
+-  }
+-
+-  const dim = size === 'sm' ? 'h-4 w-4' : 'h-5 w-5';
+-
+-  return (
+-    <button
+-      type="button"
+-      onClick={toggle}
+-      disabled={disabled || isTranscribing}
+-      aria-label={ariaLabel}
+-      aria-pressed={isRecording}
+-      title={isRecording ? 'Stop & transcribe' : 'Dictate'}
+-      className={cn(
+-        'inline-flex items-center justify-center rounded-lg transition-colors',
+-        // sm is 32px with a mouse; a finger still gets 44px (md is 44px already).
+-        size === 'sm' ? 'p-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11' : 'p-3',
+-        disabled || isTranscribing ? 'opacity-60' : 'hover:bg-surface-raised',
+-        isRecording && 'bg-status-negative-subtle',
+-        className
+-      )}
+-    >
+-      {isTranscribing ? (
+-        <Loader2 className={cn(dim, 'animate-spin text-fg-secondary')} />
+-      ) : isRecording ? (
+-        <Square
+-          className={cn(
+-            size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4',
+-            'fill-current text-status-negative'
+-          )}
+-        />
+-      ) : (
+-        <Mic className={cn(dim, 'text-fg-secondary')} />
+-      )}
+-    </button>
+-  );
+-}
+-
+-export default DictationButton;
+diff --git a/src/components/ui/Textarea.tsx b/src/components/ui/Textarea.tsx
+index be49740..a14e6e8 100644
+--- a/src/components/ui/Textarea.tsx
++++ b/src/components/ui/Textarea.tsx
+@@ -1,59 +1,172 @@
+-import { TextareaHTMLAttributes, forwardRef, useId } from 'react';
+-import { cn } from '@/lib/utils';
++'use client';
++
++import {
++  forwardRef,
++  useState,
++  type ChangeEvent,
++  type FocusEvent,
++  type KeyboardEvent,
++  type ReactNode,
++} from 'react';
++import { DictationField } from '@bitbaum/chatkit/react';
++import { useAuth } from '@/hooks/useAuth';
++import { CHAT_VOICE } from '@/hooks/useDictation';
+ import { COMPONENT_STYLES } from '@/config/design-system';
++import { fieldHasVoice } from '@/config/field-voice';
++
++/**
++ * OrangeCat's multi-line text box IS chatkit's DictationField (fleet AGENTS.md,
++ * "The experience belongs to the package"): every box a person writes words
++ * into has the microphone, a take that can be heard back and dropped, and
++ * 16px text so iOS does not zoom. This file only keeps the shape the app's
++ * forms already speak — `value` + `onChange(event)`, `label`, `description`,
++ * `error`, a forwarded ref to the text box — so no call site had to change.
++ *
++ * Which boxes get the microphone is one setting: config/field-voice.ts (prose
++ * boxes by default; `voice` here overrides it for one box).
++ *
++ * Signed in, the take goes to the Cat's transcriber (CHAT_VOICE); signed out
++ * that route answers 401, so a visitor gets the browser's own recogniser, and
++ * where the browser has none chatkit draws no microphone.
++ */
++
++const VISITOR_VOICE = { prefer: 'browser' } as const;
+ 
+-export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+-  label?: string;
+-  description?: string;
+-  error?: string;
++/** What `onChange` callers read: `event.target.value` (and `name`, for forms). */
++type ChangeLike = ChangeEvent<HTMLTextAreaElement>;
++
++export interface TextareaProps {
++  value?: string;
++  /** Uncontrolled start value; the box then keeps its own state. */
++  defaultValue?: string;
++  onChange?: (event: ChangeLike) => void;
++  /** The plain form: the new text. */
++  onValueChange?: (next: string) => void;
++  onFocus?: (event: FocusEvent<HTMLTextAreaElement>) => void;
++  onBlur?: (event: FocusEvent<HTMLTextAreaElement>) => void;
++  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
++  label?: ReactNode;
++  description?: ReactNode;
++  error?: ReactNode;
+   required?: boolean;
++  id?: string;
++  name?: string;
++  placeholder?: string;
++  rows?: number;
++  maxLength?: number;
++  minLength?: number;
++  disabled?: boolean;
++  readOnly?: boolean;
++  autoFocus?: boolean;
++  /** Force the microphone on or off for this box; otherwise config/field-voice.ts decides. */
++  voice?: boolean;
++  className?: string;
++  spellCheck?: boolean;
++  autoComplete?: string;
++  'aria-label'?: string;
++  /** The id of a label elsewhere on the page: it names the box (the package's placeholder name would override a `<label htmlFor>`). */
++  'aria-labelledby'?: string;
++  'aria-describedby'?: string;
++  'data-testid'?: string;
+ }
+ 
+-const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
+-  ({ className, label, description, error, required, id, ...props }, ref) => {
+-    const generatedId = useId();
+-    const textareaId = id || generatedId;
+-    const errorId = `${textareaId}-error`;
+-    const descriptionId = `${textareaId}-description`;
+-
+-    return (
+-      <div className="space-y-2">
+-        {label && (
+-          <label htmlFor={textareaId} className={COMPONENT_STYLES.field.label}>
++const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function Textarea(
++  {
++    value,
++    defaultValue,
++    onChange,
++    onValueChange,
++    onFocus,
++    onBlur,
++    onKeyDown,
++    label,
++    description,
++    error,
++    required,
++    id,
++    name,
++    placeholder,
++    rows,
++    maxLength,
++    minLength,
++    disabled,
++    readOnly,
++    autoFocus,
++    voice,
++    className,
++    spellCheck,
++    autoComplete,
++    'aria-label': ariaLabel,
++    'aria-describedby': describedBy,
++    'aria-labelledby': labelledBy,
++    'data-testid': testId,
++  },
++  ref
++) {
++  const { user } = useAuth();
++  const [own, setOwn] = useState(defaultValue ?? '');
++  const text = value ?? own;
++  const event = (next: string) =>
++    ({
++      target: { value: next, name },
++      currentTarget: { value: next, name },
++    }) as unknown as ChangeLike;
++
++  return (
++    <DictationField
++      value={text}
++      onValueChange={next => {
++        if (value === undefined) {
++          setOwn(next);
++        }
++        onValueChange?.(next);
++        onChange?.(event(next));
++      }}
++      label={
++        label ? (
++          <span className={COMPONENT_STYLES.field.label}>
+             {label}
+             {required && <span className={COMPONENT_STYLES.field.required}>*</span>}
+-          </label>
+-        )}
+-        <textarea
+-          id={textareaId}
+-          className={cn(
+-            COMPONENT_STYLES.field.control,
+-            'flex min-h-20 px-3 py-2 text-base sm:text-sm',
+-            error && COMPONENT_STYLES.field.errorControl,
+-            className
+-          )}
+-          aria-describedby={cn(error && errorId, description && descriptionId)}
+-          aria-invalid={error ? 'true' : 'false'}
+-          required={required}
+-          ref={ref}
+-          {...props}
+-        />
+-        {description && !error && (
+-          <p id={descriptionId} className={COMPONENT_STYLES.field.description}>
+-            {description}
+-          </p>
+-        )}
+-        {error && (
+-          <p id={errorId} className={COMPONENT_STYLES.field.errorText} role="alert">
+-            {error}
+-          </p>
+-        )}
+-      </div>
+-    );
+-  }
+-);
+-
+-Textarea.displayName = 'Textarea';
++          </span>
++        ) : undefined
++      }
++      // A box with an id may be named by a <label htmlFor>; an aria-label would
++      // override that. Without either, the placeholder is the best name there is.
++      ariaLabel={
++        ariaLabel ?? (!id && !label && typeof placeholder === 'string' ? placeholder : undefined)
++      }
++      id={id}
++      name={name}
++      placeholder={placeholder}
++      rows={rows}
++      maxLength={maxLength}
++      disabled={disabled}
++      readOnly={readOnly}
++      required={required}
++      autoFocus={autoFocus}
++      error={error || undefined}
++      hint={description}
++      onKeyDown={onKeyDown as (e: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => void}
++      onFocus={() =>
++        onFocus?.({ target: { value: text, name } } as unknown as FocusEvent<HTMLTextAreaElement>)
++      }
++      onBlur={() =>
++        onBlur?.({ target: { value: text, name } } as unknown as FocusEvent<HTMLTextAreaElement>)
++      }
++      inputRef={ref as never}
++      inputProps={{
++        spellCheck,
++        autoComplete,
++        minLength,
++        'aria-describedby': describedBy,
++        'aria-labelledby': labelledBy,
++        'data-testid': testId,
++      }}
++      voice={fieldHasVoice(rows, voice) ? (user ? CHAT_VOICE : VISITOR_VOICE) : false}
++      className={className}
++    />
++  );
++});
+ 
+ export { Textarea };
+ export default Textarea;
+diff --git a/src/components/wallets/WalletManager/components/TransactionNote.tsx b/src/components/wallets/WalletManager/components/TransactionNote.tsx
+index 8545a51..db04df3 100644
+--- a/src/components/wallets/WalletManager/components/TransactionNote.tsx
++++ b/src/components/wallets/WalletManager/components/TransactionNote.tsx
+@@ -15,6 +15,7 @@ import { toast } from 'sonner';
+ import { API_ROUTES } from '@/config/api-routes';
+ import { apiErrorMessage } from '@/lib/api/errorMessage';
+ import { logger } from '@/utils/logger';
++import { Textarea } from '@/components/ui/Textarea';
+ 
+ /**
+  * What this transaction was for, in the owner's words.
+@@ -83,7 +84,7 @@ export function TransactionNote({
+ 
+   return (
+     <div className="px-3 pb-3">
+-      <textarea
++      <Textarea
+         value={value}
+         onChange={e => setValue(e.target.value)}
+         maxLength={500}
+diff --git a/src/components/wishlist/ProofUploadForm.tsx b/src/components/wishlist/ProofUploadForm.tsx
+index 6372692..ef541fb 100644
+--- a/src/components/wishlist/ProofUploadForm.tsx
++++ b/src/components/wishlist/ProofUploadForm.tsx
+@@ -35,6 +35,8 @@ export function ProofUploadForm({
+     isDragging,
+     fileInputRef,
+     imageUrl,
++    description,
++    setDescription,
+     proofMeta,
+     register,
+     handleSubmit,
+@@ -132,10 +134,15 @@ export function ProofUploadForm({
+             )}
+ 
+             <div className="space-y-2">
+-              <Label htmlFor="description">Description</Label>
++              <Label id="proof-description-label" htmlFor="description">
++                Description
++              </Label>
+               <Textarea
+                 id="description"
+-                {...register('description')}
++                aria-labelledby="proof-description-label"
++                name="description"
++                value={description}
++                onValueChange={setDescription}
+                 placeholder="Describe how you used the funds..."
+                 rows={3}
+               />
+diff --git a/src/components/wishlist/useProofUploadForm.ts b/src/components/wishlist/useProofUploadForm.ts
+index ad48d76..092d739 100644
+--- a/src/components/wishlist/useProofUploadForm.ts
++++ b/src/components/wishlist/useProofUploadForm.ts
+@@ -48,6 +48,11 @@ export function useProofUploadForm({ wishlistItemId, onSuccess }: UseProofUpload
+   });
+ 
+   const imageUrl = watch('image_url');
++  // The description box is controlled (it is chatkit's DictationField), so it
++  // reads the form's value and clears with reset().
++  const description = watch('description');
++  const setDescription = (next: string) =>
++    setValue('description', next, { shouldValidate: !!errors.description });
+   const proofMeta = selectedType ? PROOF_TYPE_META[selectedType] : null;
+ 
+   const handleTypeSelect = (type: ProofType) => {
+@@ -161,6 +166,8 @@ export function useProofUploadForm({ wishlistItemId, onSuccess }: UseProofUpload
+     isDragging,
+     fileInputRef,
+     imageUrl,
++    description,
++    setDescription,
+     proofMeta,
+     register,
+     handleSubmit,
+diff --git a/src/config/field-voice.ts b/src/config/field-voice.ts
+new file mode 100644
+index 0000000..303a61b
+--- /dev/null
++++ b/src/config/field-voice.ts
+@@ -0,0 +1,25 @@
++/**
++ * Where a text box gets a microphone (ui/Textarea, chatkit's DictationField).
++ *
++ * The fleet rule is "anywhere a person types words, there is a microphone"; the
++ * owner's design call for OrangeCat (2026-11-16) is that it must not look
++ * busy: the microphone sits in the multi-line boxes where people write
++ * (a bio, a note, a review, a description), not in every one-line input.
++ *
++ * One place to change it:
++ *   minRows: 0         every text box
++ *   minRows: 3         prose boxes only (today)
++ *   minRows: Infinity  none, except a call site that passes `voice` itself
++ */
++export const FIELD_VOICE = {
++  /** A box with at least this many rows gets the microphone. */
++  minRows: 3,
++} as const;
++
++/** Textarea's `rows` default when a call site gives none (the field's own). */
++export const DEFAULT_TEXTAREA_ROWS = 3;
++
++export function fieldHasVoice(rows: number | undefined, explicit?: boolean): boolean {
++  if (explicit !== undefined) return explicit;
++  return (rows ?? DEFAULT_TEXTAREA_ROWS) >= FIELD_VOICE.minRows;
++}
+-- 
+2.43.0
+

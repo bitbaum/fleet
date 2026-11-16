@@ -1,0 +1,48 @@
+From 5bf505309cd53c34aa0a90965505957e07648b48 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 06:59:55 +0000
+Subject: [PATCH 1/4] chore(plan): ratchet the experience ceiling and name the
+ app-shell gap
+
+The audit reported without a ceiling, so a new bare textarea or local header
+could land unnoticed. Set the ceiling to today's counts (it may fall, not rise)
+and record why the header, footer and sidebar are still local: sitekit has no
+application shell yet. Names the condition that ends the gap.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ package-plan.json | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/package-plan.json b/package-plan.json
+index 07f0c3c..8e780d3 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -107,6 +107,23 @@
+         }
+       ],
+       "notes": "Every share surface (wall posts, articles, profiles, projects, entities, blog posts) is bip-kit's ShareRow: order, services, restricted-audience behaviour and layout are the package's. OrangeCat supplies the URL, the words, the cross-post (repost in place, sign-up, /share) and the token mapping in src/lib/longform/longform.css."
++    },
++    "shell": {
++      "package": "@bitbaum/sitekit",
++      "status": "pending",
++      "bindings": [],
++      "gap": {
++        "owner": "fleet-remediation",
++        "reason": "Header.tsx, Footer.tsx and the sidebar render locally. OrangeCat's header is an application shell: it carries the sidebar toggle, hides on scroll below lg, hosts the email-confirmation banner, the Find palette, notifications and the create button, and the sidebar pins under it. sitekit's masthead has grouped navigation and an actions slot but no leading (sidebar toggle) slot, no banner slot, no hide-on-scroll and no pinned sidebar.",
++        "replacementCondition": "sitekit gains an application shell (a leading slot, a banner slot that publishes its height, hide-on-scroll below a breakpoint, and a sidebar region pinned beneath the masthead); then Header.tsx, Footer.tsx and the sidebar become SiteMasthead, SiteFooter and that shell, the responsive audit passes at 320 and 390px, and localChrome returns to 0. ArticleComposer/ComposerEditor move to @bitbaum/writingkit/react with the AI tools, cover upload and image picker as host slots, and localArticleEditors returns to 0."
++      }
++    }
++  },
++  "experience": {
++    "ceiling": {
++      "bareTextareas": 49,
++      "localChrome": 3,
++      "localArticleEditors": 1
+     }
+   }
+ }
+-- 
+2.43.0
+
