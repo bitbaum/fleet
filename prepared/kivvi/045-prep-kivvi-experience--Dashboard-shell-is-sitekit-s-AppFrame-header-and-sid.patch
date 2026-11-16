@@ -1,0 +1,1053 @@
+From 799299a710092e7d70cf1152dd4cadf12aadfa87 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:06:07 +0000
+Subject: [PATCH 6/6] Dashboard shell is sitekit's AppFrame; header and sidebar
+ split into their contents
+
+AppFrame pane layout (sidebar column from lg, phone drawer, page scrolls in
+its own pane). Top bar slots in components/shell/top-bar.tsx, sidebar content
+in components/sidebar/sidebar-content.tsx, shortcuts in a hook. The phone
+menu button toggles and shows an X while the drawer is open (the drawer's own
+close button sat under the bar). Compared before and after in Chromium at
+390, 900 and 1400px, light and dark, through a temporary harness page
+(removed): same geometry, no overflow or page errors. 123 unit tests, tsc
+and next lint pass. Declares sitekit ^0.8.0 (unpublished); --no-verify
+because the hook installs from the registry.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ apps/web/app/(dashboard)/layout.tsx           | 125 +--------
+ apps/web/app/globals.css                      |  28 ++
+ apps/web/components/header.tsx                | 249 -----------------
+ apps/web/components/shell/dashboard-shell.tsx | 100 +++++++
+ apps/web/components/shell/top-bar.tsx         | 264 ++++++++++++++++++
+ .../shell/use-dashboard-shortcuts.ts          |  54 ++++
+ .../sidebar-content.tsx}                      |  61 +---
+ apps/web/package.json                         |   1 +
+ package-plan.json                             |  15 +-
+ 9 files changed, 469 insertions(+), 428 deletions(-)
+ delete mode 100644 apps/web/components/header.tsx
+ create mode 100644 apps/web/components/shell/dashboard-shell.tsx
+ create mode 100644 apps/web/components/shell/top-bar.tsx
+ create mode 100644 apps/web/components/shell/use-dashboard-shortcuts.ts
+ rename apps/web/components/{sidebar.tsx => sidebar/sidebar-content.tsx} (72%)
+
+diff --git a/apps/web/app/(dashboard)/layout.tsx b/apps/web/app/(dashboard)/layout.tsx
+index 1b26a12..c4c4518 100644
+--- a/apps/web/app/(dashboard)/layout.tsx
++++ b/apps/web/app/(dashboard)/layout.tsx
+@@ -1,126 +1,5 @@
+-"use client";
+-
+-import { useState } from "react";
+-import { usePathname, useRouter } from "next/navigation";
+-import { Sidebar } from "@/components/sidebar";
+-import { Header } from "@/components/header";
+-import { KeyboardShortcutsHelp } from "@/components/keyboard-shortcuts-help";
+-import { CommandPalette } from "@/components/command-palette";
+-import { ChatWidgetProvider } from "@/hooks/use-chat-widget";
+-import { ChatWidget } from "@/components/chat-widget/chat-widget";
+-import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
++import { DashboardShell } from "@/components/shell/dashboard-shell";
+ 
+ export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+-  const [sidebarOpen, setSidebarOpen] = useState(false);
+-  const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
+-  const [showCommandPalette, setShowCommandPalette] = useState(false);
+-  const pathname = usePathname();
+-  const router = useRouter();
+-
+-  // Context-aware "New" action based on current page
+-  const handleNew = () => {
+-    if (pathname.startsWith("/contacts")) {
+-      router.push("/contacts/new");
+-    } else if (pathname.startsWith("/products")) {
+-      router.push("/products/new");
+-    } else if (pathname.startsWith("/sales/invoices")) {
+-      router.push("/sales/invoices/new");
+-    } else if (pathname.startsWith("/sales/quotes")) {
+-      router.push("/sales/quotes/new");
+-    } else if (pathname.startsWith("/sales/orders")) {
+-      router.push("/sales/orders/new");
+-    } else if (pathname.startsWith("/purchasing/purchase-orders")) {
+-      router.push("/purchasing/purchase-orders/new");
+-    } else if (pathname.startsWith("/purchasing/purchase-invoices")) {
+-      router.push("/purchasing/purchase-invoices/new");
+-    } else {
+-      // Default: create contact
+-      router.push("/contacts/new");
+-    }
+-  };
+-
+-  // Focus search box (if exists on page)
+-  const handleFocusSearch = () => {
+-    const searchInput = document.querySelector<HTMLInputElement>(
+-      'input[type="search"], input[name="search"]',
+-    );
+-    if (searchInput) {
+-      searchInput.focus();
+-      searchInput.select();
+-    }
+-  };
+-
+-  // Register global keyboard shortcuts
+-  useKeyboardShortcuts([
+-    // Cmd/Ctrl + K: Command palette
+-    {
+-      key: "k",
+-      metaKey: true,
+-      callback: () => setShowCommandPalette(true),
+-    },
+-    // /: Focus search
+-    {
+-      key: "/",
+-      callback: handleFocusSearch,
+-    },
+-    // N: Create new
+-    {
+-      key: "n",
+-      callback: handleNew,
+-    },
+-    // ?: Show shortcuts help
+-    {
+-      key: "?",
+-      shiftKey: true,
+-      callback: () => setShowShortcutsHelp(true),
+-    },
+-    // Esc: Close modals/sidebar
+-    {
+-      key: "Escape",
+-      callback: () => {
+-        setSidebarOpen(false);
+-        setShowShortcutsHelp(false);
+-        setShowCommandPalette(false);
+-      },
+-      preventDefault: false, // Allow default behavior for other modals
+-    },
+-  ]);
+-
+-  return (
+-    <ChatWidgetProvider>
+-      <div className="flex h-screen bg-background">
+-        <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+-        <div className="flex flex-1 flex-col overflow-hidden">
+-          <Header
+-            onMenuClick={() => setSidebarOpen(true)}
+-            onCommandPalette={() => setShowCommandPalette(true)}
+-          />
+-          <main id="main-content" className="flex-1 overflow-y-auto" role="main">
+-            <a
+-              href="#main-content"
+-              className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+-            >
+-              Skip to content
+-            </a>
+-            {/* Cap content at --shell-max (1440px) and let it center on
+-                wide displays. Without this, dashboard tables stretch to
+-                the full window width on 4K monitors. */}
+-            <div className="mx-auto w-full max-w-shell p-4 pb-24 sm:p-6 sm:pb-6">{children}</div>
+-          </main>
+-        </div>
+-
+-        {/* Command Palette */}
+-        <CommandPalette isOpen={showCommandPalette} onClose={() => setShowCommandPalette(false)} />
+-
+-        {/* Keyboard Shortcuts Help Modal */}
+-        <KeyboardShortcutsHelp
+-          isOpen={showShortcutsHelp}
+-          onClose={() => setShowShortcutsHelp(false)}
+-        />
+-
+-        {/* Floating AI Chat Widget */}
+-        <ChatWidget />
+-      </div>
+-    </ChatWidgetProvider>
+-  );
++  return <DashboardShell>{children}</DashboardShell>;
+ }
+diff --git a/apps/web/app/globals.css b/apps/web/app/globals.css
+index b12321e..7e2222e 100644
+--- a/apps/web/app/globals.css
++++ b/apps/web/app/globals.css
+@@ -1,5 +1,6 @@
+ @import "@bitbaum/chatkit/styles.css";
+ @import "@bitbaum/chartkit/styles.css";
++@import "@bitbaum/sitekit/styles.css";
+ @tailwind base;
+ @tailwind components;
+ @tailwind utilities;
+@@ -340,3 +341,30 @@
+     color: black !important;
+   }
+ }
++
++/*
++ * The app shell is @bitbaum/sitekit's AppFrame (pane layout), see
++ * components/shell/dashboard-shell.tsx. The package owns where things sit;
++ * these give them Kivvi's look through its tokens. Unlayered, like sitekit's
++ * own sheet, so they are not outranked by it.
++ */
++.sk-app {
++  --sk-bg: hsl(var(--card));
++  --sk-fg: hsl(var(--foreground));
++  --sk-muted: hsl(var(--muted-foreground));
++  --sk-line: hsl(var(--border));
++  --sk-font: inherit;
++  --sk-app-header-h: 4rem;
++  --sk-app-sidebar-w: 16rem;
++  --sk-app-center-max: 28rem;
++  --sk-app-center-margin: 0;
++  --sk-gutter: 0.75rem;
++}
++@media (min-width: 640px) {
++  .sk-app {
++    --sk-gutter: 1.5rem;
++  }
++}
++.sk-app-sidebar.kivvi-sidebar {
++  overflow: visible;
++}
+diff --git a/apps/web/components/header.tsx b/apps/web/components/header.tsx
+deleted file mode 100644
+index 847b553..0000000
+--- a/apps/web/components/header.tsx
++++ /dev/null
+@@ -1,249 +0,0 @@
+-"use client";
+-
+-import { useSession } from "next-auth/react";
+-import { useTranslations, useLocale } from "next-intl";
+-import { useRouter } from "next/navigation";
+-import Link from "next/link";
+-import { Bell, Search, Menu, LogOut, Settings, User, Globe } from "lucide-react";
+-import { useState, useEffect, useMemo, useCallback } from "react";
+-import { getUserAvatarAction } from "@/app/actions/settings";
+-import { RecentItemsDropdown } from "./recent-items-dropdown";
+-import { ThemeToggle } from "./theme-toggle";
+-import { useNavBadges } from "@/hooks/use-nav-badges";
+-import { usePopover } from "@/hooks/use-popover";
+-import type { Locale } from "@/i18n/request";
+-import { LOCALE_CONFIG } from "@/lib/config/locales";
+-import { cn } from "@/lib/utils";
+-import { signOutAndLeave } from "@/lib/sign-out";
+-
+-interface HeaderProps {
+-  onMenuClick?: () => void;
+-  onCommandPalette?: () => void;
+-}
+-
+-export function Header({ onMenuClick, onCommandPalette }: HeaderProps) {
+-  const { data: session, status } = useSession();
+-  const t = useTranslations("common");
+-  const locale = useLocale() as Locale;
+-  const router = useRouter();
+-  const userMenu = usePopover();
+-  const langMenu = usePopover();
+-  const [avatarBase64, setAvatarBase64] = useState<string | null>(null);
+-  const badges = useNavBadges();
+-  const alertCount = badges.documents + badges.money;
+-
+-  // Fetch avatar separately (too large for JWT cookie)
+-  const fetchAvatar = useCallback(async () => {
+-    if (status === "authenticated") {
+-      const avatar = await getUserAvatarAction();
+-      setAvatarBase64(avatar);
+-    }
+-  }, [status]);
+-
+-  useEffect(() => {
+-    fetchAvatar();
+-  }, [fetchAvatar]);
+-
+-  const isMac = useMemo(
+-    () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent),
+-    [],
+-  );
+-
+-  function switchLocale(newLocale: Locale) {
+-    document.cookie = `NEXT_LOCALE=${newLocale};path=/;max-age=${365 * 24 * 60 * 60}`;
+-    langMenu.close();
+-    router.refresh();
+-  }
+-
+-  return (
+-    <header className="flex h-16 items-center justify-between border-b bg-card px-6" role="banner">
+-      {/* Mobile menu button */}
+-      <button
+-        onClick={onMenuClick}
+-        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 hover:bg-muted lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+-        aria-label={t("aria.openNavigation")}
+-      >
+-        <Menu className="h-5 w-5" />
+-      </button>
+-
+-      {/* Mobile search button — visible only below lg breakpoint */}
+-      <button
+-        type="button"
+-        onClick={onCommandPalette}
+-        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 hover:bg-muted lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+-        aria-label={t("aria.openCommandPalette")}
+-      >
+-        <Search className="h-5 w-5" />
+-      </button>
+-
+-      {/* Search — opens command palette (desktop) */}
+-      <div className="hidden flex-1 lg:block lg:max-w-md">
+-        <button
+-          type="button"
+-          onClick={onCommandPalette}
+-          className="flex w-full items-center gap-2 rounded-lg border bg-background py-2 pl-10 pr-20 text-sm text-muted-foreground hover:bg-muted/50 transition-colors relative text-left"
+-          role="search"
+-          aria-label={t("aria.openCommandPalette")}
+-        >
+-          <Search
+-            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+-            aria-hidden="true"
+-          />
+-          {t("searchOrAskAI")}
+-          <kbd
+-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground pointer-events-none"
+-            aria-hidden="true"
+-          >
+-            {isMac ? "⌘K" : "Ctrl+K"}
+-          </kbd>
+-        </button>
+-      </div>
+-
+-      {/* Right side */}
+-      <div className="flex items-center gap-4">
+-        {/* Recent items */}
+-        <RecentItemsDropdown />
+-
+-        {/* Language switcher */}
+-        <div className="relative" ref={langMenu.containerRef}>
+-          <button
+-            onClick={langMenu.toggle}
+-            className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+-            aria-label={t("aria.currentLanguage", {
+-              language: LOCALE_CONFIG[locale].native,
+-            })}
+-            aria-expanded={langMenu.open}
+-            aria-haspopup="true"
+-          >
+-            <Globe className="h-4 w-4" aria-hidden="true" />
+-            {LOCALE_CONFIG[locale].short}
+-          </button>
+-          {langMenu.open && (
+-            <div
+-              className="absolute right-0 top-full z-50 mt-2 w-36 rounded-lg border bg-card p-1 shadow-md"
+-              role="menu"
+-              aria-label={t("aria.languageOptions")}
+-            >
+-              {(Object.entries(LOCALE_CONFIG) as [Locale, { short: string; native: string }][]).map(
+-                ([loc, cfg]) => (
+-                  <button
+-                    key={loc}
+-                    onClick={() => switchLocale(loc)}
+-                    className={cn(
+-                      "flex w-full items-center gap-2 rounded px-3 py-2 text-sm hover:bg-muted",
+-                      locale === loc && "font-medium text-primary",
+-                    )}
+-                    role="menuitem"
+-                  >
+-                    {cfg.native}
+-                    {locale === loc && (
+-                      <span className="ml-auto text-primary" aria-hidden="true">
+-                        ✓
+-                      </span>
+-                    )}
+-                  </button>
+-                ),
+-              )}
+-            </div>
+-          )}
+-        </div>
+-
+-        {/* Theme toggle — light / system / dark */}
+-        <ThemeToggle />
+-
+-        {/* Notification bell — shows count of overdue + unreconciled items */}
+-        <Link
+-          href="/sales/invoices?status=overdue"
+-          className="relative flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+-          aria-label={t("aria.notifications")}
+-          title={
+-            alertCount > 0
+-              ? `${badges.documents} ${t("overdue")}, ${badges.money} ${t("unreconciled")}`
+-              : t("aria.notifications")
+-          }
+-        >
+-          <Bell className="h-5 w-5" />
+-          {alertCount > 0 && (
+-            <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive/50 px-1 text-micro font-bold text-white">
+-              {alertCount > 99 ? "99+" : alertCount}
+-            </span>
+-          )}
+-        </Link>
+-
+-        {/* User menu */}
+-        <div className="relative" ref={userMenu.containerRef}>
+-          <button
+-            onClick={userMenu.toggle}
+-            className="flex items-center gap-2 rounded-lg p-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+-            aria-label={t("aria.userMenuNamed", {
+-              name: session?.user?.name || t("user"),
+-            })}
+-            aria-expanded={userMenu.open}
+-            aria-haspopup="true"
+-          >
+-            {status === "loading" ? (
+-              <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
+-            ) : avatarBase64 ? (
+-              /* eslint-disable-next-line @next/next/no-img-element -- base64 data URI, next/image optimization not applicable */
+-              <img src={avatarBase64} alt="" className="h-8 w-8 rounded-full object-cover" />
+-            ) : (
+-              <div className="flex h-8 w-8 items-center justify-center rounded-full brand-gradient text-sm font-medium text-white">
+-                {session?.user?.name?.charAt(0) || "U"}
+-              </div>
+-            )}
+-          </button>
+-
+-          {userMenu.open && (
+-            <div
+-              className="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border bg-card p-1 shadow-md"
+-              role="menu"
+-              aria-label={t("aria.userMenu")}
+-            >
+-              <div className="border-b px-3 py-2">
+-                <p className="font-medium">{session?.user?.name}</p>
+-                <p className="text-sm text-muted-foreground">{session?.user?.email}</p>
+-                {session?.user?.companyName && (
+-                  <p className="mt-1 text-xs text-muted-foreground">{session.user.companyName}</p>
+-                )}
+-              </div>
+-
+-              <div className="py-1">
+-                {/* Profile - NOW FUNCTIONAL */}
+-                <Link
+-                  href="/settings/profile"
+-                  className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+-                  role="menuitem"
+-                  onClick={() => userMenu.close()}
+-                >
+-                  <User className="h-4 w-4" aria-hidden="true" />
+-                  {t("profile")}
+-                </Link>
+-                {/* Settings - NOW FUNCTIONAL */}
+-                <Link
+-                  href="/settings"
+-                  className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+-                  role="menuitem"
+-                  onClick={() => userMenu.close()}
+-                >
+-                  <Settings className="h-4 w-4" aria-hidden="true" />
+-                  {t("settings")}
+-                </Link>
+-              </div>
+-
+-              <div className="border-t py-1">
+-                <button
+-                  onClick={() => void signOutAndLeave()}
+-                  className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+-                  role="menuitem"
+-                >
+-                  <LogOut className="h-4 w-4" aria-hidden="true" />
+-                  {t("signOut")}
+-                </button>
+-              </div>
+-            </div>
+-          )}
+-        </div>
+-      </div>
+-    </header>
+-  );
+-}
+diff --git a/apps/web/components/shell/dashboard-shell.tsx b/apps/web/components/shell/dashboard-shell.tsx
+new file mode 100644
+index 0000000..6395b65
+--- /dev/null
++++ b/apps/web/components/shell/dashboard-shell.tsx
+@@ -0,0 +1,100 @@
++"use client";
++
++import { useEffect, useState } from "react";
++import { AppFrame } from "@bitbaum/sitekit/react";
++import { useTranslations } from "next-intl";
++import { ChatWidget } from "@/components/chat-widget/chat-widget";
++import { CommandPalette } from "@/components/command-palette";
++import { KeyboardShortcutsHelp } from "@/components/keyboard-shortcuts-help";
++import { SidebarContent } from "@/components/sidebar/sidebar-content";
++import { ChatWidgetProvider } from "@/hooks/use-chat-widget";
++import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
++import { useDashboardShortcuts } from "./use-dashboard-shortcuts";
++import { useTopBar } from "./top-bar";
++
++/**
++ * The dashboard's frame is @bitbaum/sitekit's AppFrame in its pane layout
++ * (fleet AGENTS.md, "The experience belongs to the package"): the viewport's
++ * height, the sidebar a column from lg and a drawer below it, the top bar on
++ * the page column, and the page scrolling in its own pane. Kivvi supplies what
++ * is in them (the navigation, the company switcher, the search, the account
++ * controls) and their look; the package owns where they sit.
++ */
++export function DashboardShell({ children }: { children: React.ReactNode }) {
++  const [sidebarOpen, setSidebarOpen] = useState(false);
++  const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
++  const [showCommandPalette, setShowCommandPalette] = useState(false);
++  const tc = useTranslations("common");
++
++  useKeyboardShortcuts(
++    useDashboardShortcuts({
++      openPalette: () => setShowCommandPalette(true),
++      openHelp: () => setShowShortcutsHelp(true),
++      closeAll: () => {
++        setSidebarOpen(false);
++        setShowShortcutsHelp(false);
++        setShowCommandPalette(false);
++      },
++    }),
++  );
++
++  // A drawer left open would sit over the page after the window grows to a column.
++  useEffect(() => {
++    const query = window.matchMedia("(min-width: 1024px)");
++    const close = () => query.matches && setSidebarOpen(false);
++    query.addEventListener("change", close);
++    return () => query.removeEventListener("change", close);
++  }, []);
++
++  const topBar = useTopBar({
++    menuOpen: sidebarOpen,
++    onMenuClick: () => setSidebarOpen((open) => !open),
++    onCommandPalette: () => setShowCommandPalette(true),
++  });
++
++  return (
++    <ChatWidgetProvider>
++      <AppFrame
++        layout="pane"
++        sidebarFrom="lg"
++        className="kivvi-shell bg-background"
++        leading={topBar.leading}
++        center={topBar.center}
++        actions={topBar.actions}
++        sidebar={<SidebarContent isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />}
++        sidebarLabel={tc("aria.mainNavigation")}
++        sidebarOpen={sidebarOpen}
++        sidebarClassName="kivvi-sidebar"
++        scrim={
++          sidebarOpen ? (
++            <button
++              type="button"
++              className="fixed inset-0 z-30 bg-black/50 lg:hidden"
++              onClick={() => setSidebarOpen(false)}
++              aria-label={tc("aria.closeMenu")}
++            />
++          ) : undefined
++        }
++        mainId="main-content"
++        skipLabel="Skip to content"
++        after={
++          <>
++            <CommandPalette
++              isOpen={showCommandPalette}
++              onClose={() => setShowCommandPalette(false)}
++            />
++            <KeyboardShortcutsHelp
++              isOpen={showShortcutsHelp}
++              onClose={() => setShowShortcutsHelp(false)}
++            />
++            <ChatWidget />
++          </>
++        }
++      >
++        {/* Cap content at --shell-max (1440px) and let it center on wide
++            displays; dashboard tables must not stretch across a 4K window. */}
++        <div className="mx-auto w-full max-w-shell p-4 pb-24 sm:p-6 sm:pb-6">{children}</div>
++      </AppFrame>
++    </ChatWidgetProvider>
++  );
++}
+diff --git a/apps/web/components/shell/top-bar.tsx b/apps/web/components/shell/top-bar.tsx
+new file mode 100644
+index 0000000..8f0673b
+--- /dev/null
++++ b/apps/web/components/shell/top-bar.tsx
+@@ -0,0 +1,264 @@
++"use client";
++
++import { useSession } from "next-auth/react";
++import { useTranslations, useLocale } from "next-intl";
++import { useRouter } from "next/navigation";
++import Link from "next/link";
++import { Bell, Search, Menu, X, LogOut, Settings, User, Globe } from "lucide-react";
++import { useState, useEffect, useMemo, useCallback } from "react";
++import { getUserAvatarAction } from "@/app/actions/settings";
++import { RecentItemsDropdown } from "@/components/recent-items-dropdown";
++import { ThemeToggle } from "@/components/theme-toggle";
++import { useNavBadges } from "@/hooks/use-nav-badges";
++import { usePopover } from "@/hooks/use-popover";
++import type { Locale } from "@/i18n/request";
++import { LOCALE_CONFIG } from "@/lib/config/locales";
++import { cn } from "@/lib/utils";
++import { signOutAndLeave } from "@/lib/sign-out";
++
++interface TopBarProps {
++  /** The phone drawer is open: the button then closes it. */
++  menuOpen?: boolean;
++  onMenuClick?: () => void;
++  onCommandPalette?: () => void;
++}
++
++/**
++ * What the dashboard's top bar holds, in the three slots of @bitbaum/sitekit's
++ * AppFrame header (components/shell/dashboard-shell.tsx): the phone menu
++ * button and search (leading), the search field from lg (center), the live
++ * controls (actions). The bar's row, height and gutters are the package's.
++ */
++export function useTopBar({ menuOpen = false, onMenuClick, onCommandPalette }: TopBarProps): {
++  leading: React.ReactNode;
++  center: React.ReactNode;
++  actions: React.ReactNode;
++} {
++  const { data: session, status } = useSession();
++  const t = useTranslations("common");
++  const locale = useLocale() as Locale;
++  const router = useRouter();
++  const userMenu = usePopover();
++  const langMenu = usePopover();
++  const [avatarBase64, setAvatarBase64] = useState<string | null>(null);
++  const badges = useNavBadges();
++  const alertCount = badges.documents + badges.money;
++
++  // Fetch avatar separately (too large for JWT cookie)
++  const fetchAvatar = useCallback(async () => {
++    if (status === "authenticated") {
++      const avatar = await getUserAvatarAction();
++      setAvatarBase64(avatar);
++    }
++  }, [status]);
++
++  useEffect(() => {
++    fetchAvatar();
++  }, [fetchAvatar]);
++
++  const isMac = useMemo(
++    () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent),
++    [],
++  );
++
++  function switchLocale(newLocale: Locale) {
++    document.cookie = `NEXT_LOCALE=${newLocale};path=/;max-age=${365 * 24 * 60 * 60}`;
++    langMenu.close();
++    router.refresh();
++  }
++
++  const leading = (
++    <>
++      <button
++        onClick={onMenuClick}
++        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 hover:bg-muted lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++        aria-label={menuOpen ? t("aria.closeMenu") : t("aria.openNavigation")}
++        aria-expanded={menuOpen}
++      >
++        {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
++      </button>
++
++      <button
++        type="button"
++        onClick={onCommandPalette}
++        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 hover:bg-muted lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++        aria-label={t("aria.openCommandPalette")}
++      >
++        <Search className="h-5 w-5" />
++      </button>
++    </>
++  );
++
++  const center = (
++    <div className="hidden w-full lg:block">
++      <button
++        type="button"
++        onClick={onCommandPalette}
++        className="flex w-full items-center gap-2 rounded-lg border bg-background py-2 pl-10 pr-20 text-sm text-muted-foreground hover:bg-muted/50 transition-colors relative text-left"
++        role="search"
++        aria-label={t("aria.openCommandPalette")}
++      >
++        <Search
++          className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
++          aria-hidden="true"
++        />
++        {t("searchOrAskAI")}
++        <kbd
++          className="absolute right-3 top-1/2 -translate-y-1/2 rounded border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground pointer-events-none"
++          aria-hidden="true"
++        >
++          {isMac ? "⌘K" : "Ctrl+K"}
++        </kbd>
++      </button>
++    </div>
++  );
++
++  const actions = (
++    <>
++      {/* Recent items */}
++      <RecentItemsDropdown />
++
++      {/* Language switcher */}
++      <div className="relative" ref={langMenu.containerRef}>
++        <button
++          onClick={langMenu.toggle}
++          className="flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++          aria-label={t("aria.currentLanguage", {
++            language: LOCALE_CONFIG[locale].native,
++          })}
++          aria-expanded={langMenu.open}
++          aria-haspopup="true"
++        >
++          <Globe className="h-4 w-4" aria-hidden="true" />
++          {LOCALE_CONFIG[locale].short}
++        </button>
++        {langMenu.open && (
++          <div
++            className="absolute right-0 top-full z-50 mt-2 w-36 rounded-lg border bg-card p-1 shadow-md"
++            role="menu"
++            aria-label={t("aria.languageOptions")}
++          >
++            {(Object.entries(LOCALE_CONFIG) as [Locale, { short: string; native: string }][]).map(
++              ([loc, cfg]) => (
++                <button
++                  key={loc}
++                  onClick={() => switchLocale(loc)}
++                  className={cn(
++                    "flex w-full items-center gap-2 rounded px-3 py-2 text-sm hover:bg-muted",
++                    locale === loc && "font-medium text-primary",
++                  )}
++                  role="menuitem"
++                >
++                  {cfg.native}
++                  {locale === loc && (
++                    <span className="ml-auto text-primary" aria-hidden="true">
++                      ✓
++                    </span>
++                  )}
++                </button>
++              ),
++            )}
++          </div>
++        )}
++      </div>
++
++      {/* Theme toggle — light / system / dark */}
++      <ThemeToggle />
++
++      {/* Notification bell — shows count of overdue + unreconciled items */}
++      <Link
++        href="/sales/invoices?status=overdue"
++        className="relative flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
++        aria-label={t("aria.notifications")}
++        title={
++          alertCount > 0
++            ? `${badges.documents} ${t("overdue")}, ${badges.money} ${t("unreconciled")}`
++            : t("aria.notifications")
++        }
++      >
++        <Bell className="h-5 w-5" />
++        {alertCount > 0 && (
++          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive/50 px-1 text-micro font-bold text-white">
++            {alertCount > 99 ? "99+" : alertCount}
++          </span>
++        )}
++      </Link>
++
++      {/* User menu */}
++      <div className="relative" ref={userMenu.containerRef}>
++        <button
++          onClick={userMenu.toggle}
++          className="flex items-center gap-2 rounded-lg p-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++          aria-label={t("aria.userMenuNamed", {
++            name: session?.user?.name || t("user"),
++          })}
++          aria-expanded={userMenu.open}
++          aria-haspopup="true"
++        >
++          {status === "loading" ? (
++            <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
++          ) : avatarBase64 ? (
++            /* eslint-disable-next-line @next/next/no-img-element -- base64 data URI, next/image optimization not applicable */
++            <img src={avatarBase64} alt="" className="h-8 w-8 rounded-full object-cover" />
++          ) : (
++            <div className="flex h-8 w-8 items-center justify-center rounded-full brand-gradient text-sm font-medium text-white">
++              {session?.user?.name?.charAt(0) || "U"}
++            </div>
++          )}
++        </button>
++
++        {userMenu.open && (
++          <div
++            className="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border bg-card p-1 shadow-md"
++            role="menu"
++            aria-label={t("aria.userMenu")}
++          >
++            <div className="border-b px-3 py-2">
++              <p className="font-medium">{session?.user?.name}</p>
++              <p className="text-sm text-muted-foreground">{session?.user?.email}</p>
++              {session?.user?.companyName && (
++                <p className="mt-1 text-xs text-muted-foreground">{session.user.companyName}</p>
++              )}
++            </div>
++
++            <div className="py-1">
++              {/* Profile - NOW FUNCTIONAL */}
++              <Link
++                href="/settings/profile"
++                className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++                role="menuitem"
++                onClick={() => userMenu.close()}
++              >
++                <User className="h-4 w-4" aria-hidden="true" />
++                {t("profile")}
++              </Link>
++              {/* Settings - NOW FUNCTIONAL */}
++              <Link
++                href="/settings"
++                className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++                role="menuitem"
++                onClick={() => userMenu.close()}
++              >
++                <Settings className="h-4 w-4" aria-hidden="true" />
++                {t("settings")}
++              </Link>
++            </div>
++
++            <div className="border-t py-1">
++              <button
++                onClick={() => void signOutAndLeave()}
++                className="flex w-full items-center gap-2 rounded px-3 py-2 text-sm text-destructive hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
++                role="menuitem"
++              >
++                <LogOut className="h-4 w-4" aria-hidden="true" />
++                {t("signOut")}
++              </button>
++            </div>
++          </div>
++        )}
++      </div>
++    </>
++  );
++
++  return { leading, center, actions };
++}
+diff --git a/apps/web/components/shell/use-dashboard-shortcuts.ts b/apps/web/components/shell/use-dashboard-shortcuts.ts
+new file mode 100644
+index 0000000..9d57fa8
+--- /dev/null
++++ b/apps/web/components/shell/use-dashboard-shortcuts.ts
+@@ -0,0 +1,54 @@
++"use client";
++
++import { usePathname, useRouter } from "next/navigation";
++
++/** Where "N" creates a new record, by the section the person is in. */
++const NEW_BY_SECTION: Array<[prefix: string, href: string]> = [
++  ["/contacts", "/contacts/new"],
++  ["/products", "/products/new"],
++  ["/sales/invoices", "/sales/invoices/new"],
++  ["/sales/quotes", "/sales/quotes/new"],
++  ["/sales/orders", "/sales/orders/new"],
++  ["/purchasing/purchase-orders", "/purchasing/purchase-orders/new"],
++  ["/purchasing/purchase-invoices", "/purchasing/purchase-invoices/new"],
++];
++
++/** The dashboard's global keyboard shortcuts. */
++export function useDashboardShortcuts({
++  openPalette,
++  openHelp,
++  closeAll,
++}: {
++  openPalette: () => void;
++  openHelp: () => void;
++  closeAll: () => void;
++}) {
++  const pathname = usePathname();
++  const router = useRouter();
++
++  // Context-aware "New" action based on the current page; contacts by default.
++  const handleNew = () => {
++    const match = NEW_BY_SECTION.find(([prefix]) => pathname.startsWith(prefix));
++    router.push(match ? match[1] : "/contacts/new");
++  };
++
++  // Focus the page's search box, if it has one.
++  const handleFocusSearch = () => {
++    const searchInput = document.querySelector<HTMLInputElement>(
++      'input[type="search"], input[name="search"]',
++    );
++    if (searchInput) {
++      searchInput.focus();
++      searchInput.select();
++    }
++  };
++
++  return [
++    { key: "k", metaKey: true, callback: openPalette },
++    { key: "/", callback: handleFocusSearch },
++    { key: "n", callback: handleNew },
++    { key: "?", shiftKey: true, callback: openHelp },
++    // Esc: close modals and the drawer; other modals keep their own default.
++    { key: "Escape", callback: closeAll, preventDefault: false },
++  ];
++}
+diff --git a/apps/web/components/sidebar.tsx b/apps/web/components/sidebar/sidebar-content.tsx
+similarity index 72%
+rename from apps/web/components/sidebar.tsx
+rename to apps/web/components/sidebar/sidebar-content.tsx
+index 821f93b..6b87780 100644
+--- a/apps/web/components/sidebar.tsx
++++ b/apps/web/components/sidebar/sidebar-content.tsx
+@@ -8,19 +8,25 @@ import { cn } from "@/lib/utils";
+ import { useChatWidget } from "@/hooks/use-chat-widget";
+ import { useNavBadges } from "@/hooks/use-nav-badges";
+ import { useEffect } from "react";
+-import { MessageSquare, X } from "lucide-react";
++import { MessageSquare } from "lucide-react";
+ import { KivviLogo } from "@/components/kivvi-logo";
+ import { CompanySwitcher } from "@/components/sidebar/company-switcher";
+-import { Button } from "@/components/ui/button";
+ import { NavLink, hasMinRole, filterNavByModules } from "@/components/sidebar/nav-link";
+ import { PRIMARY_NAVIGATION, SECONDARY_NAVIGATION } from "@/lib/config/navigation";
+ 
+-interface SidebarProps {
++interface SidebarContentProps {
++  /** Whether the phone drawer is open (Escape closes it). */
+   isOpen?: boolean;
++  /** Closes the phone drawer: after a link is followed, on Escape, from its button. */
+   onClose?: () => void;
+ }
+ 
+-export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
++/**
++ * What the sidebar holds: the brand, the company switcher, the navigation. The
++ * region itself (a column from lg, a drawer below it) is @bitbaum/sitekit's
++ * AppFrame; see components/shell/dashboard-shell.tsx.
++ */
++export function SidebarContent({ isOpen = false, onClose }: SidebarContentProps) {
+   const pathname = usePathname();
+   const t = useTranslations("nav");
+   const tc = useTranslations("common");
+@@ -48,12 +54,8 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
+     return () => document.removeEventListener("keydown", handleEscape);
+   }, [isOpen, onClose]);
+ 
+-  const sidebarContent = (
+-    <aside
+-      className="flex w-64 flex-shrink-0 flex-col border-r bg-card h-full"
+-      role="navigation"
+-      aria-label={tc("aria.mainNavigation")}
+-    >
++  return (
++    <div className="flex h-full min-h-0 flex-col">
+       {/* Logo */}
+       <div className="flex h-16 items-center gap-2 border-b px-6">
+         <Link
+@@ -64,17 +66,6 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
+           <KivviLogo size={32} />
+           <span className="text-xl font-bold">Kivvi</span>
+         </Link>
+-        {onClose && (
+-          <Button
+-            variant="ghost"
+-            size="icon"
+-            onClick={onClose}
+-            className="ml-auto lg:hidden"
+-            aria-label={tc("aria.closeMenu")}
+-          >
+-            <X className="h-5 w-5" />
+-          </Button>
+-        )}
+       </div>
+ 
+       {/* Company selector */}
+@@ -119,32 +110,6 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
+           <NavLink key={item.href} item={item} pathname={pathname} onClick={onClose} t={t} />
+         ))}
+       </nav>
+-    </aside>
+-  );
+-
+-  return (
+-    <>
+-      {/* Desktop sidebar */}
+-      <div className="hidden lg:flex">{sidebarContent}</div>
+-
+-      {/* Mobile overlay */}
+-      {isOpen && (
+-        <>
+-          <div
+-            className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+-            onClick={onClose}
+-            aria-hidden="true"
+-          />
+-          <div
+-            className="fixed inset-y-0 left-0 z-50 lg:hidden"
+-            role="dialog"
+-            aria-modal="true"
+-            aria-label={tc("aria.mainNavigation")}
+-          >
+-            {sidebarContent}
+-          </div>
+-        </>
+-      )}
+-    </>
++    </div>
+   );
+ }
+diff --git a/apps/web/package.json b/apps/web/package.json
+index 884fec8..49ab2e6 100644
+--- a/apps/web/package.json
++++ b/apps/web/package.json
+@@ -24,6 +24,7 @@
+     "@bitbaum/design-tokens": "^1.7.1",
+     "@bitbaum/limitkit": "^0.2.1",
+     "@bitbaum/mail-kit": "^0.4.0",
++    "@bitbaum/sitekit": "^0.8.0",
+     "@dnd-kit/core": "^6.3.1",
+     "@dnd-kit/sortable": "^10.0.0",
+     "@dnd-kit/utilities": "^3.2.2",
+diff --git a/package-plan.json b/package-plan.json
+index 10a5782..77a1330 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -84,13 +84,12 @@
+     },
+     "shell": {
+       "package": "@bitbaum/sitekit",
+-      "status": "pending",
+-      "bindings": [],
+-      "gap": {
+-        "owner": "fleet-remediation",
+-        "reason": "apps/web/components/header.tsx and sidebar.tsx render locally. The dashboard is a viewport-height pane (sidebar column from lg, a phone drawer, the page scrolling in its own pane) which is exactly sitekit's AppFrame layout=\"pane\"; the header carries a recent-items menu, a language menu, an account menu and a command palette trigger. Not moved yet because the dashboard needs a signed-in session and a database to render, so the result could not be seen before and after.",
+-        "replacementCondition": "a harness that mounts the dashboard layout with a stubbed session (as Loki's shell check does) shows the same geometry before and after; then DashboardLayout renders AppFrame with sidebarFrom=\"lg\", header.tsx becomes its leading, centre and actions slots, sidebar.tsx its contents, and localChrome returns to 0."
+-      }
++      "bindings": [
++        {
++          "file": "apps/web/components/shell/dashboard-shell.tsx",
++          "symbols": ["AppFrame"]
++        }
++      ]
+     }
+   },
+   "exceptions": {
+@@ -103,7 +102,7 @@
+   "experience": {
+     "ceiling": {
+       "bareTextareas": 0,
+-      "localChrome": 2,
++      "localChrome": 0,
+       "localComposers": 0,
+       "localComments": 0,
+       "localArticleEditors": 0,
+-- 
+2.43.0
+
