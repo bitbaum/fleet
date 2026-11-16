@@ -144,3 +144,8 @@ test('measure finds the wrapper by what it imports', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the wrapper may be spelled textarea.tsx', () => {
+  const user = "import { Textarea } from '@/components/ui/textarea';\nexport const A = () => <Textarea />;\n";
+  assert.deepEqual(classify('src/A.tsx', user, new Set(['Textarea'])), []);
+});

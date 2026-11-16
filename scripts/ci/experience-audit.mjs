@@ -123,7 +123,7 @@ export const pascalName = (file) =>
  * `<Textarea` from such a wrapper has the microphone, so it is not a bare box;
  * the wrapper is judged on its own imports.
  */
-const WRAPPER_FILE = /^(Textarea)\.(tsx|jsx)$/;
+const WRAPPER_FILE = /^(Textarea)\.(tsx|jsx)$/i;
 
 /** What this file counts as, if anything. Pure on (path, source, wrapped). */
 export function classify(path, source, wrapped = new Set()) {
@@ -137,7 +137,7 @@ export function classify(path, source, wrapped = new Set()) {
   // `<Textarea` imported from the app's own wrapper of the package's field is
   // the package's; a raw `<textarea`, or a Textarea from anywhere else, is not.
   const usesWrapper = [...wrapped].some((name) =>
-    new RegExp(`import\\s+(?:${name}|\\{[^}]*\\b${name}\\b[^}]*\\})[^;]*from\\s+['"][^'"]*/${name}['"]`).test(source),
+    new RegExp(`import\\s+(?:${name}|\\{[^}]*\\b${name}\\b[^}]*\\})[^;]*from\\s+['"][^'"]*/${name}['"]`, 'i').test(source),
   );
   const rawBox = /<textarea\b/.test(source) || (/<Textarea\b/.test(source) && !usesWrapper);
   if (rawBox && !chatkit && !writingkit) kinds.push('bareTextareas');
@@ -161,11 +161,12 @@ export function measure(dir) {
   const paths = [...walk(dir)];
   const wrapped = new Set();
   for (const path of paths) {
+    // textarea.tsx and Textarea.tsx are the same component.
     const match = WRAPPER_FILE.exec(basename(path));
     if (!match) continue;
     try {
       const source = readFileSync(join(dir, path), 'utf8');
-      if (imports(source, '@bitbaum/chatkit') || imports(source, '@bitbaum/writingkit')) wrapped.add(match[1]);
+      if (imports(source, '@bitbaum/chatkit') || imports(source, '@bitbaum/writingkit')) wrapped.add('Textarea');
     } catch {
       /* unreadable: not a wrapper */
     }
