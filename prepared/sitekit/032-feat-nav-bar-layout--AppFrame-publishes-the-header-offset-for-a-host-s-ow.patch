@@ -1,7 +1,7 @@
 From 9423fd75f1ada849348896c7beb1d8d62d160e88 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 11:34:27 +0000
-Subject: [PATCH 15/15] AppFrame publishes the header offset for a host's own
+Subject: [PATCH 15/18] AppFrame publishes the header offset for a host's own
  sticky strip
 
 --sk-app-header-offset is the header's height while shown and 0px while

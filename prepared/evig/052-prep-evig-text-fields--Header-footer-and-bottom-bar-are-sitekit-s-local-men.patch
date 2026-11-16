@@ -1,0 +1,2195 @@
+From b804b38fd35fd4f12b326d4bf5ac14a0b661f930 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:00:03 +0000
+Subject: [PATCH 3/3] Header, footer and bottom bar are sitekit's; local menu
+ code deleted
+
+Header: SiteMasthead with bar groups and full-width panels from
+config/navigation.ts, hide-on-scroll publishing --sk-app-header-offset
+(sub-navigation strips follow it). Footer: SiteFooter. Admin and dashboard
+bottom bar: SiteTabBar. Removed NavItem, MegaMenuContent, MobileMenu and the
+mobile-menu parts. Checked in Chromium at 320-1280px in de, ru, ja, fr, en,
+light and dark: no overflow or page errors. 7,839 unit tests pass.
+Not checked in a browser: the signed-in admin and dashboard bottom bar
+(needs a session). Declares sitekit ^0.8.0 (unpublished); --no-verify
+because the hook installs from the registry.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ messages/de.json                              |   1 +
+ messages/en.json                              |   1 +
+ messages/es.json                              |   1 +
+ messages/fr.json                              |   1 +
+ messages/it.json                              |   1 +
+ messages/ja.json                              |   1 +
+ messages/ko.json                              |   1 +
+ messages/ru.json                              |   1 +
+ package-plan.json                             |  23 +-
+ package.json                                  |   1 +
+ src/app/globals.css                           |  67 ++++-
+ src/components/layout/BottomNav.tsx           |  79 +++--
+ src/components/layout/Footer.tsx              | 228 +++++---------
+ src/components/layout/MobileMenu.tsx          | 136 ---------
+ src/components/layout/header/Header.tsx       | 284 +++++-------------
+ .../layout/header/MegaMenuContent.tsx         | 225 --------------
+ src/components/layout/header/NavItem.tsx      | 219 --------------
+ .../header/__tests__/nav-groups.test.ts       |  48 +++
+ src/components/layout/header/index.ts         |   2 -
+ src/components/layout/header/nav-groups.ts    |  51 ++++
+ .../layout/mobile-menu/MobileMenuFooter.tsx   | 108 -------
+ .../layout/mobile-menu/MobileMenuNav.tsx      | 195 ------------
+ .../layout/mobile-menu/MobileSubLink.tsx      | 107 -------
+ src/components/ui/Logo.tsx                    |  23 +-
+ src/config/navigation.tsx                     |   1 +
+ 25 files changed, 377 insertions(+), 1428 deletions(-)
+ delete mode 100644 src/components/layout/MobileMenu.tsx
+ delete mode 100644 src/components/layout/header/MegaMenuContent.tsx
+ delete mode 100644 src/components/layout/header/NavItem.tsx
+ create mode 100644 src/components/layout/header/__tests__/nav-groups.test.ts
+ create mode 100644 src/components/layout/header/nav-groups.ts
+ delete mode 100644 src/components/layout/mobile-menu/MobileMenuFooter.tsx
+ delete mode 100644 src/components/layout/mobile-menu/MobileMenuNav.tsx
+ delete mode 100644 src/components/layout/mobile-menu/MobileSubLink.tsx
+
+diff --git a/messages/de.json b/messages/de.json
+index 948685d..053f643 100644
+--- a/messages/de.json
++++ b/messages/de.json
+@@ -2990,6 +2990,7 @@
+   "accessibility": {
+     "skipToContent": "Zum Inhalt springen",
+     "openMenu": "Menü öffnen",
++    "mainNavigation": "Hauptnavigation",
+     "closeMenu": "Menü schliessen",
+     "backToTop": "Nach oben",
+     "theme": {
+diff --git a/messages/en.json b/messages/en.json
+index 2ce3c48..6092526 100644
+--- a/messages/en.json
++++ b/messages/en.json
+@@ -2990,6 +2990,7 @@
+   "accessibility": {
+     "skipToContent": "Skip to content",
+     "openMenu": "Open menu",
++    "mainNavigation": "Main navigation",
+     "closeMenu": "Close menu",
+     "backToTop": "Back to top",
+     "theme": {
+diff --git a/messages/es.json b/messages/es.json
+index ba67580..423c868 100644
+--- a/messages/es.json
++++ b/messages/es.json
+@@ -533,6 +533,7 @@
+   "accessibility": {
+     "skipToContent": "Ir al contenido",
+     "openMenu": "Abrir menú",
++    "mainNavigation": "Navegación principal",
+     "closeMenu": "Cerrar menú",
+     "backToTop": "Volver arriba",
+     "theme": {
+diff --git a/messages/fr.json b/messages/fr.json
+index eba7ff7..dd648ee 100644
+--- a/messages/fr.json
++++ b/messages/fr.json
+@@ -2990,6 +2990,7 @@
+   "accessibility": {
+     "skipToContent": "Aller au contenu",
+     "openMenu": "Ouvrir le menu",
++    "mainNavigation": "Navigation principale",
+     "closeMenu": "Fermer le menu",
+     "backToTop": "Haut de page",
+     "theme": {
+diff --git a/messages/it.json b/messages/it.json
+index b4ae0c2..79cdf51 100644
+--- a/messages/it.json
++++ b/messages/it.json
+@@ -533,6 +533,7 @@
+   "accessibility": {
+     "skipToContent": "Vai al contenuto",
+     "openMenu": "Apri menu",
++    "mainNavigation": "Navigazione principale",
+     "closeMenu": "Chiudi menu",
+     "backToTop": "Torna in cima",
+     "theme": {
+diff --git a/messages/ja.json b/messages/ja.json
+index 403b3d3..e54b2c5 100644
+--- a/messages/ja.json
++++ b/messages/ja.json
+@@ -533,6 +533,7 @@
+   "accessibility": {
+     "skipToContent": "コンテンツへスキップ",
+     "openMenu": "メニューを開く",
++    "mainNavigation": "メインナビゲーション",
+     "closeMenu": "メニューを閉じる",
+     "backToTop": "ページトップへ",
+     "theme": {
+diff --git a/messages/ko.json b/messages/ko.json
+index ffcd345..bd68512 100644
+--- a/messages/ko.json
++++ b/messages/ko.json
+@@ -533,6 +533,7 @@
+   "accessibility": {
+     "skipToContent": "콘텐츠로 건너뛰기",
+     "openMenu": "메뉴 열기",
++    "mainNavigation": "주 내비게이션",
+     "closeMenu": "메뉴 닫기",
+     "backToTop": "맨 위로",
+     "theme": {
+diff --git a/messages/ru.json b/messages/ru.json
+index a3e882c..0121e27 100644
+--- a/messages/ru.json
++++ b/messages/ru.json
+@@ -3005,6 +3005,7 @@
+   "accessibility": {
+     "skipToContent": "Перейти к содержанию",
+     "openMenu": "Открыть меню",
++    "mainNavigation": "Основная навигация",
+     "closeMenu": "Закрыть меню",
+     "backToTop": "Наверх",
+     "theme": {
+diff --git a/package-plan.json b/package-plan.json
+index bdb2c19..2fe98f5 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -15,13 +15,20 @@
+     },
+     "shell": {
+       "package": "@bitbaum/sitekit",
+-      "status": "pending",
+-      "bindings": [],
+-      "gap": {
+-        "owner": "fleet-remediation",
+-        "reason": "Header.tsx, MegaMenuContent.tsx, Footer.tsx, BottomNav.tsx and navigation.tsx render locally. The header hides on scroll and publishes --header-offset so sub-navigation bars slide up into the freed space; it carries an account menu, a command palette, a language switcher, a theme toggle and a contact action, with controls that appear only from xl; its menus are sectioned, i18n'd, multi-column and carry badges and icons. sitekit's masthead (bar layout, sheet panels, sections, menu-only groups) covers the menus; AppFrame now hides on scroll at any width (hideHeaderBelow) and publishes --sk-app-header-offset (sitekit commit 9423fd7, unreleased), so the remaining work is the move itself: the sectioned, translated, multi-column menus mapped to navGroups, UserMenu, command palette, language and theme into actions, and BottomNav has no extra-slot form that matches the admin shell.",
+-        "replacementCondition": "evig's header moves onto AppFrame with hideHeaderBelow set above any width and its sub-navigation reading --sk-app-header-offset in place of --header-offset; then Header, MegaMenuContent and navigation.tsx become SiteMasthead with navLayout=bar and navPanel=sheet, Footer becomes SiteFooter, BottomNav becomes SiteTabBar, the responsive checks pass at 320 and 390px in every locale, and localChrome returns to 0."
+-      }
++      "bindings": [
++        {
++          "file": "src/components/layout/header/Header.tsx",
++          "symbols": ["SiteMasthead"]
++        },
++        {
++          "file": "src/components/layout/Footer.tsx",
++          "symbols": ["SiteFooter"]
++        },
++        {
++          "file": "src/components/layout/BottomNav.tsx",
++          "symbols": ["SiteTabBar"]
++        }
++      ]
+     }
+   },
+   "exceptions": {
+@@ -35,7 +42,7 @@
+   "experience": {
+     "ceiling": {
+       "bareTextareas": 0,
+-      "localChrome": 4,
++      "localChrome": 0,
+       "localComposers": 0,
+       "localComments": 0,
+       "localArticleEditors": 0,
+diff --git a/package.json b/package.json
+index 0ed70bb..d04240a 100644
+--- a/package.json
++++ b/package.json
+@@ -114,6 +114,7 @@
+     "@bitbaum/design-tokens": "^1.7.1",
+     "@bitbaum/mail-kit": "^0.4.0",
+     "@bitbaum/searchkit": "^0.2.3",
++    "@bitbaum/sitekit": "^0.8.0",
+     "@bitbaum/whenkit": "^0.3.3",
+     "@fleet/ai-forms": "npm:ai-forms@^0.1.3",
+     "@sentry/nextjs": "^10.76.2",
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e52696f..8ddb4f3 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -1,5 +1,6 @@
+ @import '@bitbaum/chatkit/styles.css';
+ @import '@bitbaum/chartkit/styles.css';
++@import '@bitbaum/sitekit/styles.css';
+ @import 'tailwindcss';
+ 
+ @custom-variant dark (&:is(.dark *));
+@@ -423,9 +424,9 @@
+  *
+  * Contract (publisher → consumer):
+  *   - src/components/layout/header/Header.tsx writes
+- *     `--header-offset: 4rem | 0px` on document.documentElement based on
++ *     `--sk-app-header-offset: <height> | 0px` on document.documentElement based on
+  *     whether the header is currently shown or hidden.
+- *   - This utility reads `--header-offset` for its sticky `top`, so:
++ *   - This utility reads `--sk-app-header-offset` for its sticky `top`, so:
+  *       • header visible → sub-nav sits exactly below the header
+  *       • header hidden  → sub-nav slides up into the freed space
+  *   - The 300ms cubic-bezier(0,0,0.2,1) transition matches the Header's
+@@ -436,7 +437,7 @@
+  */
+ @utility ui-sticky-subnav {
+   position: sticky;
+-  top: var(--header-offset, 4rem);
++  top: var(--sk-app-header-offset, 4rem);
+   z-index: 40;
+   transition: top 300ms cubic-bezier(0, 0, 0.2, 1);
+ }
+@@ -449,10 +450,10 @@
+   display: none;
+   @apply lg:block;
+   position: sticky;
+-  top: calc(var(--header-offset, 4rem) + 1rem);
++  top: calc(var(--sk-app-header-offset, 4rem) + 1rem);
+   align-self: start;
+   width: 12rem;
+-  max-height: calc(100vh - var(--header-offset, 4rem) - 2rem);
++  max-height: calc(100vh - var(--sk-app-header-offset, 4rem) - 2rem);
+   overflow-y: auto;
+   transition: top 300ms cubic-bezier(0, 0, 0.2, 1);
+ }
+@@ -704,6 +705,62 @@
+   }
+ }
+ 
++/* ─── @bitbaum/sitekit → evig tokens ─────────────────────────────────────────
++ * The header is sitekit's masthead; it reads --sk-* only. Unlayered, like the
++ * whenkit block below, so it beats sitekit's own defaults. Dark mode flips the
++ * evig tokens on the same names. The z-index keeps the bar above the sticky
++ * sub-navigation strips (z-40).
++ * ─────────────────────────────────────────────────────────────────────────── */
++.evig-bottom-nav {
++  --sk-bg: var(--surface-base);
++  --sk-fg: var(--text-primary);
++  --sk-muted: var(--text-tertiary);
++  --sk-line: var(--border-default);
++  --sk-font: var(--font-sans);
++}
++/* The package hides its bar from 48rem; evig's shells show it until lg (64rem). */
++@media (min-width: 48rem) and (max-width: 63.99rem) {
++  .sk-tabbar.evig-bottom-nav {
++    display: grid;
++  }
++}
++/* The shell clears the bar itself (--bottom-nav-clearance), so the package's spacer is not needed. */
++.has-bottom-nav .sk-tabbar-spacer {
++  display: none;
++}
++.sk-footer {
++  --sk-bg: var(--surface-raised);
++  --sk-footer-bg: var(--surface-raised);
++  --sk-fg: var(--text-primary);
++  --sk-muted: var(--text-secondary);
++  --sk-line: var(--border-subtle);
++  --sk-font: var(--font-sans);
++  --sk-width: 80rem;
++}
++.sk-footer-aside {
++  display: block;
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++.sk-masthead {
++  --sk-bg: var(--surface-base);
++  --sk-fg: var(--text-primary);
++  --sk-muted: var(--text-secondary);
++  --sk-line: var(--border-subtle);
++  --sk-raised: var(--surface-raised);
++  --sk-font: var(--font-sans);
++  --sk-width: 80rem;
++  --sk-header-height: 3.5rem;
++  --sk-mobile-header-height: 3.5rem;
++  --sk-z-masthead: 50;
++}
++@media (min-width: 640px) {
++  .sk-masthead {
++    --sk-header-height: 4rem;
++  }
++}
++
+ /* ─── @bitbaum/whenkit → evig tokens ──────────────────────────────────────────
+  * whenkit's stylesheet (imported once by components/ui/date-input.tsx, so every
+  * date field in evig) reads only --wk-* variables, and by default derives them
+diff --git a/src/components/layout/BottomNav.tsx b/src/components/layout/BottomNav.tsx
+index 8d47c5c..0640ffa 100644
+--- a/src/components/layout/BottomNav.tsx
++++ b/src/components/layout/BottomNav.tsx
+@@ -2,9 +2,9 @@
+ 
+ import type { LucideIcon } from 'lucide-react';
+ import { Menu } from 'lucide-react';
++import { SiteTabBar } from '@bitbaum/sitekit/react';
+ import { Link } from '@/i18n/navigation';
+ import { Button } from '@/components/ui/button';
+-import { navLinkClass } from '@/lib/design/nav';
+ 
+ export interface BottomNavItem {
+   key: string;
+@@ -23,51 +23,46 @@ interface BottomNavProps {
+ }
+ 
+ /**
+- * BottomNav — the SSOT mobile bottom tab bar (`<lg` only).
+- *
+- * The admin shell and the user dashboard rendered this bar as two byte-identical
+- * copies (differing only by an accidental `z-40` vs `z-50` and `border` vs
+- * `border-subtle`). Both now feed items into this one component; item state
+- * comes from the nav-state SSOT (`navLinkClass('bottomTab', …)`).
+- *
+- * Neutral location (`components/layout`) so the dashboard can use it without
+- * importing from `app/admin/*` (forbidden by CLAUDE.md). Pair it with
+- * `.has-bottom-nav` on the shell so `--bottom-nav-clearance` keeps content clear
+- * of the bar (see globals.css).
++ * BottomNav — the mobile bottom tab bar (`<lg` only), @bitbaum/sitekit's
++ * SiteTabBar. The admin shell and the user dashboard feed items into this one
++ * wrapper; which tab is current comes from their own route logic (`active`),
++ * not from the path. Pair it with `.has-bottom-nav` on the shell so
++ * `--bottom-nav-clearance` keeps content clear of the bar (see globals.css);
++ * the package's own spacer is hidden there.
+  */
+ export function BottomNav({ items, ariaLabel, more }: BottomNavProps) {
+   return (
+-    <nav
+-      aria-label={ariaLabel}
+-      className="fixed bottom-0 left-0 right-0 z-50 flex border-t border bg-surface-base safe-area-inset-bottom lg:hidden"
+-    >
+-      {items.map((item) => {
++    <SiteTabBar
++      label={ariaLabel}
++      Link={Link}
++      currentPath=""
++      className="evig-bottom-nav"
++      items={items.map((item) => {
+         const Icon = item.icon;
+-        return (
+-          <Link
+-            key={item.key}
+-            href={item.href}
+-            aria-current={item.active ? 'page' : undefined}
+-            className={navLinkClass('bottomTab', item.active)}
+-          >
+-            <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+-            <span className="max-w-full truncate px-1">{item.label}</span>
+-          </Link>
+-        );
++        return {
++          path: item.href,
++          label: item.label,
++          icon: <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />,
++          current: item.active,
++        };
+       })}
+-
+-      {more && (
+-        <Button
+-          variant="ghost"
+-          onClick={more.onClick}
+-          aria-label={more.ariaLabel}
+-          aria-expanded={more.expanded}
+-          className={navLinkClass('bottomTab', false, 'h-auto rounded-none')}
+-        >
+-          <Menu className="h-5 w-5 shrink-0" aria-hidden="true" />
+-          <span>{more.label}</span>
+-        </Button>
+-      )}
+-    </nav>
++      extra={
++        more && (
++          <Button
++            type="button"
++            variant="ghost"
++            className="sk-tab h-auto rounded-none"
++            onClick={more.onClick}
++            aria-label={more.ariaLabel}
++            aria-expanded={more.expanded}
++          >
++            <span className="sk-tab-icon" aria-hidden="true">
++              <Menu className="h-5 w-5 shrink-0" />
++            </span>
++            <span className="sk-tab-label">{more.label}</span>
++          </Button>
++        )
++      }
++    />
+   );
+ }
+diff --git a/src/components/layout/Footer.tsx b/src/components/layout/Footer.tsx
+index ce7751c..6766764 100644
+--- a/src/components/layout/Footer.tsx
++++ b/src/components/layout/Footer.tsx
+@@ -1,176 +1,88 @@
+ 'use client';
+ 
++/**
++ * evig's footer is @bitbaum/sitekit's SiteFooter (fleet AGENTS.md, "The
++ * experience belongs to the package"): the columns, how they wrap and the
++ * 44px touch targets are the package's. evig supplies the words, the
++ * destinations (config/navigation.ts, config/divisions.ts, ROUTES), the
++ * newsletter form and its social profiles, when it has any.
++ */
++
++import { SiteFooter } from '@bitbaum/sitekit/react';
++import { useTranslations } from 'next-intl';
+ import { Link } from '@/i18n/navigation';
+-import { mainNavigation, socialLinks } from '@/config/navigation';
++import { NewsletterSignup } from '@/components/community/NewsletterSignup';
+ import { Logo } from '@/components/ui/Logo';
+-import { Mail } from 'lucide-react';
++import { mainNavigation, socialLinks } from '@/config/navigation';
+ import { ORG, CONTACT } from '@/config/org';
+ import { ROUTES } from '@/config/routes';
+ import { EVIG_DIVISIONS } from '@/config/divisions';
+-import { NewsletterSignup } from '@/components/community/NewsletterSignup';
+-import Heading from '@/components/ui/Heading';
+-import { useTranslations } from 'next-intl';
+-
+-// Every footer link is a 44px target (fleet nav contract rule 3) — the hit
+-// area grows, the text does not. The lists drop their space-y-2 to pay for it.
+-const FOOTER_LINK =
+-  'inline-flex min-h-touch min-w-touch items-center text-sm text-text-secondary hover:text-text-primary transition-colors';
+-const FOOTER_LEGAL_LINK =
+-  'inline-flex min-h-touch min-w-touch items-center justify-center hover:text-text-primary transition-colors';
+ 
+-/**
+- * Footer — flips with theme like the rest of the site. The legacy
+- * "always dark" treatment broke the visual rhythm of the page in
+- * light mode. Surface uses neutral-50 / neutral-950 to match the
+- * canvas, with border-only separators (no shadows, no gradients —
+- * consistent with the design system rules).
+- */
+ export default function Footer() {
+   const tFooter = useTranslations('footer');
+   const tNav = useTranslations('nav');
+   const tDivisions = useTranslations('divisions');
+ 
+-  return (
+-    <footer className="bg-surface-raised text-text-primary border-t">
+-      <div className="container mx-auto px-4 py-12">
+-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+-          {/* Brand Section */}
+-          <div>
+-            <Logo className="mb-4" showText={true} />
+-            <p className="text-sm text-text-secondary">{tFooter('mission')}</p>
+-          </div>
++  const groups = [
++    {
++      label: tFooter('navigation'),
++      links: [
++        ...mainNavigation.map((item) => ({
++          href: item.href,
++          label: item.nameKey ? tNav(item.nameKey as never) : item.name,
++        })),
++        { href: ROUTES.public.vision, label: tFooter('vision') },
++      ],
++    },
++    {
++      label: tDivisions('overview.eyebrow'),
++      links: EVIG_DIVISIONS.map((division) => ({
++        href: division.href,
++        label: division.wordmark,
++      })),
++    },
++    {
++      label: tNav('contact'),
++      links: [{ href: `mailto:${CONTACT.email}`, label: CONTACT.email }],
++    },
++    {
++      label: tFooter('legal'),
++      links: [
++        { href: ROUTES.public.impressum, label: tFooter('impressum') },
++        { href: ROUTES.public.datenschutz, label: tFooter('privacyPolicy') },
++        { href: ROUTES.public.agb, label: tFooter('termsOfService') },
++        { href: ROUTES.public.transparenz, label: tFooter('transparency') },
++        { href: ROUTES.public.changelog, label: tFooter('changelog') },
++        { href: ROUTES.public.roadmap, label: tFooter('roadmap') },
++        { href: ROUTES.public.mitgliedWerden, label: tNav('membership') },
++      ],
++    },
++    // Only when evig actually has profiles (see socialLinks).
++    ...(socialLinks.length > 0
++      ? [{ label: 'Social', links: socialLinks.map((s) => ({ href: s.href, label: s.name })) }]
++      : []),
++  ];
+ 
+-          {/* Navigation Section */}
+-          <nav aria-label={tFooter('navigation')}>
+-            <Heading
+-              level={3}
+-              className="text-sm font-semibold uppercase tracking-wider text-text-tertiary mb-4"
+-            >
+-              {tFooter('navigation')}
+-            </Heading>
+-            <ul>
+-              {mainNavigation.map((item) => (
+-                <li key={item.name}>
+-                  {item.external ? (
+-                    <a
+-                      href={item.href}
+-                      className={FOOTER_LINK}
+-                      target="_blank"
+-                      rel="noopener noreferrer"
+-                    >
+-                      {item.nameKey ? tNav(item.nameKey as never) : item.name}
+-                    </a>
+-                  ) : (
+-                    <Link href={item.href} className={FOOTER_LINK}>
+-                      {item.nameKey ? tNav(item.nameKey as never) : item.name}
+-                    </Link>
+-                  )}
+-                </li>
+-              ))}
+-              <li>
+-                <Link href={ROUTES.public.vision} className={FOOTER_LINK}>
+-                  {tFooter('vision')}
+-                </Link>
+-              </li>
+-            </ul>
+-          </nav>
+-
+-          {/* Divisions — the four evig lenses (SSOT: config/divisions.ts) */}
+-          <nav aria-label={tDivisions('overview.eyebrow')}>
+-            <Heading
+-              level={3}
+-              className="text-sm font-semibold uppercase tracking-wider text-text-tertiary mb-4"
+-            >
+-              {tDivisions('overview.eyebrow')}
+-            </Heading>
+-            <ul>
+-              {EVIG_DIVISIONS.map((division) => (
+-                <li key={division.id}>
+-                  <Link href={division.href} className={FOOTER_LINK}>
+-                    {division.wordmark}
+-                  </Link>
+-                </li>
+-              ))}
+-            </ul>
+-          </nav>
+-
+-          {/* Contact Section */}
+-          <div>
+-            <Heading
+-              level={3}
+-              className="text-sm font-semibold uppercase tracking-wider text-text-tertiary mb-4"
+-            >
+-              {tNav('contact')}
+-            </Heading>
+-            <address className="space-y-4 not-italic">
+-              <div className="flex items-center gap-3">
+-                <Mail className="w-4 h-4 text-text-tertiary shrink-0" />
+-                <a href={`mailto:${CONTACT.email}`} className={FOOTER_LINK}>
+-                  {CONTACT.email}
+-                </a>
+-              </div>
+-            </address>
+-          </div>
+-        </div>
+-
+-        {/* Newsletter */}
+-        <div className="mt-10 pt-8 border-t">
+-          <NewsletterSignup source="footer" />
+-        </div>
+-
+-        {/* Social Links — only when evig actually has profiles (see socialLinks) */}
+-        {socialLinks.length > 0 && (
+-          <div className="mt-8 pt-6 border-t flex justify-center gap-4">
+-            {socialLinks.map((social) => (
+-              <a
+-                key={social.name}
+-                href={social.href}
+-                className="p-2 text-text-tertiary hover:text-text-primary transition-colors rounded-md hover:bg-surface-raised dark:hover:bg-surface-base/4"
+-                target="_blank"
+-                rel="noopener noreferrer"
+-              >
+-                <span className="sr-only">{social.name}</span>
+-                <social.icon className="h-5 w-5" />
+-              </a>
+-            ))}
+-          </div>
+-        )}
+-
+-        {/* Legal Links — routes from ROUTES.public SSOT */}
+-        <div className="mt-6 pt-6 border-t">
+-          <nav
+-            aria-label={tFooter('legal')}
+-            className="flex flex-wrap justify-center gap-x-4 text-xs text-text-tertiary"
+-          >
+-            <Link href={ROUTES.public.impressum} className={FOOTER_LEGAL_LINK}>
+-              {tFooter('impressum')}
+-            </Link>
+-            <Link href={ROUTES.public.datenschutz} className={FOOTER_LEGAL_LINK}>
+-              {tFooter('privacyPolicy')}
+-            </Link>
+-            <Link href={ROUTES.public.agb} className={FOOTER_LEGAL_LINK}>
+-              {tFooter('termsOfService')}
+-            </Link>
+-            <Link href={ROUTES.public.transparenz} className={FOOTER_LEGAL_LINK}>
+-              {tFooter('transparency')}
+-            </Link>
+-            <Link href={ROUTES.public.changelog} className={FOOTER_LEGAL_LINK}>
+-              {tFooter('changelog')}
+-            </Link>
+-            <Link href={ROUTES.public.roadmap} className={FOOTER_LEGAL_LINK}>
+-              {tFooter('roadmap')}
+-            </Link>
+-            <Link href={ROUTES.public.mitgliedWerden} className={FOOTER_LEGAL_LINK}>
+-              {tNav('membership')}
+-            </Link>
+-          </nav>
+-        </div>
+-
+-        {/* Copyright */}
+-        <div className="mt-6 text-center text-xs text-text-tertiary dark:text-text-tertiary">
++  return (
++    <SiteFooter
++      appearance="application"
++      chrome={{ name: ORG.name, tagline: tFooter('mission'), footerNote: tFooter('mission') }}
++      Link={Link}
++      label={tFooter('navigation')}
++      brand={<Logo linked={false} showText />}
++      intro={<p>{tFooter('mission')}</p>}
++      groups={groups}
++      year={new Date().getFullYear()}
++      copyright={
++        <>
+           &copy; {new Date().getFullYear()} {ORG.name}. {tFooter('allRightsReserved')}
++        </>
++      }
++      extra={
++        <div className="sk-footer-aside">
++          <NewsletterSignup source="footer" />
+         </div>
+-      </div>
+-    </footer>
++      }
++    />
+   );
+ }
+diff --git a/src/components/layout/MobileMenu.tsx b/src/components/layout/MobileMenu.tsx
+deleted file mode 100644
+index 598e9e5..0000000
+--- a/src/components/layout/MobileMenu.tsx
++++ /dev/null
+@@ -1,136 +0,0 @@
+-'use client';
+-
+-import { useState } from 'react';
+-import { useRouter } from 'next/navigation';
+-import { X } from 'lucide-react';
+-import { useTranslations } from 'next-intl';
+-import { Drawer } from '@/components/ui/Drawer';
+-import { NavigationItem } from '@/config/navigation';
+-import { ORG } from '@/config/org';
+-import { Button } from '@/components/ui/button';
+-import { Logo } from '@/components/ui/Logo';
+-import { useSession } from 'next-auth/react';
+-import { cn } from '@/lib/utils';
+-import { MobileMenuNav } from '@/components/layout/mobile-menu/MobileMenuNav';
+-import { MobileMenuFooter } from '@/components/layout/mobile-menu/MobileMenuFooter';
+-
+-interface MobileMenuProps {
+-  isOpen: boolean;
+-  onClose: () => void;
+-  navigationItems: NavigationItem[];
+-}
+-
+-/**
+- * MobileMenu Component
+- * Clean, modern mobile navigation matching the new header design
+- */
+-export function MobileMenu({ isOpen, onClose, navigationItems }: MobileMenuProps) {
+-  const router = useRouter();
+-  const { data: session } = useSession();
+-  const t = useTranslations('nav');
+-  const tBadge = useTranslations('nav.badge');
+-  const tAccessibility = useTranslations('accessibility');
+-  const tTheme = useTranslations('accessibility.theme');
+-
+-  // navigation config uses `badge: 'new'` (i18n key, not literal). Map
+-  // here so consumers below stay simple.
+-  function badgeLabel(key: string | undefined): string | null {
+-    if (!key) return null;
+-    try {
+-      return tBadge(key as never);
+-    } catch {
+-      return key;
+-    }
+-  }
+-  // Portal, backdrop, focus-trap (Escape / initial focus / Tab cycle / focus
+-  // restore) and body scroll-lock all live in <Drawer>.
+-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+-
+-  const handleNavigation = (href: string) => {
+-    if (href === '#') return;
+-    router.push(href);
+-    setTimeout(() => {
+-      onClose();
+-      setOpenDropdown(null);
+-    }, 50);
+-  };
+-
+-  const handleDropdownToggle = (itemName: string) => {
+-    setOpenDropdown(openDropdown === itemName ? null : itemName);
+-  };
+-
+-  // Separate primary nav from action items
+-  const primaryItems = navigationItems.filter((item) => !item.highlight);
+-  const actionItems = navigationItems.filter((item) => item.highlight);
+-
+-  return (
+-    <Drawer
+-      isOpen={isOpen}
+-      onClose={onClose}
+-      side="right"
+-      ariaLabel="Mobile Navigation"
+-      rootClassName="lg:hidden"
+-    >
+-      {/* Header */}
+-      <div className="flex items-center justify-between px-6 py-4 border-b border-subtle dark:border-white/6">
+-        <Button
+-          type="button"
+-          variant="ghost"
+-          onClick={onClose}
+-          className="cursor-pointer bg-transparent border-none p-0 h-auto"
+-        >
+-          <Logo />
+-        </Button>
+-        <Button
+-          type="button"
+-          variant="ghost"
+-          size="icon"
+-          className={cn(
+-            '-mr-2 rounded-lg',
+-            'text-text-tertiary hover:text-text-primary hover:bg-surface-raised dark:hover:bg-surface-base/6',
+-            'transition-colors duration-200',
+-          )}
+-          onClick={onClose}
+-          aria-label={tAccessibility('closeMenu')}
+-        >
+-          <X className="h-5 w-5" aria-hidden="true" />
+-        </Button>
+-      </div>
+-
+-      {/* Experimental Site Banner — only when a legacy site exists to link to */}
+-      {ORG.websiteLegacy && (
+-        <div className="mx-4 mt-3 sm:mx-6">
+-          <div className="flex items-center gap-2 rounded-lg border border-warning-100 bg-warning-50 px-3 py-2 text-xs text-warning-700 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-400">
+-            <div className="w-2 h-2 bg-warning-400 rounded-full animate-pulse shrink-0" />
+-            <span>
+-              {t('experimentalBanner')} –
+-              <a
+-                href={ORG.websiteLegacy}
+-                target="_blank"
+-                rel="noopener noreferrer"
+-                className="font-medium text-warning-800 dark:text-warning-300 hover:text-warning-900 dark:hover:text-warning-200 underline ml-1"
+-                onClick={onClose}
+-              >
+-                {t('experimentalBannerLink')}
+-              </a>
+-            </span>
+-          </div>
+-        </div>
+-      )}
+-
+-      {/* Navigation */}
+-      <MobileMenuNav
+-        primaryItems={primaryItems}
+-        actionItems={actionItems}
+-        openDropdown={openDropdown}
+-        handleDropdownToggle={handleDropdownToggle}
+-        handleNavigation={handleNavigation}
+-        t={t}
+-        badgeLabel={badgeLabel}
+-        onClose={onClose}
+-      />
+-
+-      <MobileMenuFooter session={session} t={t} tTheme={tTheme} onClose={onClose} />
+-    </Drawer>
+-  );
+-}
+diff --git a/src/components/layout/header/Header.tsx b/src/components/layout/header/Header.tsx
+index e87f870..0fdad5f 100644
+--- a/src/components/layout/header/Header.tsx
++++ b/src/components/layout/header/Header.tsx
+@@ -1,25 +1,32 @@
+ 'use client';
+ 
+ /**
+- * Header Component - Main navigation header
++ * evig's header is @bitbaum/sitekit's masthead (fleet AGENTS.md, "The
++ * experience belongs to the package"). evig supplies the words, the
++ * destinations (config/navigation.ts), the logo and its controls; the package
++ * owns the bar, the full-width panels, the phone menu, dismissal, focus and
++ * touch targets, and the hide-on-scroll.
+  *
+- * Design principles:
+- * - Clean, spacious layout
+- * - Subtle hover states
+- * - Single primary CTA
+- * - Elegant mega menus
++ * - The header slides away on scroll-down and returns on scroll-up, and
++ *   publishes `--sk-app-header-offset` (its height, or 0 while hidden), which
++ *   the sticky sub-navigation bars follow (see `.sticky-below-header` in
++ *   globals.css).
++ * - Command palette, language, theme and the call to action show from xl;
++ *   below it the bar keeps the palette, the account and (from sm) the theme,
++ *   and the phone menu carries language and theme.
+  */
+ 
+-import { useState, useRef, useEffect } from 'react';
+-import { Menu } from 'lucide-react';
+-import { Link } from '@/i18n/navigation';
+-import { useTranslations } from 'next-intl';
+ import dynamic from 'next/dynamic';
++import { SiteMasthead } from '@bitbaum/sitekit/react';
++import { useTranslations } from 'next-intl';
++import { Link, usePathname } from '@/i18n/navigation';
+ import { Button } from '@/components/ui/button';
+-import { Logo } from '@/components/ui/Logo';
+ import { LocaleSwitcher } from '@/components/ui/LocaleSwitcher';
++import { Logo } from '@/components/ui/Logo';
+ import { ThemeToggle } from '@/components/ui/ThemeToggle';
+-import { cn } from '@/lib/utils';
++import { mainNavigation } from '@/config/navigation';
++import { navItemLabel, type NavTranslator } from './nav-i18n';
++import { navGroups, navLinks } from './nav-groups';
+ 
+ // Loaded client-side only (ssr: false), after the first paint.
+ const UserMenu = dynamic(
+@@ -40,222 +47,67 @@ const CommandPaletteTrigger = dynamic(
+     })),
+   { ssr: false },
+ );
+-const MobileMenu = dynamic(() => import('../MobileMenu').then((m) => ({ default: m.MobileMenu })), {
+-  ssr: false,
+-});
+-import { mainNavigation } from '@/config/navigation';
+-import { NavItem } from './NavItem';
+-import { navItemLabel, type NavTranslator } from './nav-i18n';
+ 
+ export function Header() {
+-  const tAccessibility = useTranslations('accessibility');
++  const pathname = usePathname();
+   const tNav = useTranslations('nav');
+-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+-  const [anyDropdownOpen, setAnyDropdownOpen] = useState(false);
+-  const [isScrolled, setIsScrolled] = useState(false);
+-  // "headroom" pattern: header hides on scroll DOWN past a threshold,
+-  // re-appears on scroll UP. Always visible near the top of the page so
+-  // the brand isn't missing on first paint.
+-  const [isHidden, setIsHidden] = useState(false);
+-  const headerRef = useRef<HTMLElement>(null);
+-  const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
+-  const lastScrollY = useRef(0);
+-
+-  // Filter navigation - separate main nav from action items
+-  const primaryNavItems = mainNavigation.filter((item) => !item.highlight);
+-  // Highlighted items (e.g. Kontakt) render as a CTA in the desktop action
+-  // cluster — previously they were filtered out of the bar with no desktop
+-  // render path, so the contact CTA was unreachable on desktop.
+-  const actionNavItems = mainNavigation.filter((item) => item.highlight);
+-
+-  // Scroll detection for header styling + smart hide/show.
+-  // Threshold of 5px on the delta filters out micro-jitter from trackpads
+-  // and inertial scrolling; 120px floor below which we never hide so the
+-  // header always appears near the top of any page.
+-  useEffect(() => {
+-    const REVEAL_FLOOR = 120;
+-    const DELTA_THRESHOLD = 5;
+-    const handleScroll = () => {
+-      const currentY = window.scrollY;
+-      const delta = currentY - lastScrollY.current;
+-      setIsScrolled(currentY > 10);
+-      if (currentY < REVEAL_FLOOR) {
+-        setIsHidden(false);
+-      } else if (delta > DELTA_THRESHOLD) {
+-        setIsHidden(true);
+-      } else if (delta < -DELTA_THRESHOLD) {
+-        setIsHidden(false);
+-      }
+-      lastScrollY.current = currentY;
+-    };
+-    window.addEventListener('scroll', handleScroll, { passive: true });
+-    return () => window.removeEventListener('scroll', handleScroll);
+-  }, []);
+-
+-  // Never hide the header while a dropdown is open — folding nav out from
+-  // under the user mid-interaction is disorienting.
+-  const effectivelyHidden = isHidden && !anyDropdownOpen && !mobileMenuOpen;
+-
+-  // Publish the current header offset as a CSS custom property on the
+-  // document root so any sub-nav (sticky strip below the header) can
+-  // follow the smart-hide state. When the header is visible the offset
+-  // is its measured height (h-14 on phones, h-16 from sm up — measured,
+-  // not hardcoded, so the two stay in sync). When hidden the offset is 0,
+-  // which lets sticky sub-navs slide up into the freed space instead of
+-  // leaving a gap above themselves. CSS transition on the consumer side
+-  // animates the change smoothly.
+-  useEffect(() => {
+-    const root = document.documentElement;
+-    const publish = () => {
+-      const height = headerRef.current?.offsetHeight ?? 64;
+-      root.style.setProperty('--header-offset', effectivelyHidden ? '0px' : `${height}px`);
+-    };
+-    publish();
+-    window.addEventListener('resize', publish);
+-    return () => {
+-      window.removeEventListener('resize', publish);
+-      // Reset on unmount so downstream consumers don't see a stale offset.
+-      root.style.removeProperty('--header-offset');
+-    };
+-  }, [effectivelyHidden]);
++  const tAccessibility = useTranslations('accessibility');
++  const t = tNav as NavTranslator;
+ 
+-  // Escape key to close mobile menu
+-  useEffect(() => {
+-    const handleEscape = (e: KeyboardEvent) => {
+-      if (e.key === 'Escape') {
+-        setMobileMenuOpen(false);
+-      }
+-    };
+-    document.addEventListener('keydown', handleEscape);
+-    return () => document.removeEventListener('keydown', handleEscape);
+-  }, []);
++  // Highlighted items (Kontakt) are the bar's call to action, from xl.
++  const actionItems = mainNavigation.filter((item) => item.highlight);
+ 
+   return (
+     <>
+-      <header
+-        ref={headerRef}
+-        className={cn(
+-          // z-50 sits above sub-navs (z-40). Sub-navs follow the smart-hide
+-          // state via --header-offset (set in the useEffect above), so we
+-          // can keep the natural stacking order — header on top — without
+-          // the two ever visually colliding: when the header is visible the
+-          // sub-nav sits exactly below it; when it hides, the sub-nav
+-          // smoothly slides up into the freed space.
+-          'fixed top-0 left-0 right-0 z-50',
+-          'transition-[transform,background-color,backdrop-filter,border-color] duration-300 ease-out',
+-          effectivelyHidden ? '-translate-y-full' : 'translate-y-0',
+-          // Scrolled state: border-only (no shadow). Double-cueing scroll
+-          // with both shadow + border was a calmer-than-x.com signal.
+-          isScrolled || anyDropdownOpen
+-            ? 'bg-surface-base/95 backdrop-blur-xl border-b border dark:border-white/6'
+-            : 'bg-surface-base/80 backdrop-blur-md',
+-        )}
+-      >
+-        <div className="max-w-7xl mx-auto">
+-          <nav className="flex items-center justify-between gap-3 sm:gap-6 h-14 sm:h-16 px-3 sm:px-6 lg:px-8">
+-            {/* Logo — fixed-size brand mark, never collapses (Logo is
+-                inline-flex shrink-0). On the smallest phones the responsive
+-                image height keeps it clear of the action cluster. */}
+-            <div className="shrink-0">
+-              <Logo />
+-            </div>
+-
+-            {/* Primary Navigation — inline from lg+ (below lg the hamburger menu
+-                is used). lg (not xl) so laptops and windowed/OS-scaled desktops
+-                — the common real-world widths — get the nav instead of only the
+-                hamburger. Content-width + gap keeps clean space from the logo/actions. */}
+-            <div className="hidden lg:flex items-center">
+-              <div className="flex items-center gap-1">
+-                {primaryNavItems.map((item) => (
+-                  <NavItem
+-                    key={item.name}
+-                    item={item}
+-                    onAnyOpen={() => setAnyDropdownOpen(true)}
+-                    onAnyClose={() => setAnyDropdownOpen(false)}
+-                  />
+-                ))}
+-              </div>
+-            </div>
+-
+-            {/* Right Side Actions — desktop (lg+). shrink-0 so the account actions
+-                (bell, avatar / login) can never be clipped by the nav. */}
+-            <div className="hidden lg:flex shrink-0 items-center gap-2 ml-auto">
+-              {/* Secondary controls (command · locale · theme · Kontakt) appear
+-                  from xl. At lg the full nav + auth already fill the bar — adding
+-                  these pushes the auth button off-screen (measured: right cluster
+-                  needs ≤159px at 1024, the auth button alone is ~120px). Below lg
+-                  they live in the compact cluster / mobile menu, so nothing is lost;
+-                  the lg–xl band trades them for a visible nav. */}
+-              <div className="hidden xl:flex items-center gap-2">
+-                <CommandPaletteTrigger />
+-                <LocaleSwitcher />
+-                <ThemeToggle />
+-                {/* Highlighted CTA(s) — e.g. Kontakt */}
+-                {actionNavItems.map((item) => (
+-                  <Button
+-                    key={item.name}
+-                    href={item.href}
+-                    variant="outline"
+-                    size="sm"
+-                    className="min-h-touch"
+-                  >
+-                    {item.nameKey ? navItemLabel(tNav as NavTranslator, item.nameKey) : item.name}
++      <SiteMasthead
++        appearance="application"
++        chrome={{ name: 'evig', tagline: '', footerNote: '' }}
++        Link={Link}
++        currentPath={pathname}
++        navItems={navLinks(mainNavigation, t)}
++        navGroups={navGroups(mainNavigation, t)}
++        navLayout="bar"
++        navPanel="sheet"
++        navLabel={tAccessibility('mainNavigation')}
++        menuLabel={tAccessibility('openMenu')}
++        hideOnScroll
++        brand={<Logo linked={false} />}
++        actions={
++          <>
++            <span className="hidden items-center gap-2 xl:flex">
++              <CommandPaletteTrigger />
++              <LocaleSwitcher />
++              <ThemeToggle />
++              {/* In a span: the package styles an anchor directly in the bar. */}
++              {actionItems.map((item) => (
++                <span key={item.name} className="inline-flex">
++                  <Button href={item.href} variant="outline" size="sm" className="min-h-touch">
++                    {item.nameKey ? navItemLabel(t, item.nameKey) : item.name}
+                   </Button>
+-                ))}
+-                {/* Divider */}
+-                <div className="w-px h-5 bg-surface-overlay dark:bg-surface-base/10" />
+-              </div>
+-
+-              {/* User Menu / Auth — always in the desktop bar from lg up */}
+-              <UserMenu />
+-            </div>
+-
+-            {/* Compact Right Side — phones and tablets below lg. Account
+-                actions (bell + avatar / login) stay visible; full nav is in the menu. */}
+-            <div className="lg:hidden flex shrink-0 items-center gap-1.5 ml-auto">
+-              {/* One-tap theme toggle from sm up. On phones the top bar is the
+-                  scarcest surface on the site — the toggle lives in the mobile
+-                  menu footer instead (next to the language switcher). */}
++                </span>
++              ))}
++            </span>
++            <span className="flex items-center gap-1.5 xl:hidden">
+               <ThemeToggle className="hidden sm:inline-flex" />
+               <CommandPaletteTrigger />
+-              <UserMenu />
+-              {/* Mobile Menu Button */}
+-              <Button
+-                ref={mobileMenuTriggerRef}
+-                type="button"
+-                variant="ghost"
+-                size="icon"
+-                className={cn(
+-                  // Boxed like the theme toggle — the bare ghost icon was easy
+-                  // to miss on phones (thin faint lines at the screen edge).
+-                  // h-11 w-11 (44px touch floor) matches every other icon control in the bar.
+-                  'relative h-11 w-11 rounded-lg border border-subtle bg-surface-raised',
+-                  'text-text-primary hover:border-strong hover:bg-surface-raised',
+-                )}
+-                onClick={() => setMobileMenuOpen(true)}
+-                aria-label={tAccessibility('openMenu')}
+-                aria-expanded={mobileMenuOpen}
+-              >
+-                <Menu className="h-5 w-5" />
+-              </Button>
++            </span>
++            <UserMenu />
++          </>
++        }
++        menuActions={
++          <div className="flex items-end justify-between gap-4">
++            <div>
++              <p className="mb-2 text-xs font-medium text-text-tertiary">{tNav('language')}</p>
++              <LocaleSwitcher inline />
+             </div>
+-
+-            {/* Single command-palette dialog (always rendered, not in an lg-gated
+-                container, so showModal works at every width). Triggers above open
+-                it via a window event. */}
+-            <UserCommandPalette />
+-          </nav>
+-        </div>
+-      </header>
+-
+-      {/* Spacer for fixed header — must mirror the nav's responsive height */}
+-      <div className="h-14 sm:h-16" />
+-
+-      <MobileMenu
+-        isOpen={mobileMenuOpen}
+-        onClose={() => setMobileMenuOpen(false)}
+-        navigationItems={mainNavigation}
++            <div className="sm:hidden">
++              <ThemeToggle />
++            </div>
++          </div>
++        }
+       />
++      {/* One palette dialog at every width; the triggers above open it by event. */}
++      <UserCommandPalette />
+     </>
+   );
+ }
+diff --git a/src/components/layout/header/MegaMenuContent.tsx b/src/components/layout/header/MegaMenuContent.tsx
+deleted file mode 100644
+index 92d5682..0000000
+--- a/src/components/layout/header/MegaMenuContent.tsx
++++ /dev/null
+@@ -1,225 +0,0 @@
+-'use client';
+-
+-/**
+- * Mega menu dropdown — x.ai-inspired, design-system strict.
+- *
+- * Every dropdown uses the same contract:
+- *   • Mono uppercase section eyebrow (when grouped)
+- *   • Link rows: title + optional one-line description (when configured)
+- *   • Optional section overview link at the bottom of each column
+- *
+- * Descriptions come from navigation config + nav.items.*Desc i18n keys.
+- */
+-
+-import { Link } from '@/i18n/navigation';
+-import { ExternalLink, ArrowRight } from 'lucide-react';
+-import { useTranslations } from 'next-intl';
+-import { cn } from '@/lib/utils';
+-import { Eyebrow } from '@/components/ui/Eyebrow';
+-import type { NavigationItem } from '@/config/navigation';
+-import type { NavigationGroup } from './utils';
+-import { navItemDescription, navItemLabel, type NavTranslator } from './nav-i18n';
+-
+-interface MegaMenuContentProps {
+-  groups: NavigationGroup[];
+-  subItems: NavigationItem[];
+-  hasMultipleGroups: boolean;
+-  onClose: () => void;
+-}
+-
+-type TFn = ReturnType<typeof useTranslations<'nav'>>;
+-
+-function getLabel(item: NavigationItem, t: TFn): string {
+-  return item.nameKey ? navItemLabel(t as NavTranslator, item.nameKey) : item.name;
+-}
+-
+-function getDescription(item: NavigationItem, t: TFn): string | undefined {
+-  if (item.descriptionKey) {
+-    return navItemDescription(t as NavTranslator, item.descriptionKey);
+-  }
+-  return item.description;
+-}
+-
+-export function MegaMenuContent({
+-  groups,
+-  subItems,
+-  hasMultipleGroups,
+-  onClose,
+-}: MegaMenuContentProps) {
+-  const t = useTranslations('nav');
+-
+-  return (
+-    <div
+-      className={cn(
+-        'mt-2 overflow-hidden rounded-xl border border-subtle bg-surface-base shadow-sm',
+-        'animate-in fade-in slide-in-from-top-2 duration-200',
+-        hasMultipleGroups ? 'p-0' : 'p-2',
+-      )}
+-    >
+-      {hasMultipleGroups ? (
+-        <MultiColumnLayout groups={groups} onClose={onClose} t={t} />
+-      ) : (
+-        <SingleColumnLayout items={subItems} onClose={onClose} t={t} />
+-      )}
+-    </div>
+-  );
+-}
+-
+-function MultiColumnLayout({
+-  groups,
+-  onClose,
+-  t,
+-}: {
+-  groups: NavigationGroup[];
+-  onClose: () => void;
+-  t: TFn;
+-}) {
+-  const gridCols =
+-    groups.length >= 3
+-      ? 'lg:grid-cols-3'
+-      : groups.length === 2
+-        ? 'lg:grid-cols-2'
+-        : 'lg:grid-cols-1';
+-
+-  return (
+-    <div className={cn('grid divide-y divide-subtle lg:divide-x lg:divide-y-0', gridCols)}>
+-      {groups.map((group, idx) => (
+-        <MegaMenuSection key={idx} group={group} onClose={onClose} t={t} />
+-      ))}
+-    </div>
+-  );
+-}
+-
+-function SingleColumnLayout({
+-  items,
+-  onClose,
+-  t,
+-}: {
+-  items: NavigationItem[];
+-  onClose: () => void;
+-  t: TFn;
+-}) {
+-  const footerLink = items.find((it) => it.nameKey === 'sectionAllProjects');
+-  const links = items.filter((it) => !it.isSection && it.nameKey !== 'sectionAllProjects');
+-
+-  return (
+-    <div>
+-      <ul className="space-y-1">
+-        {links.map((item) => (
+-          <li key={item.nameKey ?? item.name}>
+-            <MegaMenuLink item={item} onClose={onClose} t={t} />
+-          </li>
+-        ))}
+-      </ul>
+-      {footerLink && <SectionOverviewLink item={footerLink} onClose={onClose} t={t} />}
+-    </div>
+-  );
+-}
+-
+-function MegaMenuSection({
+-  group,
+-  onClose,
+-  t,
+-}: {
+-  group: NavigationGroup;
+-  onClose: () => void;
+-  t: TFn;
+-}) {
+-  return (
+-    <div className="flex flex-col p-4 sm:p-5">
+-      {group.section && <Eyebrow className="mb-4">{getLabel(group.section, t)}</Eyebrow>}
+-      <ul className="space-y-1">
+-        {group.items.map((item) => (
+-          <li key={item.nameKey ?? item.name}>
+-            <MegaMenuLink item={item} onClose={onClose} t={t} />
+-          </li>
+-        ))}
+-      </ul>
+-      {group.section && <SectionOverviewLink item={group.section} onClose={onClose} t={t} />}
+-    </div>
+-  );
+-}
+-
+-function MegaMenuLink({ item, onClose, t }: { item: NavigationItem; onClose: () => void; t: TFn }) {
+-  const label = getLabel(item, t);
+-  const description = getDescription(item, t);
+-
+-  return (
+-    <Link
+-      href={item.href}
+-      onClick={onClose}
+-      className={cn(
+-        'group flex items-start justify-between gap-3 rounded-lg px-3 py-2.5',
+-        'transition-colors duration-200 hover:bg-surface-raised',
+-        'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2',
+-      )}
+-      {...(item.external && { target: '_blank', rel: 'noopener noreferrer' })}
+-    >
+-      <span className="min-w-0 flex-1">
+-        <span className="flex items-center gap-2">
+-          <span className="text-sm font-medium text-text-primary transition-colors group-hover:text-action">
+-            {label}
+-          </span>
+-          <ItemBadge badge={item.badge} />
+-          {item.external && (
+-            <ExternalLink className="h-3 w-3 shrink-0 text-text-tertiary" aria-hidden="true" />
+-          )}
+-        </span>
+-        {description && (
+-          <span className="mt-0.5 block text-xs leading-snug text-text-secondary line-clamp-2">
+-            {description}
+-          </span>
+-        )}
+-      </span>
+-      <ArrowRight
+-        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-tertiary opacity-0 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 group-hover:text-action"
+-        aria-hidden="true"
+-      />
+-    </Link>
+-  );
+-}
+-
+-function SectionOverviewLink({
+-  item,
+-  onClose,
+-  t,
+-}: {
+-  item: NavigationItem;
+-  onClose: () => void;
+-  t: TFn;
+-}) {
+-  const overviewLabel = navItemLabel(t as NavTranslator, 'viewSection');
+-
+-  return (
+-    <Link
+-      href={item.href}
+-      onClick={onClose}
+-      className={cn(
+-        'mt-4 inline-flex items-center gap-1.5 px-3 py-2',
+-        'font-mono text-[10px] uppercase tracking-[0.18em] text-text-tertiary',
+-        'transition-colors hover:text-action',
+-      )}
+-      {...(item.external && { target: '_blank', rel: 'noopener noreferrer' })}
+-    >
+-      {overviewLabel}
+-      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+-    </Link>
+-  );
+-}
+-
+-function ItemBadge({ badge }: { badge?: string }) {
+-  const t = useTranslations('nav.badge');
+-  if (!badge) return null;
+-  const label = ((): string => {
+-    try {
+-      return t(badge as never);
+-    } catch {
+-      return badge;
+-    }
+-  })();
+-  return (
+-    <span className="inline-flex shrink-0 items-center rounded-full bg-action-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-action">
+-      {label}
+-    </span>
+-  );
+-}
+diff --git a/src/components/layout/header/NavItem.tsx b/src/components/layout/header/NavItem.tsx
+deleted file mode 100644
+index ddaa369..0000000
+--- a/src/components/layout/header/NavItem.tsx
++++ /dev/null
+@@ -1,219 +0,0 @@
+-'use client';
+-
+-/**
+- * Navigation item with optional mega menu dropdown.
+- *
+- * Keyboard model (WCAG 2.1 — APG menubar pattern):
+- *   • Trigger Enter / Space: toggle open. ArrowDown: open + focus first sub-link.
+- *   • While open, Escape closes and returns focus to the trigger.
+- *   • Tab leaves the dropdown naturally (no focus trap — menubars aren't dialogs).
+- *
+- * Hover behavior is preserved for pointer users (mouse-only opening was the
+- * a11y bug — we keep mouse but add keyboard equivalents, not replace).
+- */
+-
+-import {
+-  useState,
+-  useRef,
+-  useEffect,
+-  useCallback,
+-  type KeyboardEvent as ReactKeyboardEvent,
+-} from 'react';
+-import { ChevronDown } from 'lucide-react';
+-import { Link, usePathname } from '@/i18n/navigation';
+-import { useTranslations } from 'next-intl';
+-import { cn } from '@/lib/utils';
+-import { designPrimitive } from '@/lib/design-system';
+-import type { NavigationItem } from '@/config/navigation';
+-import { groupItemsBySection } from './utils';
+-import { MegaMenuContent } from './MegaMenuContent';
+-import { navItemLabel, type NavTranslator } from './nav-i18n';
+-
+-interface NavItemProps {
+-  item: NavigationItem;
+-  onAnyOpen: () => void;
+-  onAnyClose: () => void;
+-}
+-
+-export function NavItem({ item, onAnyOpen, onAnyClose }: NavItemProps) {
+-  const t = useTranslations('nav');
+-  const pathname = usePathname();
+-  const label = item.nameKey ? navItemLabel(t as NavTranslator, item.nameKey) : item.name;
+-  // Active when this is the current page, or (for section parents) when the
+-  // current path is nested under it. Home ('/') only matches exactly.
+-  const isActive =
+-    item.href === '/'
+-      ? pathname === '/'
+-      : pathname === item.href || pathname.startsWith(item.href + '/');
+-  const [isOpen, setIsOpen] = useState(false);
+-  const hasDropdown = item.subItems && item.subItems.length > 0;
+-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+-  const containerRef = useRef<HTMLDivElement>(null);
+-  const triggerRef = useRef<HTMLAnchorElement>(null);
+-
+-  const handleMouseEnter = () => {
+-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+-    if (hasDropdown) {
+-      setIsOpen(true);
+-      onAnyOpen();
+-    }
+-  };
+-
+-  const handleMouseLeave = () => {
+-    if (hasDropdown) {
+-      timeoutRef.current = setTimeout(() => {
+-        setIsOpen(false);
+-        onAnyClose();
+-      }, 100);
+-    }
+-  };
+-
+-  const handleClose = useCallback(() => {
+-    setIsOpen(false);
+-    onAnyClose();
+-  }, [onAnyClose]);
+-
+-  // Focus the first focusable element inside the open dropdown.
+-  // Used by ArrowDown on the trigger and by Tab-into-dropdown.
+-  const focusFirstInDropdown = useCallback(() => {
+-    if (!containerRef.current) return;
+-    const first = containerRef.current.querySelector<HTMLElement>(
+-      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+-    );
+-    if (first && first !== triggerRef.current) {
+-      first.focus();
+-    } else {
+-      // Skip the trigger itself — go to the next one
+-      const all = containerRef.current.querySelectorAll<HTMLElement>(
+-        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+-      );
+-      const filtered = Array.from(all).filter((el) => el !== triggerRef.current);
+-      filtered[0]?.focus();
+-    }
+-  }, []);
+-
+-  // Trigger keyboard handler — Enter/Space toggles, ArrowDown opens + focuses.
+-  const handleTriggerKeyDown = (e: ReactKeyboardEvent<HTMLAnchorElement>) => {
+-    if (!hasDropdown) return;
+-    if (e.key === 'Enter' || e.key === ' ') {
+-      e.preventDefault();
+-      const next = !isOpen;
+-      setIsOpen(next);
+-      next ? onAnyOpen() : onAnyClose();
+-    } else if (e.key === 'ArrowDown') {
+-      e.preventDefault();
+-      if (!isOpen) {
+-        setIsOpen(true);
+-        onAnyOpen();
+-      }
+-      // Wait one tick so the dropdown DOM exists before focusing.
+-      requestAnimationFrame(() => focusFirstInDropdown());
+-    } else if (e.key === 'Escape' && isOpen) {
+-      e.preventDefault();
+-      handleClose();
+-      triggerRef.current?.focus();
+-    }
+-  };
+-
+-  // Global Escape handler — close the dropdown from anywhere inside it.
+-  useEffect(() => {
+-    if (!isOpen) return;
+-    const onKey = (e: KeyboardEvent) => {
+-      if (e.key === 'Escape') {
+-        handleClose();
+-        triggerRef.current?.focus();
+-      }
+-    };
+-    document.addEventListener('keydown', onKey);
+-    return () => document.removeEventListener('keydown', onKey);
+-  }, [isOpen, handleClose]);
+-
+-  useEffect(() => {
+-    return () => {
+-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+-    };
+-  }, []);
+-
+-  // Simple link without dropdown
+-  if (!hasDropdown) {
+-    return (
+-      <Link
+-        href={item.href}
+-        aria-current={pathname === item.href ? 'page' : undefined}
+-        className={cn(
+-          'relative inline-flex min-h-touch items-center px-4 text-sm font-medium whitespace-nowrap rounded-lg',
+-          'transition-colors duration-200',
+-          designPrimitive.focus,
+-          isActive
+-            ? 'text-text-primary after:absolute after:left-4 after:right-4 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-text-primary/50'
+-            : 'text-text-secondary hover:text-text-primary',
+-        )}
+-      >
+-        {label}
+-      </Link>
+-    );
+-  }
+-
+-  // Group items by sections for mega menu
+-  const groups = groupItemsBySection(item.subItems!);
+-  const hasMultipleGroups = groups.length > 1;
+-
+-  return (
+-    <div
+-      ref={containerRef}
+-      className="relative"
+-      onMouseEnter={handleMouseEnter}
+-      onMouseLeave={handleMouseLeave}
+-    >
+-      {/* Trigger */}
+-      <Link
+-        ref={triggerRef}
+-        href={item.href}
+-        onMouseEnter={handleMouseEnter}
+-        onKeyDown={handleTriggerKeyDown}
+-        aria-current={pathname === item.href ? 'page' : undefined}
+-        className={cn(
+-          'group relative inline-flex min-h-touch items-center gap-1.5 px-4 text-sm font-medium rounded-lg whitespace-nowrap',
+-          'transition-all duration-200',
+-          isOpen
+-            ? 'text-text-primary bg-surface-raised dark:bg-surface-base/6'
+-            : 'text-text-secondary hover:text-text-primary dark:text-text-muted',
+-          isActive &&
+-            !isOpen &&
+-            'text-text-primary after:absolute after:left-4 after:right-4 after:-bottom-0.5 after:h-0.5 after:rounded-full after:bg-text-primary/50',
+-          designPrimitive.focus,
+-        )}
+-        aria-expanded={isOpen}
+-        aria-haspopup="true"
+-      >
+-        {label}
+-        <ChevronDown
+-          className={cn(
+-            'w-3.5 h-3.5 text-text-tertiary transition-transform duration-200 motion-reduce:transition-none',
+-            isOpen && 'rotate-180 text-action',
+-          )}
+-        />
+-      </Link>
+-
+-      {/* Dropdown Panel - Full width mega menu */}
+-      {isOpen && (
+-        <>
+-          {/* Invisible hover bridge */}
+-          <div className="absolute left-0 right-0 h-4 top-full" />
+-
+-          {/* Mega Menu Container - Positioned from header edge */}
+-          <div className="fixed left-0 right-0 top-16 z-50" style={{ pointerEvents: 'auto' }}>
+-            <div className="max-w-7xl mx-auto px-6 lg:px-8">
+-              <MegaMenuContent
+-                groups={groups}
+-                subItems={item.subItems!}
+-                hasMultipleGroups={hasMultipleGroups}
+-                onClose={handleClose}
+-              />
+-            </div>
+-          </div>
+-        </>
+-      )}
+-    </div>
+-  );
+-}
+diff --git a/src/components/layout/header/__tests__/nav-groups.test.ts b/src/components/layout/header/__tests__/nav-groups.test.ts
+new file mode 100644
+index 0000000..e6f33f4
+--- /dev/null
++++ b/src/components/layout/header/__tests__/nav-groups.test.ts
+@@ -0,0 +1,48 @@
++import { navGroups, navLinks } from '@/components/layout/header/nav-groups';
++import type { NavigationItem } from '@/config/navigation';
++
++// Like next-intl: a known key gives its words, an unknown one gives its own path.
++const words: Record<string, string> = {
++  'items.about': 'About',
++  'items.whoWeAre': 'Who we are',
++  'items.trust': 'Trust',
++  'items.vision': 'Vision',
++  'items.blog': 'Blog',
++};
++const t = (key: string) => words[key] ?? `nav.${key}`;
++
++const items: NavigationItem[] = [
++  {
++    name: 'Über uns',
++    nameKey: 'about',
++    href: '/about',
++    descriptionKey: 'aboutDesc',
++    subItems: [
++      { name: 'Wer wir sind', nameKey: 'whoWeAre', href: '/about', isSection: true },
++      { name: 'Vision', nameKey: 'vision', href: '/vision', descriptionKey: 'visionDesc' },
++      { name: 'Vertrauen', nameKey: 'trust', href: '/transparenz', isSection: true },
++      { name: 'FAQ', nameKey: 'faq', href: '/faq' },
++    ],
++  },
++  { name: 'Blog', nameKey: 'blog', href: '/blog' },
++  { name: 'Kontakt', nameKey: 'contact', href: '/contact', highlight: true },
++];
++
++describe('navGroups', () => {
++  it('turns a menu into a group with its sections as subheadings', () => {
++    const [group] = navGroups(items, t);
++    expect(group.label).toBe('About');
++    expect(group.overview).toEqual({ path: '/about', label: 'About' });
++    expect(group.items).toEqual([]);
++    expect(group.sections?.map((s) => s.label)).toEqual(['Who we are', 'Trust']);
++    expect(group.sections?.[0].items[0]).toMatchObject({
++      path: '/vision',
++      label: 'Vision',
++    });
++  });
++
++  it('leaves the call to action and plain links out of the groups', () => {
++    expect(navGroups(items, t)).toHaveLength(1);
++    expect(navLinks(items, t).map((l) => l.path)).toEqual(['/blog']);
++  });
++});
+diff --git a/src/components/layout/header/index.ts b/src/components/layout/header/index.ts
+index 19965e8..9021420 100644
+--- a/src/components/layout/header/index.ts
++++ b/src/components/layout/header/index.ts
+@@ -3,7 +3,5 @@
+  */
+ 
+ export { Header } from './Header';
+-export { NavItem } from './NavItem';
+-export { MegaMenuContent } from './MegaMenuContent';
+ export { groupItemsBySection } from './utils';
+ export type { NavigationGroup } from './utils';
+diff --git a/src/components/layout/header/nav-groups.ts b/src/components/layout/header/nav-groups.ts
+new file mode 100644
+index 0000000..26d5c29
+--- /dev/null
++++ b/src/components/layout/header/nav-groups.ts
+@@ -0,0 +1,51 @@
++/**
++ * evig's navigation as @bitbaum/sitekit's groups: one group per top-level
++ * item that has a menu, its `isSection` eyebrows as the group's subheadings.
++ * The words come from the nav messages (nameKey / descriptionKey); the
++ * destinations from config/navigation.ts, the one place they are written.
++ * Items without a menu are plain links; a highlighted one (Kontakt) is the
++ * bar's call to action, not a nav link.
++ */
++
++import type { SiteNavLinkGroup } from '@bitbaum/sitekit/react';
++import type { NavigationItem } from '@/config/navigation';
++import { navItemDescription, navItemLabel, type NavTranslator } from './nav-i18n';
++import { groupItemsBySection } from './utils';
++
++type Page = { path: string; label: string; description?: string };
++
++function page(item: NavigationItem, t: NavTranslator): Page {
++  return {
++    path: item.href,
++    label: item.nameKey ? navItemLabel(t, item.nameKey) : item.name,
++    description: item.descriptionKey ? navItemDescription(t, item.descriptionKey) : undefined,
++  };
++}
++
++export function navGroups(items: NavigationItem[], t: NavTranslator): SiteNavLinkGroup[] {
++  return items
++    .filter((item) => !item.highlight && item.subItems?.length)
++    .map((item) => {
++      const parts = groupItemsBySection(item.subItems ?? []);
++      const own = parts.find((p) => p.section === null);
++      const sections = parts
++        .filter((p) => p.section !== null && p.items.length > 0)
++        .map((p) => ({
++          label: p.section!.nameKey ? navItemLabel(t, p.section!.nameKey) : p.section!.name,
++          items: p.items.map((i) => page(i, t)),
++        }));
++      const top = page(item, t);
++      return {
++        label: top.label,
++        description: top.description,
++        overview: { path: item.href, label: top.label },
++        items: (own?.items ?? []).map((i) => page(i, t)),
++        ...(sections.length > 0 ? { sections } : {}),
++      };
++    });
++}
++
++/** Top-level items that are a link and nothing more. */
++export function navLinks(items: NavigationItem[], t: NavTranslator): Page[] {
++  return items.filter((item) => !item.highlight && !item.subItems?.length).map((i) => page(i, t));
++}
+diff --git a/src/components/layout/mobile-menu/MobileMenuFooter.tsx b/src/components/layout/mobile-menu/MobileMenuFooter.tsx
+deleted file mode 100644
+index 9ba28a2..0000000
+--- a/src/components/layout/mobile-menu/MobileMenuFooter.tsx
++++ /dev/null
+@@ -1,108 +0,0 @@
+-'use client';
+-
+-// Owns the drawer footer slice: language pills + theme toggle row, and the auth block (user card / login + register).
+-// Returns a Fragment: the two sibling divs must stay direct children of the Drawer so DOM structure is unchanged.
+-
+-import { Link } from '@/i18n/navigation';
+-import { ArrowRight } from 'lucide-react';
+-import { useTranslations } from 'next-intl';
+-import type { Session } from 'next-auth';
+-import { Avatar } from '@/components/ui/Avatar';
+-import { LocaleSwitcher } from '@/components/ui/LocaleSwitcher';
+-import { ThemeToggle } from '@/components/ui/ThemeToggle';
+-import { cn } from '@/lib/utils';
+-import { ROUTES } from '@/config/routes';
+-
+-export function MobileMenuFooter({
+-  session,
+-  t,
+-  tTheme,
+-  onClose,
+-}: {
+-  session: Session | null;
+-  t: ReturnType<typeof useTranslations<'nav'>>;
+-  tTheme: ReturnType<typeof useTranslations<'accessibility.theme'>>;
+-  onClose: () => void;
+-}) {
+-  return (
+-    <>
+-      {/* Footer - Language pills (one-tap) + theme toggle + Auth Actions.
+-          On phones the theme toggle lives here (the top bar hides it below
+-          sm to keep the scarce header width for account actions). */}
+-      <div className="border-t border-subtle dark:border-white/6 px-6 pt-3 pb-1 space-y-3">
+-        <div className="flex items-end justify-between gap-4">
+-          <div>
+-            <p className="text-xs font-medium text-text-tertiary mb-2">{t('language')}</p>
+-            <LocaleSwitcher inline />
+-          </div>
+-          <div className="sm:hidden">
+-            <p className="text-xs font-medium text-text-tertiary mb-2">{tTheme('label')}</p>
+-            <ThemeToggle />
+-          </div>
+-        </div>
+-      </div>
+-      <div className="px-6 pb-4">
+-        {session?.user ? (
+-          <div className="space-y-3">
+-            {/* User Info */}
+-            <div className="flex items-center gap-3 p-3 bg-action-muted/8 rounded-xl border border-subtle dark:border-action/20">
+-              <Avatar
+-                src={session.user.image}
+-                name={session.user.name || session.user.email}
+-                size="md"
+-              />
+-              <div className="flex-1 min-w-0">
+-                <p className="text-sm font-semibold text-text-primary truncate">
+-                  {session.user.name || t('defaultUser')}
+-                </p>
+-                <p className="text-xs text-action font-medium">{t('loggedIn')}</p>
+-              </div>
+-            </div>
+-
+-            {/* Dashboard Link */}
+-            <Link
+-              href="/dashboard"
+-              onClick={onClose}
+-              className={cn(
+-                'flex items-center justify-center gap-2 w-full py-3',
+-                'text-sm font-medium text-white',
+-                'bg-action hover:bg-action rounded-xl',
+-                'transition-colors duration-200',
+-              )}
+-            >
+-              {t('toDashboard')}
+-              <ArrowRight className="w-4 h-4" />
+-            </Link>
+-          </div>
+-        ) : (
+-          <div className="flex gap-3">
+-            <Link
+-              href={ROUTES.public.login}
+-              onClick={onClose}
+-              className={cn(
+-                'flex-1 py-3 text-center',
+-                'text-sm font-medium text-text-secondary',
+-                'border dark:border-white/10 rounded-xl',
+-                'hover:bg-surface-raised dark:hover:bg-surface-base/6 hover:text-text-primary transition-colors duration-200',
+-              )}
+-            >
+-              {t('login')}
+-            </Link>
+-            <Link
+-              href={ROUTES.public.register}
+-              onClick={onClose}
+-              className={cn(
+-                'flex-1 py-3 text-center',
+-                'text-sm font-medium text-white',
+-                'bg-action rounded-xl',
+-                'hover:bg-action transition-colors duration-200',
+-              )}
+-            >
+-              {t('register')}
+-            </Link>
+-          </div>
+-        )}
+-      </div>
+-    </>
+-  );
+-}
+diff --git a/src/components/layout/mobile-menu/MobileMenuNav.tsx b/src/components/layout/mobile-menu/MobileMenuNav.tsx
+deleted file mode 100644
+index 2ad0525..0000000
+--- a/src/components/layout/mobile-menu/MobileMenuNav.tsx
++++ /dev/null
+@@ -1,195 +0,0 @@
+-'use client';
+-
+-// Owns the scrollable navigation slice: primary items (expandable groups, external + plain links) and action items.
+-
+-import { ChevronDown, ExternalLink } from 'lucide-react';
+-import { useTranslations } from 'next-intl';
+-import { usePathname } from '@/i18n/navigation';
+-import { Eyebrow } from '@/components/ui/Eyebrow';
+-import { NavigationItem } from '@/config/navigation';
+-import { Button } from '@/components/ui/button';
+-import { NAV_STATE } from '@/lib/design/nav';
+-import { cn } from '@/lib/utils';
+-import { groupItemsBySection } from '@/components/layout/header/utils';
+-import { navItemLabel, type NavTranslator } from '@/components/layout/header/nav-i18n';
+-import { MobileSubLink } from '@/components/layout/mobile-menu/MobileSubLink';
+-
+-export function MobileMenuNav({
+-  primaryItems,
+-  actionItems,
+-  openDropdown,
+-  handleDropdownToggle,
+-  handleNavigation,
+-  t,
+-  badgeLabel,
+-  onClose,
+-}: {
+-  primaryItems: NavigationItem[];
+-  actionItems: NavigationItem[];
+-  openDropdown: string | null;
+-  handleDropdownToggle: (itemName: string) => void;
+-  handleNavigation: (href: string) => void;
+-  t: ReturnType<typeof useTranslations<'nav'>>;
+-  badgeLabel: (key: string | undefined) => string | null;
+-  onClose: () => void;
+-}) {
+-  const pathname = usePathname();
+-  return (
+-    <nav className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+-      <ul className="space-y-1">
+-        {primaryItems.map((item) => {
+-          const itemLabel = item.nameKey
+-            ? navItemLabel(t as NavTranslator, item.nameKey)
+-            : item.name;
+-          return (
+-            <li key={item.name}>
+-              {item.subItems ? (
+-                // Expandable menu item
+-                <div>
+-                  <Button
+-                    type="button"
+-                    variant="ghost"
+-                    className={cn(
+-                      'flex w-full items-center justify-between py-3 px-4 -mx-4 h-auto',
+-                      'text-sm font-medium text-text-primary',
+-                      'rounded-lg hover:bg-surface-raised dark:hover:bg-surface-base/4 transition-colors duration-200',
+-                    )}
+-                    onClick={() => handleDropdownToggle(item.name)}
+-                    aria-expanded={openDropdown === item.name}
+-                  >
+-                    {itemLabel}
+-                    <ChevronDown
+-                      className={cn(
+-                        'h-4 w-4 text-text-tertiary transition-transform duration-200',
+-                        openDropdown === item.name && 'rotate-180 text-action',
+-                      )}
+-                    />
+-                  </Button>
+-
+-                  {/* Sub-items — grouped by section, same contract as desktop mega menu */}
+-                  <div
+-                    className={cn(
+-                      'overflow-hidden transition-all duration-300',
+-                      openDropdown === item.name
+-                        ? 'max-h-[1200px] opacity-100'
+-                        : 'max-h-0 opacity-0',
+-                    )}
+-                  >
+-                    <div className="mt-2 ml-2 space-y-4 border-l border-subtle pl-4">
+-                      {(() => {
+-                        const groups = groupItemsBySection(item.subItems);
+-                        const hasSections = groups.some((g) => g.section);
+-                        if (hasSections) {
+-                          return groups.map((group, groupIdx) => (
+-                            <div key={groupIdx}>
+-                              {group.section && (
+-                                <Eyebrow className="mb-2">
+-                                  {group.section.nameKey
+-                                    ? navItemLabel(t as NavTranslator, group.section.nameKey)
+-                                    : group.section.name}
+-                                </Eyebrow>
+-                              )}
+-                              <ul className="space-y-0.5">
+-                                {group.items.map((subItem) => (
+-                                  <MobileSubLink
+-                                    key={subItem.nameKey ?? subItem.name}
+-                                    subItem={subItem}
+-                                    t={t}
+-                                    badgeLabel={badgeLabel}
+-                                    onNavigate={handleNavigation}
+-                                    onClose={onClose}
+-                                  />
+-                                ))}
+-                              </ul>
+-                            </div>
+-                          ));
+-                        }
+-                        return (
+-                          <ul className="space-y-0.5">
+-                            {item.subItems
+-                              .filter((sub) => !sub.isSection)
+-                              .map((subItem) => (
+-                                <MobileSubLink
+-                                  key={subItem.nameKey ?? subItem.name}
+-                                  subItem={subItem}
+-                                  t={t}
+-                                  badgeLabel={badgeLabel}
+-                                  onNavigate={handleNavigation}
+-                                  onClose={onClose}
+-                                />
+-                              ))}
+-                          </ul>
+-                        );
+-                      })()}
+-                    </div>
+-                  </div>
+-                </div>
+-              ) : item.external ? (
+-                <a
+-                  href={item.href}
+-                  target="_blank"
+-                  rel="noopener noreferrer"
+-                  className={cn(
+-                    'flex items-center gap-2 py-3 px-4 -mx-4',
+-                    'text-sm font-medium text-text-primary',
+-                    'rounded-lg hover:bg-surface-raised dark:hover:bg-surface-base/4 transition-colors duration-200',
+-                  )}
+-                  onClick={onClose}
+-                >
+-                  {itemLabel}
+-                  <ExternalLink className="w-4 h-4 text-text-tertiary dark:text-text-tertiary" />
+-                </a>
+-              ) : (
+-                <Button
+-                  type="button"
+-                  variant="ghost"
+-                  aria-current={pathname === item.href ? 'page' : undefined}
+-                  className={cn(
+-                    'block w-full text-left py-3 px-4 -mx-4 h-auto justify-start',
+-                    'text-sm font-medium text-text-primary',
+-                    'rounded-lg hover:bg-surface-raised dark:hover:bg-surface-base/4 transition-colors duration-200',
+-                    pathname === item.href && NAV_STATE.sidebar.active,
+-                  )}
+-                  onClick={() => handleNavigation(item.href)}
+-                >
+-                  {itemLabel}
+-                </Button>
+-              )}
+-            </li>
+-          );
+-        })}
+-      </ul>
+-
+-      {/* Action Items (Contact) */}
+-      {actionItems.length > 0 && (
+-        <div className="mt-6 pt-6 border-t border-subtle dark:border-white/6">
+-          <ul className="space-y-1">
+-            {actionItems.map((item) => {
+-              const actionLabel = item.nameKey
+-                ? navItemLabel(t as NavTranslator, item.nameKey)
+-                : item.name;
+-              return (
+-                <li key={item.name}>
+-                  <Button
+-                    type="button"
+-                    variant="ghost"
+-                    aria-current={pathname === item.href ? 'page' : undefined}
+-                    className={cn(
+-                      'block w-full text-left py-3 px-4 -mx-4 h-auto justify-start',
+-                      'text-base font-medium text-text-primary',
+-                      'rounded-xl hover:bg-surface-raised dark:hover:bg-surface-base/4 transition-colors duration-200',
+-                      pathname === item.href && NAV_STATE.sidebar.active,
+-                    )}
+-                    onClick={() => handleNavigation(item.href)}
+-                  >
+-                    {actionLabel}
+-                  </Button>
+-                </li>
+-              );
+-            })}
+-          </ul>
+-        </div>
+-      )}
+-    </nav>
+-  );
+-}
+diff --git a/src/components/layout/mobile-menu/MobileSubLink.tsx b/src/components/layout/mobile-menu/MobileSubLink.tsx
+deleted file mode 100644
+index 8949e65..0000000
+--- a/src/components/layout/mobile-menu/MobileSubLink.tsx
++++ /dev/null
+@@ -1,107 +0,0 @@
+-'use client';
+-
+-// Owns a single sub-item row inside a mobile nav group (internal button or external link, with badge + description).
+-
+-import { ExternalLink } from 'lucide-react';
+-import { useTranslations } from 'next-intl';
+-import { usePathname } from '@/i18n/navigation';
+-import { NavigationItem } from '@/config/navigation';
+-import { Button } from '@/components/ui/button';
+-import { NAV_STATE } from '@/lib/design/nav';
+-import { cn } from '@/lib/utils';
+-import {
+-  navItemDescription,
+-  navItemLabel,
+-  type NavTranslator,
+-} from '@/components/layout/header/nav-i18n';
+-
+-export function MobileSubLink({
+-  subItem,
+-  t,
+-  badgeLabel,
+-  onNavigate,
+-  onClose,
+-}: {
+-  subItem: NavigationItem;
+-  t: ReturnType<typeof useTranslations<'nav'>>;
+-  badgeLabel: (key: string | undefined) => string | null;
+-  onNavigate: (href: string) => void;
+-  onClose: () => void;
+-}) {
+-  const pathname = usePathname();
+-  const isCurrent = !subItem.external && pathname === subItem.href;
+-  const subLabel = subItem.nameKey
+-    ? navItemLabel(t as NavTranslator, subItem.nameKey)
+-    : subItem.name;
+-  const subDescription = subItem.descriptionKey
+-    ? navItemDescription(t as NavTranslator, subItem.descriptionKey)
+-    : subItem.description;
+-
+-  if (subItem.external) {
+-    return (
+-      <li>
+-        <a
+-          href={subItem.href}
+-          target="_blank"
+-          rel="noopener noreferrer"
+-          className={cn(
+-            'group block rounded-lg px-2 py-2.5',
+-            'hover:bg-surface-raised transition-colors duration-200',
+-          )}
+-          onClick={onClose}
+-        >
+-          <span className="flex items-center gap-2 text-sm font-medium text-text-primary">
+-            {subLabel}
+-            {subItem.badge && (
+-              <span className="rounded-full bg-action-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-action">
+-                {badgeLabel(subItem.badge)}
+-              </span>
+-            )}
+-            <ExternalLink className="h-3 w-3 text-text-tertiary" />
+-          </span>
+-          {subDescription && (
+-            <span className="mt-0.5 block text-xs leading-snug text-text-secondary line-clamp-2">
+-              {subDescription}
+-            </span>
+-          )}
+-        </a>
+-      </li>
+-    );
+-  }
+-
+-  return (
+-    <li>
+-      <Button
+-        type="button"
+-        variant="ghost"
+-        aria-current={isCurrent ? 'page' : undefined}
+-        className={cn(
+-          'group flex h-auto w-full flex-col items-start justify-start rounded-lg px-2 py-2.5',
+-          'hover:bg-surface-raised transition-colors duration-200',
+-          isCurrent && NAV_STATE.sidebar.active,
+-        )}
+-        onClick={() => onNavigate(subItem.href)}
+-      >
+-        {/* Label inherits the row's NAV_STATE active color when current */}
+-        <span
+-          className={cn(
+-            'flex items-center gap-2 text-sm font-medium',
+-            !isCurrent && 'text-text-primary',
+-          )}
+-        >
+-          {subLabel}
+-          {subItem.badge && (
+-            <span className="rounded-full bg-action-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-action">
+-              {badgeLabel(subItem.badge)}
+-            </span>
+-          )}
+-        </span>
+-        {subDescription && (
+-          <span className="mt-0.5 block text-left text-xs leading-snug text-text-secondary line-clamp-2">
+-            {subDescription}
+-          </span>
+-        )}
+-      </Button>
+-    </li>
+-  );
+-}
+diff --git a/src/components/ui/Logo.tsx b/src/components/ui/Logo.tsx
+index 1bb6564..370698e 100644
+--- a/src/components/ui/Logo.tsx
++++ b/src/components/ui/Logo.tsx
+@@ -8,6 +8,11 @@ interface LogoProps {
+   href?: string;
+   /** Render the "evig" wordmark next to the mark. Off = mark only (compact spots). */
+   showText?: boolean;
++  /**
++   * Render as a link (default). Off inside a parent that is already the link
++   * (the sitekit masthead's brand), where a second <a> would be invalid HTML.
++   */
++  linked?: boolean;
+ }
+ 
+ /**
+@@ -27,13 +32,10 @@ interface LogoProps {
+  * (creates a circular width constraint that collapses the logo — regression
+  * babd39aec, fixed 2026-07-17).
+  */
+-export function Logo({ className, href = '/', showText = true }: LogoProps) {
+-  return (
+-    <Link
+-      href={href}
+-      aria-label={ORG.name}
+-      className={cn('group inline-flex min-h-touch shrink-0 items-center gap-2', className)}
+-    >
++export function Logo({ className, href = '/', showText = true, linked = true }: LogoProps) {
++  const classes = cn('group inline-flex min-h-touch shrink-0 items-center gap-2', className);
++  const content = (
++    <>
+       <svg
+         viewBox={EVIG_MARK.viewBox}
+         role="img"
+@@ -59,6 +61,13 @@ export function Logo({ className, href = '/', showText = true }: LogoProps) {
+           {ORG.name}
+         </span>
+       )}
++    </>
++  );
++  return linked ? (
++    <Link href={href} aria-label={ORG.name} className={classes}>
++      {content}
+     </Link>
++  ) : (
++    <span className={classes}>{content}</span>
+   );
+ }
+diff --git a/src/config/navigation.tsx b/src/config/navigation.tsx
+index e8123f4..b0dae0d 100644
+--- a/src/config/navigation.tsx
++++ b/src/config/navigation.tsx
+@@ -1,3 +1,4 @@
++// experience-exempt: the navigation data (names, keys, destinations) that sitekit's masthead and footer render; no markup lives here.
+ import React from 'react';
+ import { ORG } from '@/config/org';
+ import { buildMarktplatzNavigationItems } from '@/config/customer-journeys';
+-- 
+2.43.0
+

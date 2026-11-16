@@ -1,7 +1,7 @@
 From bd5624f42639780deac66347b349faa688aa4e46 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 07:57:45 +0000
-Subject: [PATCH 10/15] feat(shell): nav slot, page and sidebar attributes;
+Subject: [PATCH 10/18] feat(shell): nav slot, page and sidebar attributes;
  focus keeps the header; closed drawer out of tab order
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

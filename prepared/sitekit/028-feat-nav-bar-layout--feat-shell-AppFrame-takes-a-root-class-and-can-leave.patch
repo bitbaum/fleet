@@ -1,7 +1,7 @@
 From 48724d386a593456c9d13a4c97aff4bf22832454 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 08:12:09 +0000
-Subject: [PATCH 11/15] feat(shell): AppFrame takes a root class and can leave
+Subject: [PATCH 11/18] feat(shell): AppFrame takes a root class and can leave
  the skip link to the host
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

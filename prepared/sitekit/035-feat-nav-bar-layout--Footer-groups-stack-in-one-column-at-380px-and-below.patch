@@ -1,0 +1,45 @@
+From b6a14466fe5efe51f7cd8a2c9f64aab81187aadc Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:54:49 +0000
+Subject: [PATCH 18/18] Footer groups stack in one column at 380px and below
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md | 1 +
+ styles.css   | 7 +++++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e75a060..d4f2462 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,7 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- Footer link groups stack in one column at 380px and below, so a long word is never cut or clipped in a 140px column.
+ - `SiteTabBar` item `current`: the host's own answer to which tab is current, for sections that are not path prefixes.
+ - `SiteMasthead` `hideOnScroll`: the masthead slides away on scroll-down and returns on scroll-up at every width (never while a menu is open or focus is inside), and publishes `--sk-app-header-offset`.
+ - `AppFrame` publishes `--sk-app-header-offset` on `<html>`: the header's height while it shows, `0px` while it is hidden on scroll, so a host's own sticky strip can follow it.
+diff --git a/styles.css b/styles.css
+index 93af075..fcddbf7 100644
+--- a/styles.css
++++ b/styles.css
+@@ -390,6 +390,13 @@ html[data-sk-header-hidden='true']
+     gap: 1.5rem;
+   }
+ }
++/* Two columns of ~140px cannot hold a long word (Russian «конфиденциальности»,
++   German «Datenschutzerklärung»): on the narrowest phones the groups stack. */
++@media (max-width: 380px) {
++  .sk-footer-top > nav.sk-footer-groups {
++    grid-template-columns: minmax(0, 1fr);
++  }
++}
+ /* Mobile bottom tab bar (SiteTabBar). Hidden from --sk-tabbar-breakpoint up.
+    One row of equal cells; the current one carries a short rule above its icon
+    and the full text colour, so the active state reads without a fill. */
+-- 
+2.43.0
+

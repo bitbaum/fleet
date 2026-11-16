@@ -1,0 +1,80 @@
+From 61e4ae409626e7fb214ce2a5d710c005c7b7da32 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:52:23 +0000
+Subject: [PATCH 17/18] SiteTabBar item current: the host decides which tab is
+ current
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md             |  1 +
+ src/react/SiteTabBar.tsx |  8 +++++++-
+ test/tabbar.test.js      | 14 ++++++++++++++
+ 3 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 2be7314..e75a060 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,7 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- `SiteTabBar` item `current`: the host's own answer to which tab is current, for sections that are not path prefixes.
+ - `SiteMasthead` `hideOnScroll`: the masthead slides away on scroll-down and returns on scroll-up at every width (never while a menu is open or focus is inside), and publishes `--sk-app-header-offset`.
+ - `AppFrame` publishes `--sk-app-header-offset` on `<html>`: the header's height while it shows, `0px` while it is hidden on scroll, so a host's own sticky strip can follow it.
+ 
+diff --git a/src/react/SiteTabBar.tsx b/src/react/SiteTabBar.tsx
+index 73554c1..0d3fdca 100644
+--- a/src/react/SiteTabBar.tsx
++++ b/src/react/SiteTabBar.tsx
+@@ -17,6 +17,12 @@ export interface SiteTabItem {
+   label: string;
+   /** Decorative glyph or SVG; hidden from assistive tech. */
+   icon: ReactNode;
++  /**
++   * The host's own answer to "is this the current page", for an app whose
++   * sections are not path prefixes. Default: `path` is `currentPath` or a
++   * parent of it.
++   */
++  current?: boolean;
+ }
+ 
+ interface Props {
+@@ -64,7 +70,7 @@ export function SiteTabBar({
+         aria-label={label}
+       >
+         {items.slice(0, extra ? 4 : 5).map((item) => {
+-          const current = isCurrent(item.path, currentPath);
++          const current = item.current ?? isCurrent(item.path, currentPath);
+           return (
+             <Link
+               key={item.path}
+diff --git a/test/tabbar.test.js b/test/tabbar.test.js
+index 52819df..330906e 100644
+--- a/test/tabbar.test.js
++++ b/test/tabbar.test.js
+@@ -22,6 +22,20 @@ test('tab bar marks the current section, including nested paths', () => {
+   assert.equal((html.match(/sk-tab"/g) || []).length, 3);
+ });
+ 
++test('a host that decides the current tab itself is believed over the path', () => {
++  const html = renderToStaticMarkup(
++    h(SiteTabBar, {
++      currentPath: 'admin/users',
++      items: [
++        { path: 'admin', label: 'Overview', icon: '◎', current: false },
++        { path: 'admin/users', label: 'Users', icon: '★', current: true },
++      ],
++    }),
++  );
++  assert.match(html, /href="\/admin\/users" aria-current="page"/);
++  assert.doesNotMatch(html, /href="\/admin" aria-current/);
++});
++
+ test('SiteIcon draws every named icon on currentColor and hides it from assistive tech', async () => {
+   const { SiteIcon, SITE_ICON_NAMES } = await import('@bitbaum/sitekit/react');
+   assert.ok(SITE_ICON_NAMES.includes('write'));
+-- 
+2.43.0
+

@@ -1,0 +1,292 @@
+From ac8644edf76001ea51bae57c41f0f9b6b6af387d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:38:00 +0000
+Subject: [PATCH 16/18] SiteMasthead hideOnScroll: slides away at every width
+ and publishes the offset
+
+Real-browser test at 390 and 1280px; never hidden while a menu is open or
+focus is inside. For evig, whose header hides at every width.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                       |  1 +
+ README.md                          |  6 ++-
+ src/react/MastheadState.tsx        | 50 ++++++++++++++++++--
+ src/react/SiteChrome.tsx           | 17 ++++++-
+ styles.css                         | 14 ++++++
+ test/masthead-hide-browser.test.js | 74 ++++++++++++++++++++++++++++++
+ 6 files changed, 155 insertions(+), 7 deletions(-)
+ create mode 100644 test/masthead-hide-browser.test.js
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index fc38edb..2be7314 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,7 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- `SiteMasthead` `hideOnScroll`: the masthead slides away on scroll-down and returns on scroll-up at every width (never while a menu is open or focus is inside), and publishes `--sk-app-header-offset`.
+ - `AppFrame` publishes `--sk-app-header-offset` on `<html>`: the header's height while it shows, `0px` while it is hidden on scroll, so a host's own sticky strip can follow it.
+ 
+ - `AppFrame` `layout="pane"`: the frame is the viewport's height, the sidebar a full-height column, the header on the page column, and the page scrolls in its own pane (chat- and terminal-shaped apps). `sidebarFrom="md"` makes the sidebar a column from 768px. `brand` is optional (a sidebar that carries the brand). `SiteTabBar` `extra`: one more cell that is not a page (a "More" button); `className` and `navProps` for the host's look and data attributes. `AppFrame` `sidebarClassName`; its `center` shows at every width (the host hides what it shows only on some), centred and at most 28rem unless `--sk-app-center-margin` / `--sk-app-center-max` say otherwise.
+diff --git a/README.md b/README.md
+index 5ce43f7..cf31401 100644
+--- a/README.md
++++ b/README.md
+@@ -164,7 +164,11 @@ links in the middle, its `feature` (a page with `image`, `kicker`, `label`,
+ `description`) on the right. The phone menu fills the screen under the bar and
+ repeats `menuActions`. `overPhoto` makes the masthead transparent over a page's
+ photograph until the reader scrolls or opens a menu; `overPhotoClass` is the
+-theme class the host's tokens need while it is over the picture.
++theme class the host's tokens need while it is over the picture. `hideOnScroll`
++slides the masthead away on scroll-down and back on scroll-up at every width
++(never while a menu is open or focus is inside) and publishes
++`--sk-app-header-offset` on `<html>`, for a sticky strip of the host's own to
++follow with `top: var(--sk-app-header-offset)`.
+ 
+ ## Application frame (sidebar apps)
+ 
+diff --git a/src/react/MastheadState.tsx b/src/react/MastheadState.tsx
+index 3951892..7ec28a4 100644
+--- a/src/react/MastheadState.tsx
++++ b/src/react/MastheadState.tsx
+@@ -5,6 +5,9 @@
+  * reader has scrolled past the top or a menu is open. Over a photograph the
+  * masthead is transparent until then; the host's `overPhotoClass` (a theme
+  * class its tokens need to read on the picture) is removed at the same moment.
++ * With `hideOnScroll` it also slides away on scroll-down and returns on
++ * scroll-up (at every width), publishing `data-sk-header-hidden` and
++ * `--sk-app-header-offset` on <html> for a host's own sticky strip.
+  * Takes only strings and booleans, so the masthead stays a server component.
+  */
+ 
+@@ -13,9 +16,11 @@ import { useEffect } from 'react';
+ export function MastheadState({
+   overPhoto,
+   overPhotoClass,
++  hideOnScroll = false,
+ }: {
+   overPhoto: boolean;
+   overPhotoClass?: string;
++  hideOnScroll?: boolean;
+ }) {
+   useEffect(() => {
+     const header = document.querySelector<HTMLElement>('.sk-masthead');
+@@ -30,20 +35,57 @@ export function MastheadState({
+     // The masthead's own height, for what is pinned under it (the phone menu).
+     const measure = () =>
+       header.style.setProperty('--sk-masthead-h', header.getBoundingClientRect().height + 'px');
++    const root = document.documentElement;
++    let lastY = window.scrollY;
++    const publish = () => {
++      const hidden = root.dataset.skHeaderHidden === 'true';
++      root.style.setProperty(
++        '--sk-app-header-offset',
++        (hidden ? 0 : header.getBoundingClientRect().height) + 'px',
++      );
++    };
++    const hide = () => {
++      const y = window.scrollY;
++      const delta = y - lastY;
++      let hidden = root.dataset.skHeaderHidden === 'true';
++      // Never near the top, and never while a menu is open or focus is inside.
++      if (y < 120 || header.querySelector('details[open]') !== null) hidden = false;
++      else if (delta > 5) hidden = true;
++      else if (delta < -5) hidden = false;
++      lastY = y;
++      root.dataset.skHeaderHidden = hidden ? 'true' : 'false';
++      publish();
++    };
++    const onScroll = () => {
++      apply();
++      if (hideOnScroll) hide();
++    };
++    const measureAll = () => {
++      measure();
++      if (hideOnScroll) publish();
++    };
++    if (hideOnScroll) {
++      root.dataset.skHeaderHidden = 'false';
++      publish();
++    }
+     measure();
+     const observer =
+-      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
++      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measureAll);
+     observer?.observe(header);
+     apply();
+-    window.addEventListener('scroll', apply, { passive: true });
++    window.addEventListener('scroll', onScroll, { passive: true });
+     header.addEventListener('toggle', apply, true);
+     return () => {
+-      window.removeEventListener('scroll', apply);
++      window.removeEventListener('scroll', onScroll);
+       header.removeEventListener('toggle', apply, true);
+       observer?.disconnect();
++      if (hideOnScroll) {
++        delete root.dataset.skHeaderHidden;
++        root.style.removeProperty('--sk-app-header-offset');
++      }
+       // A route change may take the class away: never leave a stale one behind.
+       for (const name of classes) header.classList.remove(name);
+     };
+-  }, [overPhoto, overPhotoClass]);
++  }, [overPhoto, overPhotoClass, hideOnScroll]);
+   return null;
+ }
+diff --git a/src/react/SiteChrome.tsx b/src/react/SiteChrome.tsx
+index 0182794..e2f8cde 100644
+--- a/src/react/SiteChrome.tsx
++++ b/src/react/SiteChrome.tsx
+@@ -46,6 +46,13 @@ interface Props {
+    * scrolls or opens a menu. The host decides per page (it knows the route).
+    */
+   overPhoto?: boolean;
++  /**
++   * The masthead slides away on scroll-down and returns on scroll-up, at every
++   * width. It publishes `--sk-app-header-offset` on <html> (its height, or 0px
++   * while hidden) for a host's own sticky strip. Never hidden while a menu is
++   * open or keyboard focus is inside it.
++   */
++  hideOnScroll?: boolean;
+   /**
+    * Class the host's theme needs on the masthead while it is over a photograph
+    * (Solon: `dark`, so its tokens read on the picture). Removed once solid.
+@@ -86,6 +93,7 @@ export function SiteMasthead({
+   navPanel = 'popover',
+   overPhoto = false,
+   overPhotoClass,
++  hideOnScroll = false,
+   brandHref = '/',
+   tabBar = false,
+   trailingSlash = false,
+@@ -105,12 +113,17 @@ export function SiteMasthead({
+             navPanel === 'sheet' && 'sk-masthead--sheet',
+             overPhoto && 'sk-masthead--over-photo',
+             overPhoto && overPhotoClass,
++            hideOnScroll && 'sk-masthead--hide',
+           ]
+             .filter(Boolean)
+             .join(' ')}
+         >
+-          {(overPhoto || navPanel === 'sheet') && (
+-            <MastheadState overPhoto={overPhoto} overPhotoClass={overPhotoClass} />
++          {(overPhoto || navPanel === 'sheet' || hideOnScroll) && (
++            <MastheadState
++              overPhoto={overPhoto}
++              overPhotoClass={overPhotoClass}
++              hideOnScroll={hideOnScroll}
++            />
+           )}
+           <div className="sk-shell-frame sk-masthead-row">
+             <Link href={brandHref} className="sk-brand">
+diff --git a/styles.css b/styles.css
+index 978503a..93af075 100644
+--- a/styles.css
++++ b/styles.css
+@@ -47,6 +47,20 @@
+   background: var(--sk-bg, Canvas);
+   border-bottom: 1px solid var(--sk-line, #d6d6d6);
+ }
++/* hideOnScroll: slides away on scroll-down, never while a menu is open or
++   keyboard focus is inside it (WCAG 2.4.11). */
++.sk-masthead--hide {
++  transition: transform 300ms ease-out;
++}
++html[data-sk-header-hidden='true']
++  .sk-masthead--hide:not(:has(:focus-visible)):not(:has(details[open])) {
++  transform: translateY(-100%);
++}
++@media (prefers-reduced-motion: reduce) {
++  .sk-masthead--hide {
++    transition: none;
++  }
++}
+ .sk-masthead-row {
+   min-height: var(--sk-header-height, 80px);
+   display: flex;
+diff --git a/test/masthead-hide-browser.test.js b/test/masthead-hide-browser.test.js
+new file mode 100644
+index 0000000..18dd383
+--- /dev/null
++++ b/test/masthead-hide-browser.test.js
+@@ -0,0 +1,74 @@
++/* global document, window */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { build } from 'esbuild';
++import { chromium } from 'playwright';
++
++// hideOnScroll, in a real browser: the masthead slides away on scroll-down at
++// every width, returns on scroll-up, publishes --sk-app-header-offset for a
++// host's sticky strip, and is never hidden while a menu is open.
++const entry = `import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { SiteMasthead } from '@bitbaum/sitekit/react';
++const tall = React.createElement('div', { style: { height: 3000, background: '#345' } }, 'page');
++createRoot(document.getElementById('root')).render(React.createElement(React.Fragment, null,
++  React.createElement(SiteMasthead, {
++    appearance: 'application', navLayout: 'bar', hideOnScroll: true,
++    chrome: { name: 'evig', tagline: '', footerNote: '' }, currentPath: '/', menuLabel: 'Menu',
++    navItems: [],
++    navGroups: [{ label: 'About', items: [{ path: '/about', label: 'Mission' }] }],
++  }), tall));`;
++
++test('masthead hides on scroll-down, returns on scroll-up, publishes its offset', async () => {
++  const bundle = await build({
++    stdin: { contents: entry, resolveDir: process.cwd(), loader: 'jsx' },
++    bundle: true,
++    write: false,
++    format: 'iife',
++    define: { 'process.env.NODE_ENV': '"production"' },
++  });
++  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
++  const browser = await chromium.launch({
++    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
++    args: ['--no-sandbox'],
++  });
++  try {
++    const page = await browser.newPage();
++    const errors = [];
++    page.on('pageerror', (e) => errors.push(e.message));
++    for (const width of [390, 1280]) {
++      await page.setViewportSize({ width, height: 800 });
++      await page.setContent(
++        '<style>body{margin:0}*{box-sizing:border-box}</style><div id="root"></div>',
++      );
++      await page.addStyleTag({ content: css });
++      await page.addScriptTag({ content: bundle.outputFiles[0].text });
++      const header = page.locator('.sk-masthead');
++      await header.waitFor();
++      const top = async () => (await header.boundingBox()).y;
++      const offset = () =>
++        page.evaluate(() =>
++          document.documentElement.style.getPropertyValue('--sk-app-header-offset'),
++        );
++      assert.equal(await top(), 0, `visible at the top at ${width}`);
++      const height = (await header.boundingBox()).height;
++      assert.equal(await offset(), height + 'px', `offset is the header height at ${width}`);
++
++      await page.evaluate(() => window.scrollTo(0, 300));
++      await page.waitForTimeout(150);
++      await page.evaluate(() => window.scrollTo(0, 500));
++      await page.waitForTimeout(450);
++      assert.ok((await top()) < 0, `hidden on scroll-down at ${width}`);
++      assert.equal(await offset(), '0px', `offset is 0 while hidden at ${width}`);
++
++      await page.evaluate(() => window.scrollTo(0, 400));
++      await page.waitForTimeout(450);
++      assert.equal(await top(), 0, `returns on scroll-up at ${width}`);
++      assert.equal(await offset(), height + 'px', `offset back at ${width}`);
++    }
++    assert.deepEqual(errors, []);
++  } finally {
++    await browser.close();
++  }
++});
+-- 
+2.43.0
+

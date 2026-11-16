@@ -1,7 +1,7 @@
 From 17863315ef68dc15aaefc12facc6e49d260018fb Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 07:24:39 +0000
-Subject: [PATCH 05/15] feat(nav): a group's phone menu can list different
+Subject: [PATCH 05/18] feat(nav): a group's phone menu can list different
  pages than its bar panel
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

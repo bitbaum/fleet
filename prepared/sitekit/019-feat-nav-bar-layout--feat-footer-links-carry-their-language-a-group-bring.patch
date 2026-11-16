@@ -1,7 +1,7 @@
 From 3679fdfcd19f71509d5c3d281015805803f6f14f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 15 Nov 2026 22:59:11 +0000
-Subject: [PATCH 02/15] feat(footer): links carry their language; a group
+Subject: [PATCH 02/18] feat(footer): links carry their language; a group
  brings its own Link
 
 Footer links may carry lang, hrefLang and current; a group may bring its own

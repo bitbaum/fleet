@@ -1,7 +1,7 @@
 From 870b324f328dde5e6d8f1e00649f474a83303e6d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 11:34:41 +0000
-Subject: [PATCH 2/2] evig shell gap: sitekit now publishes the header offset;
+Subject: [PATCH 2/3] evig shell gap: sitekit now publishes the header offset;
  what remains is the move
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
