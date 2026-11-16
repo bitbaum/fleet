@@ -1,0 +1,27 @@
+From c088c3b66c014cf615ab79846de675dde589d8d9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:55:58 +0000
+Subject: [PATCH 9/9] docs(changelog): one Unreleased section
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f810923..c27459b 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -16,8 +16,6 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ - `AppFrame`: the application shell. A fixed header with leading, brand, centre, actions and banner slots; a sidebar that is a drawer on a phone and a column or rail from `lg`; the page beside it; `--sk-app-banner-h` published from the banner; the header hides on scroll-down below `lg`; `.sk-app-sticky` follows it. Server-renderable, host owns state.
+ 
+-## Unreleased
+-
+ - `navLayout="bar"` on `SiteMasthead` (`layout` on `SiteNav`) for grouped application navigation. Found 2026-11-15 rendering heidi's navigation through sitekit: with groups, every destination went behind one menu button on a 1280px screen, where heidi's own header shows Start · Chat · Lernen ▾ · Üben ▾ · Über Heidi ▾. With `bar`, above 1100px (the breakpoint the flat desktop nav already uses) the plain `navItems` and each group sit in the bar, each group its own disclosure whose panel opens under its button; opening one closes the others, and Escape, outside click and route change close them as before (`MenuDismiss`). At 1100px and below the single grouped menu holds everything, `navItems` first. The default, `menu`, renders exactly as before. A group holding the current page is marked in the bar.
+ - `sections` on a nav group: subheadings inside it, after its own `items`, in the bar panels and the menu alike. An empty section, including one whose every link is refused, is left out.
+ - `--sk-z-masthead`: the masthead's stacking level, default 40 as before. Found adopting it in heidi, whose chat dock is also at 40: an open group panel could sit under the dock. A host with its own floating layers sets the variable above them.
+-- 
+2.43.0
+

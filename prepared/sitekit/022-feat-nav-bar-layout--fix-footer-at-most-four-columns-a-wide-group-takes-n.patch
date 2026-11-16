@@ -1,0 +1,71 @@
+From 79ef622c5510e25b6cacabcba746b6a2629bc078 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:43:37 +0000
+Subject: [PATCH 8/9] fix(footer): at most four columns; a wide group takes
+ none
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                   |  2 ++
+ src/react/SiteChrome.tsx       | 11 ++++++++++-
+ test/application-shell.test.js | 11 +++++++++++
+ 3 files changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 48497a7..f810923 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,8 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- Footer: at most four group columns; a fifth group starts a second row, and a `wide` group no longer reserves an empty column. (Eight groups made eight 70px columns, and a German word ran past the screen.)
++
+ - Sheet mode phone menu: the account actions first, then one fold per group (the one holding the current page open). A group can be `menuOnly` (phone menu, not the bar) and can list different pages there (`menuItems`).
+ 
+ - `navPanel="sheet"` on the masthead: a bar group opens a full-width sheet (name and description, its links, a featured page with its picture), and the phone menu fills the screen under the bar. Groups take `description`, `overview`, `feature`.
+diff --git a/src/react/SiteChrome.tsx b/src/react/SiteChrome.tsx
+index 1b19a84..8d36622 100644
+--- a/src/react/SiteChrome.tsx
++++ b/src/react/SiteChrome.tsx
+@@ -292,7 +292,16 @@ export function SiteFooter({
+               <nav
+                 aria-label={label}
+                 className="sk-footer-groups"
+-                style={{ '--sk-footer-columns': shownGroups.length } as CSSProperties}
++                style={
++                  {
++                    // At most four across; a fifth group starts a second row.
++                    // A `wide` group has a row of its own and takes no column.
++                    '--sk-footer-columns': Math.max(
++                      1,
++                      Math.min(4, shownGroups.filter((group) => !group.wide).length),
++                    ),
++                  } as CSSProperties
++                }
+               >
+                 {shownGroups.map((group) => (
+                   <div
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index 1c82dbd..e91ee08 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -342,3 +342,14 @@ test('a group can list different pages in the phone menu than in its bar panel',
+   assert.ok(!bar.includes('Coverage'), 'the bar panel lists items');
+   assert.ok(menu.includes('Coverage'), 'the phone menu lists menuItems');
+ });
++
++test('footer columns: at most four across, a wide group takes none', () => {
++  const group = (label, wide) => ({ label, wide, links: [{ href: '/' + label, label }] });
++  const cols = (groups) =>
++    renderToStaticMarkup(h(SiteFooter, { chrome, appearance: 'application', groups })).match(
++      /--sk-footer-columns:(\d+)/,
++    )[1];
++  assert.equal(cols(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((l) => group(l))), '4');
++  assert.equal(cols([group('a'), group('b'), group('c'), group('d'), group('lang', true)]), '4');
++  assert.equal(cols([group('a'), group('lang', true)]), '1');
++});
+-- 
+2.43.0
+

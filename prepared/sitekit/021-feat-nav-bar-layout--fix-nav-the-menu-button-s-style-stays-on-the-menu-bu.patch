@@ -1,0 +1,51 @@
+From c54eb400d20b232985693b6fe42d19dabc691562 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:34:51 +0000
+Subject: [PATCH 7/9] fix(nav): the menu button's style stays on the menu
+ button; no stale over-photo class
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ src/react/MastheadState.tsx | 2 ++
+ styles.css                  | 4 ++--
+ 2 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/react/MastheadState.tsx b/src/react/MastheadState.tsx
+index da1e31c..3951892 100644
+--- a/src/react/MastheadState.tsx
++++ b/src/react/MastheadState.tsx
+@@ -41,6 +41,8 @@ export function MastheadState({
+       window.removeEventListener('scroll', apply);
+       header.removeEventListener('toggle', apply, true);
+       observer?.disconnect();
++      // A route change may take the class away: never leave a stale one behind.
++      for (const name of classes) header.classList.remove(name);
+     };
+   }, [overPhoto, overPhotoClass]);
+   return null;
+diff --git a/styles.css b/styles.css
+index 88b10a1..20e81d9 100644
+--- a/styles.css
++++ b/styles.css
+@@ -478,7 +478,7 @@
+ .sk-grouped-menu {
+   margin-inline-start: auto;
+ }
+-.sk-grouped-menu summary {
++.sk-grouped-menu > summary {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+@@ -492,7 +492,7 @@
+   font-size: 0.875rem;
+   font-weight: 600;
+ }
+-.sk-grouped-menu summary::-webkit-details-marker {
++.sk-grouped-menu > summary::-webkit-details-marker {
+   display: none;
+ }
+ .sk-grouped-panel {
+-- 
+2.43.0
+

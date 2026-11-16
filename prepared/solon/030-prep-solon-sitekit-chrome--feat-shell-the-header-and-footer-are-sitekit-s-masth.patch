@@ -1,0 +1,912 @@
+From 0187b20acf35d4cf13ead784c9f7f80c63eeaae7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:55:49 +0000
+Subject: [PATCH 2/2] feat(shell): the header and footer are sitekit's masthead
+ and footer
+
+navigation.tsx is @bitbaum/sitekit's SiteMasthead (bar layout, sheet panels):
+each section opens a full-width sheet with its name and line, a curated few
+pages and the featured page with its photograph; the phone menu lists every
+page in folds, the call to action and the languages first; the header is
+transparent at the top of every page and wears dark only over a photograph
+that stays dark (HEADER_OVER_PHOTO_ROUTES). footer.tsx is SiteFooter, stacked,
+four columns, hyphenated by language.
+
+Solon keeps its words, destinations, photographs and controls; the package
+owns the bar, the sheets, the menu, dismissal, focus and targets. The solid
+header is opaque rather than blurred (a backdrop filter would trap the phone
+menu). localChrome is 0 and the ceiling is zero for every kind.
+
+Needs @bitbaum/sitekit 0.8.0 (AppFrame, sheet panels, over-photo, folds);
+the lockfile is refreshed when it is published. Checked: pnpm run verify,
+tests/e2e/render.spec.ts header/phone/theme tests in Chromium, no sideways
+scroll at 320/390/1280 in en/de/fr/ru, light and dark.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ messages/de.json                 |   4 +-
+ messages/en.json                 |   4 +-
+ messages/fr.json                 |   4 +-
+ messages/it.json                 |   4 +-
+ messages/ru.json                 |   4 +-
+ package-plan.json                |  19 +-
+ package.json                     |   1 +
+ src/app/globals.css              |  75 +++++-
+ src/components/ui/footer.tsx     |  95 +++-----
+ src/components/ui/navigation.tsx | 392 ++++++++++---------------------
+ tests/e2e/render.spec.ts         |  16 +-
+ 11 files changed, 262 insertions(+), 356 deletions(-)
+
+diff --git a/messages/de.json b/messages/de.json
+index 9405d66..133d2d0 100644
+--- a/messages/de.json
++++ b/messages/de.json
+@@ -134,6 +134,7 @@
+   "Nav": {
+     "home": "Solon — Startseite",
+     "main": "Hauptnavigation",
++    "menu": "Menü",
+     "openMenu": "Menü öffnen",
+     "closeMenu": "Menü schliessen",
+     "hire": "Solon beauftragen",
+@@ -150,7 +151,8 @@
+   },
+   "Footer": {
+     "tagline": "Governance für jede Gruppe von Menschen. Beta — in Betrieb, noch nicht veröffentlicht.",
+-    "sourceCode": "Quellcode"
++    "sourceCode": "Quellcode",
++    "sitemap": "Alle Seiten"
+   },
+   "Notice": {
+     "untranslated": "Diese Seite ist noch nicht übersetzt und wird deshalb auf Englisch angezeigt."
+diff --git a/messages/en.json b/messages/en.json
+index 94a0098..aa9b3c0 100644
+--- a/messages/en.json
++++ b/messages/en.json
+@@ -134,6 +134,7 @@
+   "Nav": {
+     "home": "Solon — home",
+     "main": "Main",
++    "menu": "Menu",
+     "openMenu": "Open menu",
+     "closeMenu": "Close menu",
+     "hire": "Hire Solon",
+@@ -150,7 +151,8 @@
+   },
+   "Footer": {
+     "tagline": "Governance for any group of people. Beta — running, not released.",
+-    "sourceCode": "Source code"
++    "sourceCode": "Source code",
++    "sitemap": "All pages"
+   },
+   "Notice": {
+     "untranslated": "This page has not been translated yet, so it is shown in English."
+diff --git a/messages/fr.json b/messages/fr.json
+index a82bccd..9fdd46d 100644
+--- a/messages/fr.json
++++ b/messages/fr.json
+@@ -134,6 +134,7 @@
+   "Nav": {
+     "home": "Solon — accueil",
+     "main": "Navigation principale",
++    "menu": "Menu",
+     "openMenu": "Ouvrir le menu",
+     "closeMenu": "Fermer le menu",
+     "hire": "Engager Solon",
+@@ -150,7 +151,8 @@
+   },
+   "Footer": {
+     "tagline": "La gouvernance pour tout groupe de personnes. Bêta — en service, pas encore publié.",
+-    "sourceCode": "Code source"
++    "sourceCode": "Code source",
++    "sitemap": "Toutes les pages"
+   },
+   "Notice": {
+     "untranslated": "Cette page n'est pas encore traduite ; elle est donc affichée en anglais."
+diff --git a/messages/it.json b/messages/it.json
+index ac8bc8b..e4b7091 100644
+--- a/messages/it.json
++++ b/messages/it.json
+@@ -134,6 +134,7 @@
+   "Nav": {
+     "home": "Solon — pagina iniziale",
+     "main": "Navigazione principale",
++    "menu": "Menu",
+     "openMenu": "Apri il menu",
+     "closeMenu": "Chiudi il menu",
+     "hire": "Incaricare Solon",
+@@ -150,7 +151,8 @@
+   },
+   "Footer": {
+     "tagline": "Governance per qualsiasi gruppo di persone. Beta — in funzione, non ancora rilasciato.",
+-    "sourceCode": "Codice sorgente"
++    "sourceCode": "Codice sorgente",
++    "sitemap": "Tutte le pagine"
+   },
+   "Notice": {
+     "untranslated": "Questa pagina non è ancora stata tradotta, perciò è mostrata in inglese."
+diff --git a/messages/ru.json b/messages/ru.json
+index 6055aca..f5566aa 100644
+--- a/messages/ru.json
++++ b/messages/ru.json
+@@ -134,6 +134,7 @@
+   "Nav": {
+     "home": "Solon — главная",
+     "main": "Основная навигация",
++    "menu": "Меню",
+     "openMenu": "Открыть меню",
+     "closeMenu": "Закрыть меню",
+     "hire": "Нанять Solon",
+@@ -150,7 +151,8 @@
+   },
+   "Footer": {
+     "tagline": "Управление для любой группы людей. Бета — работает, но ещё не выпущено.",
+-    "sourceCode": "Исходный код"
++    "sourceCode": "Исходный код",
++    "sitemap": "Все страницы"
+   },
+   "Notice": {
+     "untranslated": "Эта страница ещё не переведена, поэтому показана на английском."
+diff --git a/package-plan.json b/package-plan.json
+index 6b613fe..0effcb5 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -2,13 +2,10 @@
+   "blocks": {
+     "shell": {
+       "package": "@bitbaum/sitekit",
+-      "status": "pending",
+-      "bindings": [],
+-      "gap": {
+-        "owner": "fleet-remediation",
+-        "reason": "navigation.tsx and footer.tsx render locally. Solon's header has full-width panels with a featured page and its photograph, turns transparent over a page's photograph, and carries the Find palette, the theme toggle and sign-in; sitekit 0.8's masthead has grouped dropdowns and host slots but neither featured panels nor an over-photo mode.",
+-        "replacementCondition": "sitekit gains a featured item (image, title, line) per group panel and an over-photo appearance; then navigation.tsx and footer.tsx become SiteMasthead and SiteFooter, tests/e2e/render.spec.ts passes, and localChrome returns to 0."
+-      }
++      "bindings": [
++        { "file": "src/components/ui/navigation.tsx", "symbols": ["SiteMasthead"] },
++        { "file": "src/components/ui/footer.tsx", "symbols": ["SiteFooter"] }
++      ]
+     },
+     "identity": {
+       "package": "@bitbaum/accountkit",
+@@ -92,7 +89,13 @@
+     }
+   },
+   "experience": {
+-    "ceiling": { "localChrome": 2 }
++    "ceiling": {
++      "bareTextareas": 0,
++      "localChrome": 0,
++      "localComposers": 0,
++      "localComments": 0,
++      "localArticleEditors": 0
++    }
+   },
+   "productOwned": {
+     "domain": "Governance, legal sources, evidence and law-specific prompts remain Solon domain behavior."
+diff --git a/package.json b/package.json
+index bb8dfe7..1c5fb00 100644
+--- a/package.json
++++ b/package.json
+@@ -63,6 +63,7 @@
+     "@bitbaum/limitkit": "^0.2.1",
+     "@bitbaum/mail-kit": "0.4.0",
+     "@bitbaum/searchkit": "^0.2.3",
++    "@bitbaum/sitekit": "^0.8.0",
+     "@fleet/design-tokens": "npm:@bitbaum/design-tokens@^1.7.1",
+     "@modelcontextprotocol/sdk": "^1.32.2",
+     "@napi-rs/canvas": "^1.1.0",
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e2a9d4d..fbe5351 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -1,6 +1,7 @@
+ @import "tailwindcss";
+ @import "@bitbaum/chatkit/styles.css";
+ @import "@bitbaum/chartkit/styles.css";
++@import "@bitbaum/sitekit/styles.css";
+ @config "../../tailwind.config.js";
+ 
+ /**
+@@ -59,7 +60,8 @@ body {
+     overflow-wrap: break-word;
+     hyphens: auto;
+   }
+-  .headline-caps {
++  .headline-caps,
++  .sk-masthead .sk-sheet-title {
+     @apply font-sans font-bold uppercase text-fg-primary;
+     letter-spacing: 0.01em;
+     line-height: 1;
+@@ -68,6 +70,7 @@ body {
+   }
+   /* The small uppercase label above a headline. */
+   .kicker,
++  .sk-footer-group h2,
+   .bp-development .bp-development-name {
+     @apply text-xs font-semibold uppercase tracking-caps text-fg-secondary;
+   }
+@@ -209,12 +212,6 @@ body {
+   .band.dark {
+     background-color: hsl(var(--surface-public));
+   }
+-
+-  /* The header, once the page has scrolled past the first screen. */
+-  .header-solid {
+-    background-color: hsl(var(--surface-page) / 0.92);
+-    backdrop-filter: blur(12px);
+-  }
+ }
+ 
+ /*
+@@ -256,3 +253,67 @@ body {
+   height: min(75dvh, 56rem);
+   min-height: 26rem;
+ }
++
++/*
++ * The header and footer are @bitbaum/sitekit's; they take their look from the
++ * shared tokens through these. Declared on the elements themselves, so the
++ * header's `dark` class (over a photograph) re-resolves them. The solid
++ * header is opaque, not blurred: a backdrop filter would make it the
++ * containing block of the phone menu and collapse that to the bar's height.
++ */
++.sk-masthead,
++.sk-footer {
++  --sk-bg: hsl(var(--surface-page));
++  --sk-fg: hsl(var(--text-primary));
++  --sk-muted: hsl(var(--text-secondary));
++  --sk-line: hsl(var(--border-subtle));
++  --sk-raised: hsl(var(--surface-raised));
++  --sk-radius: var(--radius-control);
++  --sk-font: var(--font-sans);
++  --sk-width: var(--shell-max);
++  --sk-header-height: var(--public-nav-height);
++  --sk-z-masthead: 50;
++  --sk-footer-bg: hsl(var(--surface-base));
++  --sk-footer-gap: 0;
++}
++.dark .sk-footer {
++  --sk-footer-bg: hsl(var(--surface-public));
++}
++.sk-footer-aside {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 0.5rem 1.5rem;
++}
++
++/* The bar's words are the product's: small, bold, capitals; the open one in the accent. */
++.sk-masthead .sk-bar-group > summary,
++.sk-masthead .sk-bar-nav > a {
++  @apply text-xs font-bold uppercase tracking-caps text-fg-primary;
++}
++.sk-masthead .sk-bar-group[open] > summary {
++  @apply text-accent;
++}
++.sk-masthead .sk-bar-group:has(a[aria-current="page"]) > summary {
++  background: none;
++}
++.sk-masthead .sk-sheet-title {
++  @apply text-3xl;
++}
++.sk-masthead .sk-sheet-overview,
++.sk-masthead .sk-sheet-kicker {
++  @apply tracking-caps text-fg-primary;
++}
++.sk-masthead .sk-sheet-kicker {
++  @apply text-fg-secondary;
++}
++
++/* Two columns on a phone are ~136px; «Abstimmungsverfahren» is wider, and one
++   word has no break point of its own: hyphenate by the page's language. */
++.sk-footer-group a {
++  hyphens: auto;
++  overflow-wrap: break-word;
++}
++
++.sk-footer-top a[href^="mailto:"] {
++  @apply text-sm text-fg-primary underline underline-offset-4;
++}
+diff --git a/src/components/ui/footer.tsx b/src/components/ui/footer.tsx
+index 645f63c..d738499 100644
+--- a/src/components/ui/footer.tsx
++++ b/src/components/ui/footer.tsx
+@@ -1,3 +1,4 @@
++import { SiteFooter } from "@bitbaum/sitekit/react";
+ import { useTranslations } from "next-intl";
+ import { Link } from "@/i18n/navigation";
+ import Logo from "./logo";
+@@ -5,9 +6,10 @@ import { ECOSYSTEM_PILLARS, SOLON_GITHUB_URL } from "@/lib/config/ecosystem";
+ import { CONTACT_EMAIL, SITE_SECTIONS } from "@/lib/site-config";
+ 
+ /**
+- * The whole site, one scroll away. The header carries three links; this is
+- * where every other page is found, rendered from the same SITE_SECTIONS the
+- * mobile menu uses — so a page removed there cannot linger here.
++ * The whole site, one scroll away: @bitbaum/sitekit's SiteFooter, rendered
++ * from the same SITE_SECTIONS the phone menu uses, so a page removed there
++ * cannot linger here. Solon supplies the words, the mark and the sibling
++ * links; the package owns the columns and how they wrap.
+  */
+ export default function Footer() {
+   const siblings = ECOSYSTEM_PILLARS.filter((p) => p.key !== "solon");
+@@ -15,62 +17,39 @@ export default function Footer() {
+   const site = useTranslations("Site");
+ 
+   return (
+-    <footer className="border-t border-subtle band">
+-      <div className="section-shell py-16">
+-        <div className="grid grid-cols-2 gap-10 md:grid-cols-5">
+-          <div className="col-span-2 md:col-span-1">
+-            <Logo size="sm" />
+-            <p className="mt-4 max-w-xs text-sm text-fg-secondary">{t("tagline")}</p>
+-            <a
+-              href={`mailto:${CONTACT_EMAIL}`}
+-              className="mt-4 inline-block text-sm text-fg-primary underline underline-offset-4"
+-            >
+-              {CONTACT_EMAIL}
++    <SiteFooter
++      appearance="application"
++      chrome={{ name: "Solon", tagline: t("tagline"), footerNote: t("tagline") }}
++      Link={Link}
++      stacked
++      brand={<Logo size="sm" />}
++      intro={
++        <>
++          <p>{t("tagline")}</p>
++          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
++        </>
++      }
++      groups={SITE_SECTIONS.map((section) => ({
++        label: site(`sections.${section.key}`),
++        links: section.children.map((link) => ({
++          href: link.href,
++          label: site(`links.${link.key}`),
++        })),
++      }))}
++      label={t("sitemap")}
++      copyright={<>© {new Date().getFullYear()} Solon</>}
++      extra={
++        <span className="sk-footer-aside">
++          {siblings.map((p) => (
++            <a key={p.key} href={p.url} target="_blank" rel="noopener noreferrer">
++              {p.name} — {p.role}
+             </a>
+-          </div>
+-          {SITE_SECTIONS.map((section) => (
+-            <div key={section.key}>
+-              <div className="kicker">{site(`sections.${section.key}`)}</div>
+-              {/* Two columns on a phone are ~136px; «Abstimmungsverfahren» is
+-                  wider, and one word has no break point of its own. */}
+-              <ul className="mt-4 space-y-2.5 text-sm text-fg-secondary hyphens-auto wrap-break-word">
+-                {section.children.map((link) => (
+-                  <li key={link.href}>
+-                    <Link href={link.href} className="transition-colors hover:text-fg-primary">
+-                      {site(`links.${link.key}`)}
+-                    </Link>
+-                  </li>
+-                ))}
+-              </ul>
+-            </div>
+           ))}
+-        </div>
+-
+-        <div className="mt-14 flex flex-col gap-3 border-t border-subtle pt-6 text-xs text-fg-tertiary sm:flex-row sm:items-center sm:justify-between">
+-          <div>© {new Date().getFullYear()} Solon</div>
+-          <div className="flex flex-wrap gap-x-6 gap-y-2">
+-            {siblings.map((p) => (
+-              <a
+-                key={p.key}
+-                href={p.url}
+-                target="_blank"
+-                rel="noopener noreferrer"
+-                className="transition-colors hover:text-fg-primary"
+-              >
+-                {p.name} — {p.role}
+-              </a>
+-            ))}
+-            <a
+-              href={SOLON_GITHUB_URL}
+-              target="_blank"
+-              rel="noopener noreferrer"
+-              className="transition-colors hover:text-fg-primary"
+-            >
+-              {t("sourceCode")}
+-            </a>
+-          </div>
+-        </div>
+-      </div>
+-    </footer>
++          <a href={SOLON_GITHUB_URL} target="_blank" rel="noopener noreferrer">
++            {t("sourceCode")}
++          </a>
++        </span>
++      }
++    />
+   );
+ }
+diff --git a/src/components/ui/navigation.tsx b/src/components/ui/navigation.tsx
+index b6c0dd5..ba2a51c 100644
+--- a/src/components/ui/navigation.tsx
++++ b/src/components/ui/navigation.tsx
+@@ -1,7 +1,7 @@
+ "use client";
+ 
+ import Image from "next/image";
+-import { useEffect, useRef, useState } from "react";
++import { SiteMasthead } from "@bitbaum/sitekit/react";
+ import { useTranslations } from "next-intl";
+ import { Link, usePathname } from "@/i18n/navigation";
+ import Logo from "./logo";
+@@ -11,31 +11,29 @@ import LanguageSwitcher from "@/components/site/language-switcher";
+ import ThemeToggle from "@/components/theme/theme-toggle";
+ import { PHOTOS } from "@/lib/content/photos";
+ import type { FindEntry } from "@/lib/site/find-index";
+-import {
+-  HIRE_HREF,
+-  MENU,
+-  SITE_SECTIONS,
+-  isHeaderOverPhoto,
+-  type MenuSection,
+-} from "@/lib/site-config";
++import { HIRE_HREF, MENU, SITE_SECTIONS, isHeaderOverPhoto, type NavLink } from "@/lib/site-config";
+ 
+ /**
+- * The header: the mark, four panels, language, theme, sign-in, and one call
+- * to action.
++ * The header is @bitbaum/sitekit's masthead (fleet AGENTS.md, "The experience
++ * belongs to the package"): the mark, four panels, language, theme, sign-in and
++ * one call to action. Solon supplies the words, the destinations, the
++ * photographs and the controls; the package owns the bar, the sheets, the
++ * phone menu, dismissal, focus and touch targets.
+  *
+- * Each panel opens a full-width sheet: the section's name and what it is for
+- * on the left, every page in it with one line on what you will find, and a
+- * featured page with its photograph. It opens on click (hover menus flicker
+- * and fail on touch), closes on Escape, on a click outside, or when you
+- * navigate. It follows the disclosure pattern: each trigger is a button with
+- * aria-expanded that controls its sheet.
++ * - EACH PANEL IS A FULL-WIDTH SHEET (`navPanel="sheet"`): the section's name
++ *   and what it is for, a curated few of its pages with a line each, and a
++ *   featured page with its photograph. It opens on click, closes on Escape,
++ *   outside click or navigation.
++ * - THE PHONE MENU LISTS EVERY PAGE (`menuItems`), where the sheet shows a few;
++ *   Find reaches the rest.
++ * - TRANSPARENT AT THE TOP OF EVERY PAGE (`overPhoto`), over the scrim at the
++ *   section's top, following the theme; only a photograph that stays dark in
++ *   both themes makes it wear `dark` (HEADER_OVER_PHOTO_ROUTES). It turns
++ *   solid once the reader scrolls or a menu opens.
+  *
+- * The header is transparent over a page's photograph and turns solid once
+- * the reader scrolls or a panel opens. While it is transparent over a
+- * photograph it follows the theme, over the scrim at the section's top; only
+- * a photograph that stays dark in both themes makes it wear the dark theme
+- * (HEADER_OVER_PHOTO_ROUTES). Small
+- * screens get the whole map as a full-screen menu instead.
++ * The bar's controls are the desktop ones from 1101px (where the package's bar
++ * begins); on a phone Find, theme and sign-in stay beside the menu, and the
++ * rest (the call to action, the languages) are in the menu.
+  */
+ export default function Navigation({
+   authEnabled = false,
+@@ -45,274 +43,124 @@ export default function Navigation({
+   /** What the Find palette can open without a request (src/lib/site/find-index.ts). */
+   findEntries?: readonly FindEntry[];
+ }) {
+-  const [scrolled, setScrolled] = useState(false);
+-  const [open, setOpen] = useState<MenuSection["key"] | null>(null);
+-  const [mobileOpen, setMobileOpen] = useState(false);
+-  const header = useRef<HTMLElement>(null);
+   const pathname = usePathname();
+   const t = useTranslations("Nav");
+   const site = useTranslations("Site");
++  const alt = useTranslations("Photos");
+ 
+-  useEffect(() => {
+-    const onScroll = () => setScrolled(window.scrollY > 24);
+-    onScroll();
+-    window.addEventListener("scroll", onScroll, { passive: true });
+-    return () => window.removeEventListener("scroll", onScroll);
+-  }, []);
+-
+-  // Navigating closes whatever was open. Reset during render when the path
+-  // changes (React's pattern for deriving state from a changed value) rather
+-  // than in an effect, which would render the stale menu once first.
+-  const [lastPath, setLastPath] = useState(pathname);
+-  if (pathname !== lastPath) {
+-    setLastPath(pathname);
+-    setOpen(null);
+-    setMobileOpen(false);
+-  }
+-
+-  // Escape closes; a click outside the header closes.
+-  useEffect(() => {
+-    if (!open) return;
+-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+-    const onClick = (e: MouseEvent) => {
+-      if (header.current && !header.current.contains(e.target as Node)) setOpen(null);
+-    };
+-    document.addEventListener("keydown", onKey);
+-    document.addEventListener("mousedown", onClick);
+-    return () => {
+-      document.removeEventListener("keydown", onKey);
+-      document.removeEventListener("mousedown", onClick);
+-    };
+-  }, [open]);
+-
+-  // A menu covering the page must not leave the page scrolling underneath it.
+-  useEffect(() => {
+-    document.body.style.overflow = mobileOpen ? "hidden" : "";
+-    return () => {
+-      document.body.style.overflow = "";
+-    };
+-  }, [mobileOpen]);
+-
+-  const solid = scrolled || open !== null || mobileOpen;
+-  const overPhoto = !solid && isHeaderOverPhoto(pathname);
+   const themeLabels = {
+     button: t("theme"),
+     light: t("themeLight"),
+     dark: t("themeDark"),
+     system: t("themeSystem"),
+   };
++  const page = (link: NavLink) => ({
++    path: link.href,
++    label: site(`links.${link.key}`),
++    description: site(`desc.${link.key}`),
++  });
++
++  const navGroups = MENU.map((section) => {
++    const all = SITE_SECTIONS.find((s) => s.key === section.key)?.children ?? section.children;
++    const feature = section.feature;
++    return {
++      label: site(`sections.${section.key}`),
++      description: site(`sectionDesc.${section.key}`),
++      overview: { path: section.href, label: t("overview") },
++      items: section.children.map(page),
++      menuItems: all.map(page),
++      feature: feature && {
++        path: feature.href,
++        label: site(`links.${feature.link}`),
++        description: site(`desc.${feature.link}`),
++        kicker: t("featured"),
++        image: (
++          <Image
++            src={PHOTOS[feature.photo].image}
++            alt={alt(feature.photo)}
++            fill
++            sizes="18rem"
++            placeholder="blur"
++            className="object-cover"
++          />
++        ),
++      },
++    };
++  });
++
++  // Sections the bar does not carry are in the phone menu only; every page is there.
++  const inBar = new Set(MENU.map((section) => section.key));
++  const menuOnlyGroups = SITE_SECTIONS.filter((section) => !inBar.has(section.key)).map(
++    (section) => ({
++      label: site(`sections.${section.key}`),
++      menuOnly: true,
++      items: section.children.map(page),
++    }),
++  );
+ 
+-  return (
+-    <>
+-      <header
+-        ref={header}
+-        className={`sticky top-0 z-50 transition-colors duration-300 ${solid ? "header-solid" : ""} ${overPhoto ? "dark" : ""}`}
+-      >
+-        <nav
+-          className="section-shell flex h-nav items-center justify-between gap-6"
+-          aria-label={t("main")}
+-        >
+-          <Link href="/" aria-label={t("home")} className="inline-flex min-h-11 items-center">
+-            <Logo size="sm" />
+-          </Link>
+-
+-          <ul className="hidden items-center gap-8 lg:flex">
+-            {MENU.map((section) => {
+-              const isOpen = open === section.key;
+-              return (
+-                <li key={section.key}>
+-                  <button
+-                    type="button"
+-                    aria-expanded={isOpen}
+-                    aria-controls={`panel-${section.key}`}
+-                    onClick={() => setOpen(isOpen ? null : section.key)}
+-                    className={`flex min-h-11 items-center gap-1.5 text-xs font-bold uppercase tracking-caps transition-opacity hover:opacity-70 ${
+-                      isOpen ? "text-accent" : "text-fg-primary"
+-                    }`}
+-                  >
+-                    {site(`sections.${section.key}`)}
+-                    <span
+-                      aria-hidden="true"
+-                      className={`text-[0.6rem] transition-transform ${isOpen ? "rotate-180" : ""}`}
+-                    >
+-                      ▾
+-                    </span>
+-                  </button>
+-                  {isOpen && <MegaPanel section={section} onNavigate={() => setOpen(null)} />}
+-                </li>
+-              );
+-            })}
+-          </ul>
++  const find = (
++    <FindPalette entries={findEntries}>
++      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
++        <circle cx="11" cy="11" r="6" stroke="currentColor" strokeWidth="2" />
++        <path d="M16 16l4 4" stroke="currentColor" strokeWidth="2" />
++      </svg>
++      <span className="sr-only">{t("find")}</span>
++    </FindPalette>
++  );
+ 
+-          <div className="hidden items-center gap-6 lg:flex">
++  return (
++    <SiteMasthead
++      appearance="application"
++      chrome={{ name: "Solon", tagline: "", footerNote: "" }}
++      Link={Link}
++      currentPath={pathname}
++      navItems={[]}
++      navGroups={[...navGroups, ...menuOnlyGroups]}
++      navLayout="bar"
++      navPanel="sheet"
++      navLabel={t("main")}
++      menuLabel={t("menu")}
++      overPhoto
++      overPhotoClass={isHeaderOverPhoto(pathname) ? "dark" : undefined}
++      brand={
++        <>
++          <Logo size="sm" />
++          <span className="sr-only">{t("home")}</span>
++        </>
++      }
++      actions={
++        <>
++          <span className="hidden items-center gap-6 min-[1101px]:flex">
+             <FindPalette entries={findEntries} />
+             <LanguageSwitcher />
+-            <ThemeToggle labels={themeLabels} className="-mx-3" />
+-            {authEnabled && <AuthControl />}
++          </span>
++          <span className="flex items-center gap-1 min-[1101px]:hidden">{find}</span>
++          <ThemeToggle labels={themeLabels} className="shrink-0" />
++          {authEnabled && (
++            <span className="block min-w-0 max-w-[9rem] truncate min-[1101px]:max-w-none">
++              <AuthControl />
++            </span>
++          )}
++          {/* In a span: the package styles an anchor directly in the bar. */}
++          <span className="ml-3 hidden min-[1101px]:block">
+             <Link href={HIRE_HREF} className="btn-frame min-h-11 px-5">
+               {t("hire")}
+             </Link>
++          </span>
++        </>
++      }
++      menuActions={
++        <>
++          <div>
++            <Link href={HIRE_HREF} className="btn-frame-accent flex w-full justify-center">
++              {t("hire")}
++            </Link>
+           </div>
+-
+-          {/* On a phone, Sign in stays beside the menu, as in the fleet's other apps. */}
+-          <div className="flex min-w-0 items-center gap-1 lg:hidden">
+-            {authEnabled && (
+-              <span className="block min-w-0 max-w-[9rem] truncate">
+-                <AuthControl />
+-              </span>
+-            )}
+-            <FindPalette entries={findEntries}>
+-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
+-                <circle cx="11" cy="11" r="6" stroke="currentColor" strokeWidth="2" />
+-                <path d="M16 16l4 4" stroke="currentColor" strokeWidth="2" />
+-              </svg>
+-              <span className="sr-only">{t("find")}</span>
+-            </FindPalette>
+-            <ThemeToggle labels={themeLabels} className="shrink-0" />
+-            <button
+-              type="button"
+-              className="flex h-11 w-11 items-center justify-center text-fg-primary lg:hidden"
+-              aria-label={mobileOpen ? t("closeMenu") : t("openMenu")}
+-              aria-expanded={mobileOpen}
+-              aria-controls="site-menu"
+-              onClick={() => setMobileOpen((o) => !o)}
+-            >
+-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" aria-hidden="true">
+-                {mobileOpen ? (
+-                  <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" />
+-                ) : (
+-                  <path d="M3 7h18M3 12h18M3 17h18" stroke="currentColor" strokeWidth="2" />
+-                )}
+-              </svg>
+-            </button>
+-          </div>
+-        </nav>
+-      </header>
+-
+-      {/* A sibling of the header, not a child: the solid header's
+-          backdrop-filter makes it the containing block for any fixed
+-          descendant, which would collapse this menu to the header's height. */}
+-      {mobileOpen && (
+-        <div
+-          id="site-menu"
+-          className="fixed inset-x-0 bottom-0 top-nav z-40 overflow-y-auto bg-surface-page lg:hidden"
+-        >
+-          <div className="section-shell space-y-10 py-8">
+-            <div className="flex flex-col gap-3">
+-              <Link href={HIRE_HREF} className="btn-frame-accent">
+-                {t("hire")}
+-              </Link>
+-              {authEnabled && <AuthControl compact />}
+-            </div>
+-            <LanguageSwitcher list onChange={() => setMobileOpen(false)} />
+-            {/* A section is a fold; the one you are in is open. Find (the magnifier above) reaches the rest. */}
+-            <div className="divide-y divide-default border-y border-default">
+-              {SITE_SECTIONS.map((section) => (
+-                <details
+-                  key={section.key}
+-                  open={section.children.some((l) => l.href !== "/" && pathname.startsWith(l.href))}
+-                  className="group py-1"
+-                >
+-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between py-2">
+-                    <span className="kicker">{site(`sections.${section.key}`)}</span>
+-                    <span
+-                      aria-hidden="true"
+-                      className="text-fg-tertiary transition-transform group-open:rotate-180"
+-                    >
+-                      ▾
+-                    </span>
+-                  </summary>
+-                  <ul className="space-y-1 pb-3">
+-                    {section.children.map((link) => (
+-                      <li key={link.href}>
+-                        <Link href={link.href} className="block py-2">
+-                          <span className="block text-lg font-semibold text-fg-primary">
+-                            {site(`links.${link.key}`)}
+-                          </span>
+-                          <span className="block text-sm text-fg-secondary">
+-                            {site(`desc.${link.key}`)}
+-                          </span>
+-                        </Link>
+-                      </li>
+-                    ))}
+-                  </ul>
+-                </details>
+-              ))}
+-            </div>
++          <div className="pt-4">
++            <LanguageSwitcher list />
+           </div>
+-        </div>
+-      )}
+-    </>
+-  );
+-}
+-
+-/**
+- * One panel's sheet. Positioned against the sticky header (its nearest
+- * positioned ancestor), so it spans the full width under the bar.
+- */
+-function MegaPanel({ section, onNavigate }: { section: MenuSection; onNavigate: () => void }) {
+-  const t = useTranslations("Nav");
+-  const site = useTranslations("Site");
+-  const alt = useTranslations("Photos");
+-  const feature = section.feature;
+-
+-  return (
+-    <div
+-      id={`panel-${section.key}`}
+-      className="absolute inset-x-0 top-full border-y border-subtle bg-surface-page"
+-    >
+-      <div className="section-shell grid gap-10 py-10 lg:grid-cols-[16rem_1fr_18rem]">
+-        <div>
+-          <div className="headline-caps text-3xl">{site(`sections.${section.key}`)}</div>
+-          <p className="mt-3 text-sm text-fg-secondary">{site(`sectionDesc.${section.key}`)}</p>
+-          <Link
+-            href={section.href}
+-            onClick={onNavigate}
+-            className="mt-4 inline-flex min-h-11 items-center text-xs font-bold uppercase tracking-caps text-fg-primary underline underline-offset-4"
+-          >
+-            {t("overview")} →
+-          </Link>
+-        </div>
+-
+-        <ul className="grid content-start gap-x-8 gap-y-1 sm:grid-cols-2">
+-          {section.children.map((link) => (
+-            <li key={link.href}>
+-              <Link
+-                href={link.href}
+-                onClick={onNavigate}
+-                className="block rounded-control px-3 py-3 transition-colors hover:bg-surface-raised"
+-              >
+-                <span className="block font-semibold text-fg-primary">
+-                  {site(`links.${link.key}`)}
+-                </span>
+-                <span className="mt-0.5 block text-sm text-fg-secondary">
+-                  {site(`desc.${link.key}`)}
+-                </span>
+-              </Link>
+-            </li>
+-          ))}
+-        </ul>
+-
+-        {feature && (
+-          <Link href={feature.href} onClick={onNavigate} className="group block">
+-            <div className="relative aspect-[4/3] overflow-hidden bg-surface-public">
+-              <Image
+-                src={PHOTOS[feature.photo].image}
+-                alt={alt(feature.photo)}
+-                fill
+-                sizes="18rem"
+-                placeholder="blur"
+-                className="object-cover transition-transform duration-700 group-hover:scale-105"
+-              />
+-            </div>
+-            <div className="kicker mt-4">{t("featured")}</div>
+-            <div className="mt-1 font-semibold text-fg-primary">
+-              {site(`links.${feature.link}`)}
+-            </div>
+-            <div className="text-sm text-fg-secondary">{site(`desc.${feature.link}`)}</div>
+-          </Link>
+-        )}
+-      </div>
+-    </div>
++        </>
++      }
++    />
+   );
+ }
+diff --git a/tests/e2e/render.spec.ts b/tests/e2e/render.spec.ts
+index 2b734dd..117e5d2 100644
+--- a/tests/e2e/render.spec.ts
++++ b/tests/e2e/render.spec.ts
+@@ -13,7 +13,8 @@ import de from "../../messages/de.json";
+  * - The header's six menus wrapped onto two lines at 1440px.
+  * - A table inside a grid pushed the whole phone layout sideways.
+  * - The mobile menu opened to nothing: a `fixed` panel inside a header with
+- *   backdrop-filter is positioned against the header, not the screen.
++ *   backdrop-filter is positioned against the header, not the screen. (The
++ *   header is sitekit's now, and opaque when solid for exactly this reason.)
+  */
+ 
+ const internal = SITE_LINKS.filter((l) => l.href.startsWith("/"));
+@@ -156,7 +157,10 @@ test("the header fits on one line at 1440px", async ({ page }) => {
+   expect(headerHeight).toBeLessThanOrEqual(navHeight + 1);
+   const header = page.locator("header").first();
+   for (const item of PRIMARY_NAV) {
+-    const trigger = header.getByRole("button", { name: en.Site.sections[item.key] });
++    // Each section is a disclosure in sitekit's bar (a <summary>).
++    const trigger = header
++      .locator(".sk-bar-group > summary")
++      .filter({ hasText: en.Site.sections[item.key] });
+     // One line of text. The trigger's own height cannot say so any more: it
+     // is a 44px touch target (nav contract rule 3), and two lines of 12px
+     // text fit inside that. Count the label's line boxes instead.
+@@ -219,11 +223,11 @@ test.describe("phones", () => {
+ 
+   test("the menu opens and lists the site", async ({ page }) => {
+     await page.goto("/", { waitUntil: "domcontentloaded" });
+-    const menu = page.locator("#site-menu");
+-    // The page may not have hydrated yet at domcontentloaded, so a first click
+-    // can land on inert HTML. Click only while the menu is still closed.
++    // sitekit's phone menu: a native disclosure, so it opens before hydration too.
++    const menu = page.locator(".sk-grouped-menu--narrow .sk-grouped-panel");
+     await expect(async () => {
+-      if (!(await menu.isVisible())) await page.getByRole("button", { name: "Open menu" }).click();
++      if (!(await menu.isVisible()))
++        await page.locator(".sk-grouped-menu--narrow > summary", { hasText: en.Nav.menu }).click();
+       await expect(menu).toBeVisible({ timeout: 1_000 });
+     }).toPass({ timeout: 20_000 });
+     const box = await menu.boundingBox();
+-- 
+2.43.0
+

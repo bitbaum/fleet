@@ -1,0 +1,617 @@
+From c3f6266dfd6a5d0dc135a2c23e0299069cdbc10f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:18:11 +0000
+Subject: [PATCH 3/9] feat(shell): AppFrame, the application shell for sidebar
+ apps
+
+Fixed header with leading, brand, centre, actions and banner slots; a sidebar
+that is a drawer on a phone and a column or rail from lg; the page beside it;
+the banner's height published; the header hides on scroll-down below lg.
+Server-renderable; one client island takes only numbers and strings.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                   |   4 +
+ README.md                      |  28 +++++++
+ src/react/AppFrame.tsx         | 117 +++++++++++++++++++++++++++
+ src/react/AppFrameBehavior.tsx |  73 +++++++++++++++++
+ src/react/index.ts             |   1 +
+ styles.css                     | 144 +++++++++++++++++++++++++++++++++
+ test/app-frame-browser.test.js | 122 ++++++++++++++++++++++++++++
+ test/application-shell.test.js |  31 +++++++
+ 8 files changed, 520 insertions(+)
+ create mode 100644 src/react/AppFrame.tsx
+ create mode 100644 src/react/AppFrameBehavior.tsx
+ create mode 100644 test/app-frame-browser.test.js
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 3791601..b64e34a 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,10 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- `AppFrame`: the application shell. A fixed header with leading, brand, centre, actions and banner slots; a sidebar that is a drawer on a phone and a column or rail from `lg`; the page beside it; `--sk-app-banner-h` published from the banner; the header hides on scroll-down below `lg`; `.sk-app-sticky` follows it. Server-renderable, host owns state.
++
++## Unreleased
++
+ - `navLayout="bar"` on `SiteMasthead` (`layout` on `SiteNav`) for grouped application navigation. Found 2026-11-15 rendering heidi's navigation through sitekit: with groups, every destination went behind one menu button on a 1280px screen, where heidi's own header shows Start · Chat · Lernen ▾ · Üben ▾ · Über Heidi ▾. With `bar`, above 1100px (the breakpoint the flat desktop nav already uses) the plain `navItems` and each group sit in the bar, each group its own disclosure whose panel opens under its button; opening one closes the others, and Escape, outside click and route change close them as before (`MenuDismiss`). At 1100px and below the single grouped menu holds everything, `navItems` first. The default, `menu`, renders exactly as before. A group holding the current page is marked in the bar.
+ - `sections` on a nav group: subheadings inside it, after its own `items`, in the bar panels and the menu alike. An empty section, including one whose every link is refused, is left out.
+ - `--sk-z-masthead`: the masthead's stacking level, default 40 as before. Found adopting it in heidi, whose chat dock is also at 40: an open group panel could sit under the dock. A host with its own floating layers sets the variable above them.
+diff --git a/README.md b/README.md
+index 058caeb..b589232 100644
+--- a/README.md
++++ b/README.md
+@@ -156,6 +156,34 @@ footer layout. Products supply labels, navigation data, identity and account
+ slots. Fix shared chrome here, then release and update consumers through their
+ normal dependency checks and deployment pipeline.
+ 
++## Application frame (sidebar apps)
++
++`AppFrame` is the shell for an app with a sidebar: a fixed header, a sidebar
++beneath it, the page beside it. It owns the geometry and holds no state; the
++host passes `sidebarOpen` and `sidebarCollapsed` and renders its own toggle in
++`leading`.
++
++```tsx
++<AppFrame
++  brand={<Logo />} leading={<SidebarToggle />} center={<SearchTrigger />}
++  actions={<Account />} banner={confirmEmail}
++  sidebar={<AppNav />} sidebarOpen={open} sidebarCollapsed={rail}
++  footer={<SiteFooter ... />} after={<TabBar />}
++>
++  {children}
++</AppFrame>
++```
++
++- The header is one row (3.5rem, 4rem from `sm`) plus the status-bar inset. A
++  `banner` sits inside it, hides with it, and its height is published as
++  `--sk-app-banner-h` so the page clears both.
++- Below `lg` the sidebar is a drawer and the header slides away on scroll-down
++  (`hideHeaderBelow`, default 1024; 0 turns it off). From `lg` the sidebar is a
++  column (`--sk-app-sidebar-w`) or a rail (`--sk-app-rail-w`).
++- `.sk-app-sticky` pins a bar just under the header and follows it up when it hides.
++- A tab bar on phones: `sidebarAboveTabBar` ends the drawer on top of it
++  (`--sk-tabbar-clearance`).
++
+ ## Provenance — the check behind "fabricate no facts"
+ 
+ A closed schema invites completion: a model handed a `stats` section wants
+diff --git a/src/react/AppFrame.tsx b/src/react/AppFrame.tsx
+new file mode 100644
+index 0000000..f204fa5
+--- /dev/null
++++ b/src/react/AppFrame.tsx
+@@ -0,0 +1,117 @@
++import type { ReactNode } from 'react';
++import { AppFrameBehavior } from './AppFrameBehavior.js';
++import { DefaultLink, type LinkLike } from './link.js';
++
++/**
++ * The application frame: a fixed header (leading control, brand, centre,
++ * actions, optional banner), a sidebar pinned beneath it, and the page.
++ *
++ * It owns the geometry that every app got wrong on its own: the header's
++ * height including the status-bar inset, the banner it may carry, the sidebar
++ * that is a drawer on a phone and a rail or a column from `lg`, the page's
++ * margin beside it, and a sticky offset that follows the header when it hides.
++ * It owns no state: the host passes `sidebarOpen` / `sidebarCollapsed` and
++ * renders its own toggle in `leading`, so the frame stays server-renderable
++ * and takes no functions (the one client island, AppFrameBehavior, takes only
++ * numbers and strings).
++ */
++export interface AppFrameProps {
++  /** First control in the header: the sidebar toggle or the visitor menu button. */
++  leading?: ReactNode;
++  brand: ReactNode;
++  brandHref?: string;
++  Link?: LinkLike;
++  /** Between brand and actions; takes the free width (a search trigger). */
++  center?: ReactNode;
++  /** Right-hand controls, in order. */
++  actions?: ReactNode;
++  /** Inside the header, under the row: hides with it. Its height is published. */
++  banner?: ReactNode;
++  /** The sidebar content. Omit it for a page with no sidebar. */
++  sidebar?: ReactNode;
++  sidebarLabel?: string;
++  /** Phone drawer is open. */
++  sidebarOpen?: boolean;
++  /** Rail (icons only) instead of the full column, from `lg`. */
++  sidebarCollapsed?: boolean;
++  /** A tab bar shows on a phone: the drawer ends on top of it. */
++  sidebarAboveTabBar?: boolean;
++  /** Rendered over the page while the drawer is open (a button the host owns). */
++  scrim?: ReactNode;
++  /** Header slides away on scroll-down below this viewport width in px. 0 disables. */
++  hideHeaderBelow?: number;
++  headerClassName?: string;
++  mainId?: string;
++  mainClassName?: string;
++  skipLabel?: string;
++  footer?: ReactNode;
++  /** Siblings that must sit outside the page flow (tab bar, launchers). */
++  after?: ReactNode;
++  children: ReactNode;
++}
++
++export function AppFrame({
++  leading,
++  brand,
++  brandHref = '/',
++  Link = DefaultLink,
++  center,
++  actions,
++  banner,
++  sidebar,
++  sidebarLabel = 'Sidebar',
++  sidebarOpen = false,
++  sidebarCollapsed = false,
++  sidebarAboveTabBar = false,
++  scrim,
++  hideHeaderBelow = 1024,
++  headerClassName,
++  mainId = 'main-content',
++  mainClassName,
++  skipLabel = 'Skip to content',
++  footer,
++  after,
++  children,
++}: AppFrameProps) {
++  const hasSidebar = sidebar !== undefined && sidebar !== null && sidebar !== false;
++  return (
++    <div
++      className="sk-app"
++      data-sk-sidebar={hasSidebar ? (sidebarCollapsed ? 'rail' : 'full') : 'none'}
++    >
++      <a className="sk-skip" href={'#' + mainId}>
++        {skipLabel}
++      </a>
++      {hideHeaderBelow > 0 && <AppFrameBehavior hideBelow={hideHeaderBelow} />}
++      <header className={['sk-app-header', headerClassName].filter(Boolean).join(' ')}>
++        <div className="sk-app-row">
++          {leading && <div className="sk-app-leading">{leading}</div>}
++          <Link href={brandHref} className="sk-brand sk-app-brand">
++            {brand}
++          </Link>
++          {center && <div className="sk-app-center">{center}</div>}
++          {actions && <div className="sk-app-actions">{actions}</div>}
++        </div>
++        {banner && <div className="sk-app-banner">{banner}</div>}
++      </header>
++      <div className="sk-app-body">
++        {hasSidebar && (
++          <aside
++            className="sk-app-sidebar"
++            aria-label={sidebarLabel}
++            data-open={sidebarOpen ? 'true' : 'false'}
++            data-above-tabbar={sidebarAboveTabBar ? 'true' : undefined}
++          >
++            {sidebar}
++          </aside>
++        )}
++        {hasSidebar && sidebarOpen && scrim}
++        <main id={mainId} className={['sk-app-main', mainClassName].filter(Boolean).join(' ')}>
++          {children}
++        </main>
++      </div>
++      {footer}
++      {after}
++    </div>
++  );
++}
+diff --git a/src/react/AppFrameBehavior.tsx b/src/react/AppFrameBehavior.tsx
+new file mode 100644
+index 0000000..6de83b3
+--- /dev/null
++++ b/src/react/AppFrameBehavior.tsx
+@@ -0,0 +1,73 @@
++'use client';
++
++/**
++ * The application frame's two client behaviours, isolated (like NavAutoScroll)
++ * so the frame itself stays server-renderable and takes no functions.
++ *
++ *  - Hide on scroll: below `hideBelow` px of viewport width the header slides
++ *    away on scroll-down and returns on scroll-up. It publishes its state on
++ *    <html data-sk-header-hidden> so anything pinned beneath it
++ *    (`.sk-app-sticky`) can move up instead of leaving an empty band.
++ *  - Banner height: the banner lives inside the header; its measured height is
++ *    published as --sk-app-banner-h on <html>, so the page below clears both.
++ */
++
++import { useEffect } from 'react';
++
++export function AppFrameBehavior({
++  hideBelow = 1024,
++  bannerSelector = '.sk-app-banner',
++}: {
++  hideBelow?: number;
++  bannerSelector?: string;
++}) {
++  useEffect(() => {
++    const root = document.documentElement;
++    let lastY = window.scrollY;
++    let frame = 0;
++    const set = (hidden: boolean) => {
++      const next = hidden ? 'true' : 'false';
++      if (root.dataset.skHeaderHidden !== next) root.dataset.skHeaderHidden = next;
++    };
++    set(false);
++    const onScroll = () => {
++      if (frame) return;
++      frame = requestAnimationFrame(() => {
++        frame = 0;
++        const y = window.scrollY;
++        const delta = y - lastY;
++        if (window.innerWidth >= hideBelow || y < 64) set(false);
++        else if (delta > 8) set(true);
++        else if (delta < -8) set(false);
++        if (Math.abs(delta) > 8) lastY = y;
++      });
++    };
++    window.addEventListener('scroll', onScroll, { passive: true });
++    window.addEventListener('resize', onScroll);
++
++    let observer: ResizeObserver | undefined;
++    const bannerHeight = () => {
++      const banner = document.querySelector(bannerSelector);
++      root.style.setProperty(
++        '--sk-app-banner-h',
++        (banner?.getBoundingClientRect().height ?? 0) + 'px',
++      );
++    };
++    if (typeof ResizeObserver !== 'undefined') {
++      observer = new ResizeObserver(bannerHeight);
++      const header = document.querySelector('.sk-app-header');
++      if (header) observer.observe(header);
++    }
++    bannerHeight();
++
++    return () => {
++      window.removeEventListener('scroll', onScroll);
++      window.removeEventListener('resize', onScroll);
++      if (frame) cancelAnimationFrame(frame);
++      observer?.disconnect();
++      delete root.dataset.skHeaderHidden;
++      root.style.removeProperty('--sk-app-banner-h');
++    };
++  }, [hideBelow, bannerSelector]);
++  return null;
++}
+diff --git a/src/react/index.ts b/src/react/index.ts
+index b3a2b3f..024b968 100644
+--- a/src/react/index.ts
++++ b/src/react/index.ts
+@@ -10,6 +10,7 @@
+ export { SiteSections } from './SiteSections.js';
+ export { SiteMasthead, SiteFooter } from './SiteChrome.js';
+ export { SiteNav, type SiteNavGroup, type SiteNavLinkGroup } from './SiteNav.js';
++export { AppFrame, type AppFrameProps } from './AppFrame.js';
+ export { SiteTabBar, type SiteTabItem } from './SiteTabBar.js';
+ export { SiteIcon, SITE_ICON_NAMES, type SiteIconName, type SiteIconProps } from './icons.js';
+ export { NavAutoScroll } from './NavAutoScroll.js';
+diff --git a/styles.css b/styles.css
+index 986ecb4..6fd8280 100644
+--- a/styles.css
++++ b/styles.css
+@@ -707,3 +707,147 @@
+   color: var(--sk-fg, CanvasText);
+   font-weight: 600;
+ }
++
++/* ---- Application frame (AppFrame) -------------------------------------
++   Fixed header, sidebar beneath it, page beside it. Geometry only: colours
++   come from the same --sk-* variables as the masthead.
++   --sk-app-header-h   the row, without the status-bar inset (3.5rem, 4rem from sm)
++   --sk-app-banner-h   published by AppFrameBehavior from the banner's height
++   --sk-app-sidebar-w / --sk-app-rail-w   the column and the rail            */
++.sk-app {
++  --sk-app-header-h: 3.5rem;
++  --sk-app-sidebar-w: 16rem;
++  --sk-app-rail-w: 4rem;
++  --sk-app-top: calc(var(--sk-app-header-h) + env(safe-area-inset-top, 0px));
++  min-height: 100vh;
++  display: flex;
++  flex-direction: column;
++  color: var(--sk-fg, CanvasText);
++  font-family: var(--sk-font, system-ui, sans-serif);
++}
++@media (min-width: 640px) {
++  .sk-app {
++    --sk-app-header-h: 4rem;
++  }
++}
++:where(.sk-app-header, .sk-app-header *, .sk-app-sidebar) {
++  box-sizing: border-box;
++}
++.sk-app-header {
++  position: fixed;
++  inset: 0 0 auto 0;
++  z-index: var(--sk-z-masthead, 40);
++  padding-top: env(safe-area-inset-top, 0px);
++  background: var(--sk-bg, Canvas);
++  border-bottom: 1px solid var(--sk-line, #d6d6d6);
++  transition: transform 200ms ease;
++}
++html[data-sk-header-hidden='true'] .sk-app-header {
++  transform: translateY(-100%);
++}
++.sk-app-row {
++  height: var(--sk-app-header-h);
++  display: flex;
++  align-items: center;
++  gap: 0.5rem;
++  padding-inline: var(--sk-gutter, 0.75rem);
++  min-width: 0;
++  width: 100%;
++}
++.sk-app-leading,
++.sk-app-actions {
++  display: flex;
++  align-items: center;
++  gap: 0.25rem;
++  flex: none;
++}
++.sk-app-brand {
++  flex: none;
++}
++.sk-app-center {
++  flex: 1 1 0;
++  min-width: 0;
++  display: none;
++  max-width: 28rem;
++  margin-inline: auto;
++}
++@media (min-width: 768px) {
++  .sk-app-center {
++    display: flex;
++  }
++}
++.sk-app-actions {
++  margin-inline-start: auto;
++  min-width: 0;
++}
++.sk-app-body {
++  display: flex;
++  flex: 1;
++  padding-top: calc(var(--sk-app-top) + var(--sk-app-banner-h, 0px));
++}
++.sk-app-sidebar {
++  position: fixed;
++  z-index: calc(var(--sk-z-masthead, 40) - 1);
++  top: var(--sk-app-top);
++  bottom: 0;
++  left: 0;
++  width: var(--sk-app-sidebar-w);
++  max-width: 100%;
++  padding-bottom: env(safe-area-inset-bottom, 0px);
++  padding-left: env(safe-area-inset-left, 0px);
++  overflow-y: auto;
++  overscroll-behavior: contain;
++  background: var(--sk-bg, Canvas);
++  border-inline-end: 1px solid var(--sk-line, #d6d6d6);
++  transform: translateX(-100%);
++  transition:
++    transform 200ms ease,
++    width 200ms ease;
++}
++.sk-app-sidebar[data-open='true'] {
++  transform: none;
++}
++@media (max-width: 767px) {
++  .sk-app-sidebar[data-above-tabbar] {
++    bottom: var(--sk-tabbar-clearance, 4rem);
++    padding-bottom: 0;
++  }
++}
++.sk-app-main {
++  flex: 1;
++  min-width: 0;
++}
++@media (min-width: 1024px) {
++  .sk-app-sidebar {
++    transform: none;
++  }
++  .sk-app[data-sk-sidebar='full'] .sk-app-main {
++    margin-inline-start: var(--sk-app-sidebar-w);
++  }
++  .sk-app[data-sk-sidebar='rail'] .sk-app-main {
++    margin-inline-start: var(--sk-app-rail-w);
++  }
++  .sk-app[data-sk-sidebar='rail'] .sk-app-sidebar {
++    width: var(--sk-app-rail-w);
++  }
++}
++/* Pinned just under the header, and at the very top once it hides. */
++.sk-app-sticky {
++  position: sticky;
++  top: calc(var(--sk-app-top) + var(--sk-app-banner-h, 0px));
++  transition: top 200ms ease;
++}
++html[data-sk-header-hidden='true'] .sk-app-sticky {
++  top: env(safe-area-inset-top, 0px);
++}
++:where(.sk-app-header, .sk-app-sidebar) :is(a, summary, button):focus-visible {
++  outline: 2px solid var(--sk-focus, currentColor);
++  outline-offset: 2px;
++}
++@media (prefers-reduced-motion: reduce) {
++  .sk-app-header,
++  .sk-app-sidebar,
++  .sk-app-sticky {
++    transition: none;
++  }
++}
+diff --git a/test/app-frame-browser.test.js b/test/app-frame-browser.test.js
+new file mode 100644
+index 0000000..e1255ba
+--- /dev/null
++++ b/test/app-frame-browser.test.js
+@@ -0,0 +1,122 @@
++/* global document, window */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { build } from 'esbuild';
++import { chromium } from 'playwright';
++
++// AppFrame: header fixed and one row tall, sidebar a drawer on a phone and a
++// column or rail from lg, the page beside it, the banner's height published,
++// the header away on scroll-down below lg. Real browser: these are layout facts.
++const entry = (props) => `import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { AppFrame } from '@bitbaum/sitekit/react';
++const tall = React.createElement('div', { style: { height: 3000 } }, 'page');
++createRoot(document.getElementById('root')).render(React.createElement(AppFrame, ${props}, tall));`;
++
++test('app frame: geometry at every width', async () => {
++  const props = `{
++    brand: 'OrangeCat', brandHref: '/',
++    leading: React.createElement('button', { id: 'toggle', style: { width: 44, height: 44 } }, 'Menu'),
++    center: React.createElement('input', { id: 'find', style: { width: '100%' } }),
++    actions: React.createElement('button', { style: { width: 44, height: 44 } }, 'Me'),
++    banner: React.createElement('div', { id: 'bn', style: { height: 40 } }, 'Confirm your email'),
++    sidebar: React.createElement('nav', null, 'links'),
++    sidebarOpen: window.__open, sidebarCollapsed: window.__rail,
++  }`;
++  const bundle = await build({
++    stdin: { contents: entry(props), resolveDir: process.cwd(), loader: 'jsx' },
++    bundle: true,
++    write: false,
++    format: 'iife',
++    define: { 'process.env.NODE_ENV': '"production"' },
++  });
++  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
++  const browser = await chromium.launch({
++    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
++    args: ['--no-sandbox'],
++  });
++  try {
++    const page = await browser.newPage();
++    const errors = [];
++    page.on('pageerror', (e) => errors.push(e.message));
++    for (const [width, open, rail] of [
++      [320, false, false],
++      [390, true, false],
++      [834, false, false],
++      [1280, false, false],
++      [1280, false, true],
++    ]) {
++      await page.setViewportSize({ width, height: 800 });
++      await page.setContent(
++        '<style>body{margin:0}*{box-sizing:border-box}</style><div id="root"></div>',
++      );
++      await page.addStyleTag({ content: css });
++      await page.evaluate(
++        ([o, r]) => {
++          window.__open = o;
++          window.__rail = r;
++        },
++        [open, rail],
++      );
++      await page.addScriptTag({ content: bundle.outputFiles[0].text });
++      await page.locator('.sk-app-header').waitFor();
++      const tag = `${width}${open ? ' open' : ''}${rail ? ' rail' : ''}`;
++      assert.ok(
++        (await page.evaluate(() => document.documentElement.scrollWidth)) <= width,
++        `no sideways scroll at ${tag}`,
++      );
++      const header = await page.locator('.sk-app-header').boundingBox();
++      assert.equal(header.x, 0);
++      assert.equal(header.width, width, `header spans ${tag}`);
++      const row = await page.locator('.sk-app-row').boundingBox();
++      assert.equal(row.height, width >= 640 ? 64 : 56, `row height at ${tag}`);
++      // The banner's height is published and the page clears row + banner.
++      const banner = await page.locator('.sk-app-banner').boundingBox();
++      assert.equal(banner.height, 40);
++      await page.waitForFunction(
++        () => document.documentElement.style.getPropertyValue('--sk-app-banner-h') === '40px',
++      );
++      const mainTop = (await page.locator('.sk-app-main').boundingBox()).y;
++      assert.equal(mainTop, row.height + 40, `page starts under header and banner at ${tag}`);
++      // Search shows from md; the control cluster never leaves the screen.
++      assert.equal(await page.locator('#find').isVisible(), width >= 768, `search at ${tag}`);
++      const actions = await page.locator('.sk-app-actions').boundingBox();
++      assert.ok(actions.x + actions.width <= width + 0.5, `actions on screen at ${tag}`);
++      const side = await page.locator('.sk-app-sidebar').boundingBox();
++      if (width >= 1024) {
++        assert.ok(side.x >= 0, `sidebar visible at ${tag}`);
++        assert.equal(side.width, rail ? 64 : 256);
++        assert.equal(
++          (await page.locator('.sk-app-main').boundingBox()).x,
++          rail ? 64 : 256,
++          `page beside sidebar at ${tag}`,
++        );
++      } else {
++        assert.equal(
++          side.x + side.width <= 0.5,
++          !open,
++          `drawer ${open ? 'open' : 'closed'} at ${tag}`,
++        );
++        assert.equal((await page.locator('.sk-app-main').boundingBox()).x, 0);
++      }
++      // Hide on scroll below lg; back on scroll-up; never from lg.
++      await page.evaluate(() => window.scrollTo(0, 400));
++      await page.waitForTimeout(150);
++      await page.evaluate(() => window.scrollTo(0, 600));
++      await page.waitForTimeout(350);
++      const hidden = (await page.locator('.sk-app-header').boundingBox()).y < 0;
++      assert.equal(hidden, width < 1024, `header hides on scroll-down only below lg at ${tag}`);
++      await page.evaluate(() => window.scrollTo(0, 300));
++      await page.waitForTimeout(350);
++      assert.equal(
++        (await page.locator('.sk-app-header').boundingBox()).y,
++        0,
++        `header returns on scroll-up at ${tag}`,
++      );
++    }
++    assert.deepEqual(errors, []);
++  } finally {
++    await browser.close();
++  }
++});
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index 0c35e39..323fe1d 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -286,3 +286,34 @@ test('footer links carry their language and current choice; a group may bring it
+   assert.ok(html.includes('© 2026 · Alle Rechte vorbehalten'));
+   assert.ok(!html.includes('© 2026 Example'), 'the copyright replaces the default line');
+ });
++
++test('AppFrame renders its slots, skip link, sidebar state and no sidebar when none is given', async () => {
++  const { AppFrame } = await import('@bitbaum/sitekit/react');
++  const withSide = renderToStaticMarkup(
++    h(
++      AppFrame,
++      {
++        brand: 'Cat',
++        leading: h('button', null, 'Toggle'),
++        center: h('input'),
++        actions: h('a', { href: '/me' }, 'Me'),
++        banner: h('p', null, 'Confirm'),
++        sidebar: h('nav', null, 'links'),
++        sidebarOpen: true,
++        sidebarCollapsed: true,
++        sidebarAboveTabBar: true,
++        mainId: 'content',
++      },
++      h('p', null, 'page'),
++    ),
++  );
++  assert.ok(withSide.includes('href="#content"'));
++  assert.ok(withSide.includes('data-sk-sidebar="rail"'));
++  assert.ok(withSide.includes('data-open="true"'));
++  assert.ok(withSide.includes('data-above-tabbar="true"'));
++  assert.ok(withSide.includes('class="sk-app-banner"'));
++  assert.ok(withSide.indexOf('Toggle') < withSide.indexOf('Cat'), 'leading comes before the brand');
++  const bare = renderToStaticMarkup(h(AppFrame, { brand: 'Cat' }, h('p', null, 'page')));
++  assert.ok(bare.includes('data-sk-sidebar="none"'));
++  assert.ok(!bare.includes('sk-app-sidebar'));
++});
+-- 
+2.43.0
+

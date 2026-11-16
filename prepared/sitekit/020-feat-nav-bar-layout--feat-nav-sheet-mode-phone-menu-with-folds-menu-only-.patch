@@ -1,0 +1,291 @@
+From bc309355771e3fdbd387713597f0419a703cbcb7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:33:08 +0000
+Subject: [PATCH 6/9] feat(nav): sheet-mode phone menu with folds, menu-only
+ groups, actions first
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md               |   2 +
+ src/react/SiteNav.tsx      | 131 +++++++++++++++++++++++--------------
+ styles.css                 |  40 +++++++++++
+ test/sheet-browser.test.js |  23 ++++++-
+ 4 files changed, 145 insertions(+), 51 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 7e643b5..48497a7 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,8 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- Sheet mode phone menu: the account actions first, then one fold per group (the one holding the current page open). A group can be `menuOnly` (phone menu, not the bar) and can list different pages there (`menuItems`).
++
+ - `navPanel="sheet"` on the masthead: a bar group opens a full-width sheet (name and description, its links, a featured page with its picture), and the phone menu fills the screen under the bar. Groups take `description`, `overview`, `feature`.
+ - `overPhoto` / `overPhotoClass` on the masthead: transparent over the page's photograph until the reader scrolls or opens a menu; the host's theme class follows. `menuActions` overrides what the phone menu repeats.
+ 
+diff --git a/src/react/SiteNav.tsx b/src/react/SiteNav.tsx
+index 5460085..436ec3f 100644
+--- a/src/react/SiteNav.tsx
++++ b/src/react/SiteNav.tsx
+@@ -41,6 +41,8 @@ export interface SiteNavLinkGroup {
+    * hold the rest.
+    */
+   menuItems?: Array<SiteNavLink & { description?: string }>;
++  /** Listed in the phone menu only; the bar does not carry it. */
++  menuOnly?: boolean;
+   /** What the group is for: one line under its name in a `sheet` panel. */
+   description?: string;
+   /** The group's own page, linked as `overviewLabel` in a `sheet` panel. */
+@@ -191,56 +193,61 @@ export function SiteNav({
+                   {item.label}
+                 </Link>
+               ))}
+-              {populatedGroups.map((group) => (
+-                <details className="sk-bar-group" data-sitekit-menu key={group.label}>
+-                  <summary>
+-                    {group.label}
+-                    <span aria-hidden="true" className="sk-bar-caret">
+-                      ▾
+-                    </span>
+-                  </summary>
+-                  {panel === 'sheet' ? (
+-                    <div className="sk-grouped-panel sk-bar-panel sk-bar-panel--sheet">
+-                      <div className="sk-sheet">
+-                        <div className="sk-sheet-intro">
+-                          <div className="sk-sheet-title">{group.label}</div>
+-                          {group.description && (
+-                            <p className="sk-sheet-description">{group.description}</p>
+-                          )}
+-                          {hrefOf(group.overview) && (
+-                            <Link href={hrefOf(group.overview) ?? ''} className="sk-sheet-overview">
+-                              {group.overview?.label} →
++              {populatedGroups
++                .filter((group) => !group.menuOnly)
++                .map((group) => (
++                  <details className="sk-bar-group" data-sitekit-menu key={group.label}>
++                    <summary>
++                      {group.label}
++                      <span aria-hidden="true" className="sk-bar-caret">
++                        ▾
++                      </span>
++                    </summary>
++                    {panel === 'sheet' ? (
++                      <div className="sk-grouped-panel sk-bar-panel sk-bar-panel--sheet">
++                        <div className="sk-sheet">
++                          <div className="sk-sheet-intro">
++                            <div className="sk-sheet-title">{group.label}</div>
++                            {group.description && (
++                              <p className="sk-sheet-description">{group.description}</p>
++                            )}
++                            {hrefOf(group.overview) && (
++                              <Link
++                                href={hrefOf(group.overview) ?? ''}
++                                className="sk-sheet-overview"
++                              >
++                                {group.overview?.label} →
++                              </Link>
++                            )}
++                          </div>
++                          <section className="sk-nav-group sk-sheet-links" aria-label={group.label}>
++                            {groupBody(group)}
++                          </section>
++                          {hrefOf(group.feature) !== null && group.feature && (
++                            <Link href={hrefOf(group.feature) ?? ''} className="sk-sheet-feature">
++                              {group.feature.image && (
++                                <span className="sk-sheet-image">{group.feature.image}</span>
++                              )}
++                              {group.feature.kicker && (
++                                <span className="sk-sheet-kicker">{group.feature.kicker}</span>
++                              )}
++                              <span className="sk-sheet-label">{group.feature.label}</span>
++                              {group.feature.description && (
++                                <span className="sk-sheet-line">{group.feature.description}</span>
++                              )}
+                             </Link>
+                           )}
+                         </div>
+-                        <section className="sk-nav-group sk-sheet-links" aria-label={group.label}>
++                      </div>
++                    ) : (
++                      <div className="sk-grouped-panel sk-bar-panel">
++                        <section className="sk-nav-group" aria-label={group.label}>
+                           {groupBody(group)}
+                         </section>
+-                        {hrefOf(group.feature) !== null && group.feature && (
+-                          <Link href={hrefOf(group.feature) ?? ''} className="sk-sheet-feature">
+-                            {group.feature.image && (
+-                              <span className="sk-sheet-image">{group.feature.image}</span>
+-                            )}
+-                            {group.feature.kicker && (
+-                              <span className="sk-sheet-kicker">{group.feature.kicker}</span>
+-                            )}
+-                            <span className="sk-sheet-label">{group.feature.label}</span>
+-                            {group.feature.description && (
+-                              <span className="sk-sheet-line">{group.feature.description}</span>
+-                            )}
+-                          </Link>
+-                        )}
+                       </div>
+-                    </div>
+-                  ) : (
+-                    <div className="sk-grouped-panel sk-bar-panel">
+-                      <section className="sk-nav-group" aria-label={group.label}>
+-                        {groupBody(group)}
+-                      </section>
+-                    </div>
+-                  )}
+-                </details>
+-              ))}
++                    )}
++                  </details>
++                ))}
+             </nav>
+           )}
+           <details
+@@ -258,12 +265,36 @@ export function SiteNav({
+                     {linkList(items)}
+                   </section>
+                 )}
+-                {populatedGroups.map((group) => (
+-                  <section className="sk-nav-group" key={group.label} aria-label={group.label}>
+-                    <h2>{group.label}</h2>
+-                    {groupBody(group, true)}
+-                  </section>
+-                ))}
++                {populatedGroups.map((group) =>
++                  panel === 'sheet' ? (
++                    // A fold per group, the one holding this page open: a
++                    // sitemap this long is not read as one scroll.
++                    <details
++                      className="sk-nav-fold"
++                      key={group.label}
++                      open={
++                        group.items.some((item) =>
++                          isCurrentNavItem(item, currentPath, { trailingSlash }),
++                        ) || undefined
++                      }
++                    >
++                      <summary>
++                        {group.label}
++                        <span aria-hidden="true" className="sk-bar-caret">
++                          ▾
++                        </span>
++                      </summary>
++                      <section className="sk-nav-group" aria-label={group.label}>
++                        {groupBody(group, true)}
++                      </section>
++                    </details>
++                  ) : (
++                    <section className="sk-nav-group" key={group.label} aria-label={group.label}>
++                      <h2>{group.label}</h2>
++                      {groupBody(group, true)}
++                    </section>
++                  ),
++                )}
+               </div>
+               {menuActions && <div className="sk-grouped-actions">{menuActions}</div>}
+             </nav>
+diff --git a/styles.css b/styles.css
+index 0cadb45..88b10a1 100644
+--- a/styles.css
++++ b/styles.css
+@@ -977,3 +977,43 @@ html[data-sk-header-hidden='true'] .sk-app-sticky {
+   background: transparent;
+   border-bottom-color: transparent;
+ }
++
++/* The phone menu in sheet mode: the account actions first, then one fold per group. */
++.sk-nav-fold {
++  border-bottom: 1px solid var(--sk-line, #d6d6d6);
++}
++.sk-nav-fold > summary {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  min-height: 44px;
++  padding: 0.5rem 0.75rem;
++  cursor: pointer;
++  list-style: none;
++  font-size: 0.75rem;
++  font-weight: 700;
++  letter-spacing: 0.08em;
++  text-transform: uppercase;
++}
++.sk-nav-fold > summary::-webkit-details-marker {
++  display: none;
++}
++.sk-nav-fold[open] > summary .sk-bar-caret {
++  transform: rotate(180deg);
++}
++.sk-nav-fold > .sk-nav-group {
++  padding-bottom: 0.75rem;
++}
++@media (max-width: 1100px) {
++  .sk-masthead--sheet .sk-grouped-menu--narrow .sk-grouped-panel {
++    display: flex;
++    flex-direction: column;
++  }
++  .sk-masthead--sheet .sk-grouped-actions {
++    order: -1;
++    margin: 0 0 0.75rem;
++    padding: 0 0 0.75rem;
++    border-top: 0;
++    border-bottom: 1px solid var(--sk-line, #d6d6d6);
++  }
++}
+diff --git a/test/sheet-browser.test.js b/test/sheet-browser.test.js
+index 295cf54..03377ef 100644
+--- a/test/sheet-browser.test.js
++++ b/test/sheet-browser.test.js
+@@ -24,6 +24,7 @@ createRoot(document.getElementById('root')).render(React.createElement(React.Fra
+         feature: { path: '/governance/votes', label: 'Votes', description: 'Open sessions', kicker: 'Featured',
+           image: React.createElement('img', { alt: '', src: 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22><rect width=%22400%22 height=%22300%22 fill=%22%23888%22/></svg>' }) } },
+       { label: 'Places', items: [{ path: '/places', label: 'Map' }] },
++      { label: 'More', menuOnly: true, items: [{ path: '/credits', label: 'Credits' }] },
+     ],
+     actions: React.createElement('button', { style: { width: 44, height: 44 } }, 'Find'),
+     menuActions: React.createElement('a', { href: '/hire' }, 'Hire us'),
+@@ -107,9 +108,14 @@ test('sheet panel, full-screen phone menu and over-photo masthead', async () =>
+         );
+         await page.keyboard.press('Escape');
+         assert.equal(await page.locator('.sk-bar-group[open]').count(), 0);
++        assert.equal(
++          await page.locator('.sk-bar-group').count(),
++          2,
++          'menu-only groups are not in the bar',
++        );
+       } else {
+         const menu = page.locator('.sk-grouped-menu--narrow');
+-        await menu.locator('summary').click();
++        await menu.locator(':scope > summary').click();
+         const panel = menu.locator('.sk-grouped-panel');
+         await panel.waitFor({ state: 'visible' });
+         const p = await panel.boundingBox();
+@@ -121,6 +127,21 @@ test('sheet panel, full-screen phone menu and over-photo masthead', async () =>
+         );
+         assert.ok(Math.abs(p.y + p.height - 800) < 2, 'menu fills the screen to the bottom');
+         assert.ok(await panel.getByText('Hire us').isVisible(), 'menu actions in the menu');
++        const hire = await panel.getByText('Hire us').boundingBox();
++        const firstFold = await panel.locator('.sk-nav-fold').first().boundingBox();
++        assert.ok(hire.y < firstFold.y, 'actions come before the folds');
++        assert.equal(
++          await panel.locator('.sk-nav-fold').count(),
++          3,
++          'a fold per group, menu-only ones too',
++        );
++        assert.equal(
++          await panel.locator('.sk-nav-fold[open]').count(),
++          0,
++          'closed unless it holds this page',
++        );
++        await panel.locator('.sk-nav-fold > summary', { hasText: 'More' }).click();
++        assert.ok(await panel.getByText('Credits').isVisible(), 'a fold opens');
+       }
+     }
+     assert.deepEqual(errors, []);
+-- 
+2.43.0
+

@@ -1,0 +1,95 @@
+From 17863315ef68dc15aaefc12facc6e49d260018fb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:24:39 +0000
+Subject: [PATCH 5/9] feat(nav): a group's phone menu can list different pages
+ than its bar panel
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ src/react/SiteNav.tsx          | 13 ++++++++++---
+ test/application-shell.test.js | 25 +++++++++++++++++++++++++
+ 2 files changed, 35 insertions(+), 3 deletions(-)
+
+diff --git a/src/react/SiteNav.tsx b/src/react/SiteNav.tsx
+index 89129fa..5460085 100644
+--- a/src/react/SiteNav.tsx
++++ b/src/react/SiteNav.tsx
+@@ -35,6 +35,12 @@ export interface SiteNavLinkGroup {
+   label: string;
+   items: Array<SiteNavLink & { description?: string }>;
+   sections?: Array<{ label: string; items: Array<SiteNavLink & { description?: string }> }>;
++  /**
++   * What the phone menu lists for this group instead of `items`. For a host
++   * whose bar panel shows a curated few and whose phone menu has no panel to
++   * hold the rest.
++   */
++  menuItems?: Array<SiteNavLink & { description?: string }>;
+   /** What the group is for: one line under its name in a `sheet` panel. */
+   description?: string;
+   /** The group's own page, linked as `overviewLabel` in a `sheet` panel. */
+@@ -144,6 +150,7 @@ export function SiteNav({
+       ?.map((group) => ({
+         ...group,
+         items: renderable(group.items),
++        menuItems: group.menuItems ? renderable(group.menuItems) : undefined,
+         sections: (group.sections ?? [])
+           .map((section) => ({ ...section, items: renderable(section.items) }))
+           .filter((section) => section.items.length > 0),
+@@ -157,9 +164,9 @@ export function SiteNav({
+             {item.description && <span className="sk-nav-description">{item.description}</span>}
+           </Link>
+         ));
+-      const groupBody = (group: (typeof populatedGroups)[number]) => (
++      const groupBody = (group: (typeof populatedGroups)[number], narrow = false) => (
+         <>
+-          {linkList(group.items)}
++          {linkList(narrow ? (group.menuItems ?? group.items) : group.items)}
+           {group.sections.map((section) => (
+             <div
+               className="sk-nav-section"
+@@ -254,7 +261,7 @@ export function SiteNav({
+                 {populatedGroups.map((group) => (
+                   <section className="sk-nav-group" key={group.label} aria-label={group.label}>
+                     <h2>{group.label}</h2>
+-                    {groupBody(group)}
++                    {groupBody(group, true)}
+                   </section>
+                 ))}
+               </div>
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index 323fe1d..1c82dbd 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -317,3 +317,28 @@ test('AppFrame renders its slots, skip link, sidebar state and no sidebar when n
+   assert.ok(bare.includes('data-sk-sidebar="none"'));
+   assert.ok(!bare.includes('sk-app-sidebar'));
+ });
++
++test('a group can list different pages in the phone menu than in its bar panel', () => {
++  const html = renderToStaticMarkup(
++    h(SiteMasthead, {
++      chrome,
++      appearance: 'application',
++      navLayout: 'bar',
++      currentPath: '/',
++      navItems: [],
++      navGroups: [
++        {
++          label: 'Law',
++          items: [{ path: '/law', label: 'Law' }],
++          menuItems: [
++            { path: '/law', label: 'Law' },
++            { path: '/law/coverage', label: 'Coverage' },
++          ],
++        },
++      ],
++    }),
++  );
++  const [bar, menu] = html.split('sk-grouped-menu--narrow');
++  assert.ok(!bar.includes('Coverage'), 'the bar panel lists items');
++  assert.ok(menu.includes('Coverage'), 'the phone menu lists menuItems');
++});
+-- 
+2.43.0
+

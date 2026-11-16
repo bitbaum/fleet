@@ -1,0 +1,606 @@
+From 500d5402d84fa8f8c16a444ea1eaf623bb7b203f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 07:22:24 +0000
+Subject: [PATCH 4/9] feat(nav): sheet panels with a featured page; over-photo
+ masthead
+
+navPanel='sheet' opens a group as a full-width sheet (name, description,
+links, featured page) and fills the screen with the phone menu. overPhoto
+keeps the masthead transparent over a page's photograph until the reader
+scrolls or opens a menu; overPhotoClass lets the host's theme follow.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                |   3 +
+ README.md                   |  10 +++
+ src/react/MastheadState.tsx |  47 +++++++++++++
+ src/react/SiteChrome.tsx    |  37 +++++++++-
+ src/react/SiteNav.tsx       |  68 +++++++++++++++++--
+ src/react/index.ts          |   7 +-
+ styles.css                  | 126 ++++++++++++++++++++++++++++++++++
+ test/sheet-browser.test.js  | 130 ++++++++++++++++++++++++++++++++++++
+ 8 files changed, 420 insertions(+), 8 deletions(-)
+ create mode 100644 src/react/MastheadState.tsx
+ create mode 100644 test/sheet-browser.test.js
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index b64e34a..7e643b5 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,9 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- `navPanel="sheet"` on the masthead: a bar group opens a full-width sheet (name and description, its links, a featured page with its picture), and the phone menu fills the screen under the bar. Groups take `description`, `overview`, `feature`.
++- `overPhoto` / `overPhotoClass` on the masthead: transparent over the page's photograph until the reader scrolls or opens a menu; the host's theme class follows. `menuActions` overrides what the phone menu repeats.
++
+ - `AppFrame`: the application shell. A fixed header with leading, brand, centre, actions and banner slots; a sidebar that is a drawer on a phone and a column or rail from `lg`; the page beside it; `--sk-app-banner-h` published from the banner; the header hides on scroll-down below `lg`; `.sk-app-sticky` follows it. Server-renderable, host owns state.
+ 
+ ## Unreleased
+diff --git a/README.md b/README.md
+index b589232..0a33db6 100644
+--- a/README.md
++++ b/README.md
+@@ -156,6 +156,16 @@ footer layout. Products supply labels, navigation data, identity and account
+ slots. Fix shared chrome here, then release and update consumers through their
+ normal dependency checks and deployment pipeline.
+ 
++## Sheet panels and over-photo mastheads
++
++`navLayout="bar" navPanel="sheet"` opens a group as a full-width sheet under
++the masthead: the group's `description` and `overview` link on the left, its
++links in the middle, its `feature` (a page with `image`, `kicker`, `label`,
++`description`) on the right. The phone menu fills the screen under the bar and
++repeats `menuActions`. `overPhoto` makes the masthead transparent over a page's
++photograph until the reader scrolls or opens a menu; `overPhotoClass` is the
++theme class the host's tokens need while it is over the picture.
++
+ ## Application frame (sidebar apps)
+ 
+ `AppFrame` is the shell for an app with a sidebar: a fixed header, a sidebar
+diff --git a/src/react/MastheadState.tsx b/src/react/MastheadState.tsx
+new file mode 100644
+index 0000000..da1e31c
+--- /dev/null
++++ b/src/react/MastheadState.tsx
+@@ -0,0 +1,47 @@
++'use client';
++
++/**
++ * The masthead's solid state, set from the page: `data-sk-solid` once the
++ * reader has scrolled past the top or a menu is open. Over a photograph the
++ * masthead is transparent until then; the host's `overPhotoClass` (a theme
++ * class its tokens need to read on the picture) is removed at the same moment.
++ * Takes only strings and booleans, so the masthead stays a server component.
++ */
++
++import { useEffect } from 'react';
++
++export function MastheadState({
++  overPhoto,
++  overPhotoClass,
++}: {
++  overPhoto: boolean;
++  overPhotoClass?: string;
++}) {
++  useEffect(() => {
++    const header = document.querySelector<HTMLElement>('.sk-masthead');
++    if (!header) return;
++    const classes = (overPhotoClass ?? '').split(/\s+/).filter(Boolean);
++    const apply = () => {
++      const solid =
++        window.scrollY > 24 || header.querySelector('details[open]') !== null || !overPhoto;
++      header.toggleAttribute('data-sk-solid', solid);
++      if (overPhoto) for (const name of classes) header.classList.toggle(name, !solid);
++    };
++    // The masthead's own height, for what is pinned under it (the phone menu).
++    const measure = () =>
++      header.style.setProperty('--sk-masthead-h', header.getBoundingClientRect().height + 'px');
++    measure();
++    const observer =
++      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
++    observer?.observe(header);
++    apply();
++    window.addEventListener('scroll', apply, { passive: true });
++    header.addEventListener('toggle', apply, true);
++    return () => {
++      window.removeEventListener('scroll', apply);
++      header.removeEventListener('toggle', apply, true);
++      observer?.disconnect();
++    };
++  }, [overPhoto, overPhotoClass]);
++  return null;
++}
+diff --git a/src/react/SiteChrome.tsx b/src/react/SiteChrome.tsx
+index 9e02da8..1b19a84 100644
+--- a/src/react/SiteChrome.tsx
++++ b/src/react/SiteChrome.tsx
+@@ -15,6 +15,7 @@ import { isDangerousHref, isExternalHref } from '../links.js';
+ import { href } from '../model.js';
+ import type { SiteChrome as SiteChromeSpec, SiteNavLink } from '../schema.js';
+ import { DefaultLink, type LinkLike, type LinkProps } from './link.js';
++import { MastheadState } from './MastheadState.js';
+ import { SiteNav, type SiteNavLinkGroup } from './SiteNav.js';
+ 
+ interface Props {
+@@ -30,12 +31,26 @@ interface Props {
+   appearance?: 'application';
+   brand?: ReactNode;
+   actions?: ReactNode;
++  /** Repeated at the foot of the mobile menu. Default: `actions`. A host whose bar hides some controls on a phone puts them here. */
++  menuActions?: ReactNode;
+   mainId?: string;
+   skipLabel?: string;
+   navLabel?: string;
+   menuLabel?: string;
+   /** Grouped navigation on a wide screen: one menu (default) or in the bar. See SiteNav. */
+   navLayout?: 'menu' | 'bar';
++  /** How a bar group opens: a list under its button, or a full-width sheet. See SiteNav. */
++  navPanel?: 'popover' | 'sheet';
++  /**
++   * The masthead is transparent over the page's photograph until the reader
++   * scrolls or opens a menu. The host decides per page (it knows the route).
++   */
++  overPhoto?: boolean;
++  /**
++   * Class the host's theme needs on the masthead while it is over a photograph
++   * (Solon: `dark`, so its tokens read on the picture). Removed once solid.
++   */
++  overPhotoClass?: string;
+   /** Where the brand links to. Default '/'; a localised site passes its locale root. */
+   brandHref?: string;
+   /**
+@@ -62,11 +77,15 @@ export function SiteMasthead({
+   appearance,
+   brand,
+   actions,
++  menuActions = actions,
+   mainId,
+   skipLabel = 'Skip to content',
+   navLabel = 'Main navigation',
+   menuLabel = 'Menu',
+   navLayout = 'menu',
++  navPanel = 'popover',
++  overPhoto = false,
++  overPhotoClass,
+   brandHref = '/',
+   tabBar = false,
+   trailingSlash = false,
+@@ -79,7 +98,20 @@ export function SiteMasthead({
+             {skipLabel}
+           </a>
+         )}
+-        <header className={tabBar ? 'sk-masthead sk-masthead--tabbar' : 'sk-masthead'}>
++        <header
++          className={[
++            'sk-masthead',
++            tabBar && 'sk-masthead--tabbar',
++            navPanel === 'sheet' && 'sk-masthead--sheet',
++            overPhoto && 'sk-masthead--over-photo',
++            overPhoto && overPhotoClass,
++          ]
++            .filter(Boolean)
++            .join(' ')}
++        >
++          {(overPhoto || navPanel === 'sheet') && (
++            <MastheadState overPhoto={overPhoto} overPhotoClass={overPhotoClass} />
++          )}
+           <div className="sk-shell-frame sk-masthead-row">
+             <Link href={brandHref} className="sk-brand">
+               {brand ?? chrome.name}
+@@ -88,12 +120,13 @@ export function SiteMasthead({
+               items={navItems}
+               groups={navGroups}
+               layout={navLayout}
++              panel={navPanel}
+               currentPath={currentPath}
+               Link={Link}
+               appearance="application"
+               label={navLabel}
+               menuLabel={menuLabel}
+-              menuActions={actions}
++              menuActions={menuActions}
+               trailingSlash={trailingSlash}
+             />
+             {actions && <div className="sk-account-actions">{actions}</div>}
+diff --git a/src/react/SiteNav.tsx b/src/react/SiteNav.tsx
+index 028b7a3..89129fa 100644
+--- a/src/react/SiteNav.tsx
++++ b/src/react/SiteNav.tsx
+@@ -35,8 +35,23 @@ export interface SiteNavLinkGroup {
+   label: string;
+   items: Array<SiteNavLink & { description?: string }>;
+   sections?: Array<{ label: string; items: Array<SiteNavLink & { description?: string }> }>;
++  /** What the group is for: one line under its name in a `sheet` panel. */
++  description?: string;
++  /** The group's own page, linked as `overviewLabel` in a `sheet` panel. */
++  overview?: SiteNavLink;
++  /** One page shown large, with its picture, beside the links in a `sheet` panel. */
++  feature?: SiteNavFeature;
+ }
+ 
++/** A group's featured page. `image` is the host's own element (next/image, <img>). */
++export type SiteNavFeature = SiteNavLink & {
++  label: string;
++  description?: string;
++  /** Small heading over the label ("Featured"). */
++  kicker?: string;
++  image?: ReactNode;
++};
++
+ interface Props {
+   /**
+    * Deliberately NOT `SitePage[]`. Everything the nav receives ends up in the
+@@ -59,6 +74,12 @@ interface Props {
+    * phone gets the same menu either way.
+    */
+   layout?: 'menu' | 'bar';
++  /**
++   * How a bar group opens. `popover` (default): a list under its own button.
++   * `sheet`: a full-width sheet under the masthead with the group's name and
++   * description, its links, and its featured page.
++   */
++  panel?: 'popover' | 'sheet';
+   /**
+    * The masthead's account actions, repeated at the foot of the mobile menu.
+    * On the narrowest phones the row has no room for them beside the brand and
+@@ -111,6 +132,7 @@ export function SiteNav({
+   label = 'Sections',
+   menuLabel = 'Menu',
+   layout = 'menu',
++  panel = 'popover',
+   menuActions,
+   trailingSlash = false,
+ }: Props) {
+@@ -151,6 +173,7 @@ export function SiteNav({
+           ))}
+         </>
+       );
++      const hrefOf = (link?: SiteNavLink) => (link ? navItemHref(link, { trailingSlash }) : null);
+       const bar = layout === 'bar';
+       return (
+         <>
+@@ -169,11 +192,46 @@ export function SiteNav({
+                       ▾
+                     </span>
+                   </summary>
+-                  <div className="sk-grouped-panel sk-bar-panel">
+-                    <section className="sk-nav-group" aria-label={group.label}>
+-                      {groupBody(group)}
+-                    </section>
+-                  </div>
++                  {panel === 'sheet' ? (
++                    <div className="sk-grouped-panel sk-bar-panel sk-bar-panel--sheet">
++                      <div className="sk-sheet">
++                        <div className="sk-sheet-intro">
++                          <div className="sk-sheet-title">{group.label}</div>
++                          {group.description && (
++                            <p className="sk-sheet-description">{group.description}</p>
++                          )}
++                          {hrefOf(group.overview) && (
++                            <Link href={hrefOf(group.overview) ?? ''} className="sk-sheet-overview">
++                              {group.overview?.label} →
++                            </Link>
++                          )}
++                        </div>
++                        <section className="sk-nav-group sk-sheet-links" aria-label={group.label}>
++                          {groupBody(group)}
++                        </section>
++                        {hrefOf(group.feature) !== null && group.feature && (
++                          <Link href={hrefOf(group.feature) ?? ''} className="sk-sheet-feature">
++                            {group.feature.image && (
++                              <span className="sk-sheet-image">{group.feature.image}</span>
++                            )}
++                            {group.feature.kicker && (
++                              <span className="sk-sheet-kicker">{group.feature.kicker}</span>
++                            )}
++                            <span className="sk-sheet-label">{group.feature.label}</span>
++                            {group.feature.description && (
++                              <span className="sk-sheet-line">{group.feature.description}</span>
++                            )}
++                          </Link>
++                        )}
++                      </div>
++                    </div>
++                  ) : (
++                    <div className="sk-grouped-panel sk-bar-panel">
++                      <section className="sk-nav-group" aria-label={group.label}>
++                        {groupBody(group)}
++                      </section>
++                    </div>
++                  )}
+                 </details>
+               ))}
+             </nav>
+diff --git a/src/react/index.ts b/src/react/index.ts
+index 024b968..6e4486b 100644
+--- a/src/react/index.ts
++++ b/src/react/index.ts
+@@ -9,7 +9,12 @@
+ 
+ export { SiteSections } from './SiteSections.js';
+ export { SiteMasthead, SiteFooter } from './SiteChrome.js';
+-export { SiteNav, type SiteNavGroup, type SiteNavLinkGroup } from './SiteNav.js';
++export {
++  SiteNav,
++  type SiteNavFeature,
++  type SiteNavGroup,
++  type SiteNavLinkGroup,
++} from './SiteNav.js';
+ export { AppFrame, type AppFrameProps } from './AppFrame.js';
+ export { SiteTabBar, type SiteTabItem } from './SiteTabBar.js';
+ export { SiteIcon, SITE_ICON_NAMES, type SiteIconName, type SiteIconProps } from './icons.js';
+diff --git a/styles.css b/styles.css
+index 6fd8280..0cadb45 100644
+--- a/styles.css
++++ b/styles.css
+@@ -851,3 +851,129 @@ html[data-sk-header-hidden='true'] .sk-app-sticky {
+     transition: none;
+   }
+ }
++
++/* navPanel="sheet": a group opens a full-width sheet under the masthead (name
++   and description, its links, a featured page), and the mobile menu fills the
++   screen under the bar. The sheet hangs from the masthead, not from its button
++   or row, so both lose their positioning. */
++.sk-masthead--sheet .sk-masthead-row:has(.sk-bar-nav),
++.sk-masthead--sheet .sk-bar-group {
++  position: static;
++}
++.sk-masthead--sheet .sk-bar-panel--sheet {
++  inset-inline: 0;
++  inset-block-start: 100%;
++  width: auto;
++  min-width: 0;
++  max-width: none;
++  max-height: calc(100dvh - var(--sk-masthead-h, var(--sk-header-height, 80px)));
++  padding: 0;
++  border-radius: 0;
++  border-inline: 0;
++  box-shadow: none;
++}
++.sk-sheet {
++  width: min(100%, var(--sk-width, 76rem));
++  margin-inline: auto;
++  padding: 2.5rem var(--sk-gutter, clamp(1rem, 4vw, 2.5rem));
++  display: grid;
++  gap: 2.5rem;
++  grid-template-columns: 16rem minmax(0, 1fr) 18rem;
++}
++.sk-sheet:not(:has(.sk-sheet-feature)) {
++  grid-template-columns: 16rem minmax(0, 1fr);
++}
++.sk-sheet-title {
++  font-size: 1.875rem;
++  font-weight: 700;
++  line-height: 1.1;
++}
++.sk-sheet-description {
++  margin: 0.75rem 0 0;
++  font-size: 0.875rem;
++  color: var(--sk-muted, #555);
++}
++.sk-sheet-overview {
++  display: inline-flex;
++  align-items: center;
++  min-height: 44px;
++  margin-top: 1rem;
++  font-size: 0.75rem;
++  font-weight: 700;
++  letter-spacing: 0.08em;
++  text-transform: uppercase;
++  color: var(--sk-fg, CanvasText);
++  text-underline-offset: 4px;
++}
++.sk-sheet-links {
++  display: grid;
++  gap: 0.25rem 2rem;
++  align-content: start;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++}
++.sk-sheet-feature {
++  display: block;
++  color: inherit;
++  text-decoration: none;
++}
++.sk-sheet-image {
++  position: relative;
++  display: block;
++  aspect-ratio: 4 / 3;
++  overflow: hidden;
++  margin-bottom: 1rem;
++}
++.sk-sheet-image > * {
++  width: 100%;
++  height: 100%;
++  object-fit: cover;
++}
++.sk-sheet-kicker {
++  display: block;
++  font-size: 0.75rem;
++  font-weight: 700;
++  letter-spacing: 0.08em;
++  text-transform: uppercase;
++  color: var(--sk-muted, #555);
++}
++.sk-sheet-label {
++  display: block;
++  margin-top: 0.25rem;
++  font-weight: 600;
++}
++.sk-sheet-line {
++  display: block;
++  font-size: 0.875rem;
++  color: var(--sk-muted, #555);
++}
++@media (max-width: 1100px) {
++  .sk-masthead--sheet .sk-grouped-menu--narrow .sk-grouped-panel {
++    position: fixed;
++    inset-inline: 0;
++    inset-block: var(--sk-masthead-h, var(--sk-header-height, 80px)) 0;
++    width: 100%;
++    max-height: none;
++    border-radius: 0;
++    border-inline: 0;
++    border-bottom: 0;
++    box-shadow: none;
++  }
++  .sk-masthead--sheet .sk-grouped-actions {
++    display: flex;
++    flex-direction: column;
++    gap: 0.5rem;
++    border-top: 1px solid var(--sk-line, #d6d6d6);
++    padding-top: 0.75rem;
++    margin-top: 0.75rem;
++  }
++}
++/* overPhoto: transparent over the page's picture until scrolled or a menu opens. */
++.sk-masthead {
++  transition:
++    background-color 300ms ease,
++    border-color 300ms ease;
++}
++.sk-masthead--over-photo:not([data-sk-solid]) {
++  background: transparent;
++  border-bottom-color: transparent;
++}
+diff --git a/test/sheet-browser.test.js b/test/sheet-browser.test.js
+new file mode 100644
+index 0000000..295cf54
+--- /dev/null
++++ b/test/sheet-browser.test.js
+@@ -0,0 +1,130 @@
++/* global document, window, getComputedStyle */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { build } from 'esbuild';
++import { chromium } from 'playwright';
++
++// navPanel="sheet" + overPhoto, in a real browser: the sheet spans the screen
++// under the masthead with its three parts; the phone menu fills the screen
++// under the bar; the masthead is transparent over a photograph until the
++// reader scrolls or opens a menu, and the host's theme class follows.
++const entry = `import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { SiteMasthead } from '@bitbaum/sitekit/react';
++const tall = React.createElement('div', { style: { height: 3000, background: '#345' } }, 'page');
++createRoot(document.getElementById('root')).render(React.createElement(React.Fragment, null,
++  React.createElement(SiteMasthead, {
++    appearance: 'application', navLayout: 'bar', navPanel: 'sheet', overPhoto: true, overPhotoClass: 'dark',
++    chrome: { name: 'Solon', tagline: '', footerNote: '' }, currentPath: '/', menuLabel: 'Menu',
++    navItems: [],
++    navGroups: [
++      { label: 'Governance', description: 'How decisions are made.', overview: { path: '/governance', label: 'Overview' },
++        items: [{ path: '/governance/votes', label: 'Votes', description: 'Open sessions' }, { path: '/governance/rules', label: 'Rules', description: 'The charter' }],
++        feature: { path: '/governance/votes', label: 'Votes', description: 'Open sessions', kicker: 'Featured',
++          image: React.createElement('img', { alt: '', src: 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22><rect width=%22400%22 height=%22300%22 fill=%22%23888%22/></svg>' }) } },
++      { label: 'Places', items: [{ path: '/places', label: 'Map' }] },
++    ],
++    actions: React.createElement('button', { style: { width: 44, height: 44 } }, 'Find'),
++    menuActions: React.createElement('a', { href: '/hire' }, 'Hire us'),
++  }), tall));`;
++
++test('sheet panel, full-screen phone menu and over-photo masthead', async () => {
++  const bundle = await build({
++    stdin: { contents: entry, resolveDir: process.cwd(), loader: 'jsx' },
++    bundle: true,
++    write: false,
++    format: 'iife',
++    define: { 'process.env.NODE_ENV': '"production"' },
++  });
++  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
++  const browser = await chromium.launch({
++    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
++    args: ['--no-sandbox'],
++  });
++  try {
++    const page = await browser.newPage();
++    const errors = [];
++    page.on('pageerror', (e) => errors.push(e.message));
++    for (const width of [320, 390, 1280]) {
++      await page.setViewportSize({ width, height: 800 });
++      await page.setContent(
++        '<style>body{margin:0}*{box-sizing:border-box}</style><div id="root"></div>',
++      );
++      await page.addStyleTag({ content: css });
++      await page.addScriptTag({ content: bundle.outputFiles[0].text });
++      const header = page.locator('.sk-masthead');
++      await header.waitFor();
++      assert.ok(
++        (await page.evaluate(() => document.documentElement.scrollWidth)) <= width,
++        `no sideways scroll at ${width}`,
++      );
++
++      // Over the photograph: transparent, host class on, until scrolled.
++      const bg = () => header.evaluate((el) => getComputedStyle(el).backgroundColor);
++      assert.equal(await bg(), 'rgba(0, 0, 0, 0)', `transparent over photo at ${width}`);
++      assert.ok(
++        await header.evaluate((el) => el.classList.contains('dark')),
++        'theme class while over photo',
++      );
++      await page.evaluate(() => window.scrollTo(0, 200));
++      await page.waitForFunction(() =>
++        document.querySelector('.sk-masthead').hasAttribute('data-sk-solid'),
++      );
++      assert.ok(
++        !(await header.evaluate((el) => el.classList.contains('dark'))),
++        'theme class removed once solid',
++      );
++      await page.waitForTimeout(400);
++      assert.notEqual(await bg(), 'rgba(0, 0, 0, 0)', `solid after scrolling at ${width}`);
++      await page.evaluate(() => window.scrollTo(0, 0));
++      await page.waitForFunction(
++        () => !document.querySelector('.sk-masthead').hasAttribute('data-sk-solid'),
++      );
++
++      const bar = (await header.boundingBox()).height;
++      if (width > 1100) {
++        const group = page.locator('.sk-bar-group', { hasText: 'Governance' });
++        await group.locator('summary').click();
++        const panel = group.locator('.sk-bar-panel--sheet');
++        await panel.waitFor({ state: 'visible' });
++        const p = await panel.boundingBox();
++        assert.equal(p.x, 0);
++        assert.equal(p.width, width, 'sheet spans the screen');
++        assert.ok(Math.abs(p.y - bar) < 2, 'sheet hangs under the masthead');
++        assert.equal(await panel.locator('.sk-sheet-title').textContent(), 'Governance');
++        assert.equal(await panel.locator('.sk-sheet-overview').getAttribute('href'), '/governance');
++        assert.equal(await panel.locator('.sk-sheet-links a').count(), 2);
++        const img = await panel.locator('.sk-sheet-image').boundingBox();
++        assert.ok(
++          img.width > 200 && Math.abs(img.width / img.height - 4 / 3) < 0.05,
++          '4:3 picture',
++        );
++        // An open menu makes the masthead solid again, with the theme class off.
++        assert.ok(
++          await header.evaluate((el) => el.hasAttribute('data-sk-solid')),
++          'open menu is solid',
++        );
++        await page.keyboard.press('Escape');
++        assert.equal(await page.locator('.sk-bar-group[open]').count(), 0);
++      } else {
++        const menu = page.locator('.sk-grouped-menu--narrow');
++        await menu.locator('summary').click();
++        const panel = menu.locator('.sk-grouped-panel');
++        await panel.waitFor({ state: 'visible' });
++        const p = await panel.boundingBox();
++        assert.equal(p.x, 0);
++        assert.equal(p.width, width);
++        assert.ok(
++          Math.abs(p.y - bar) < 2,
++          `menu starts under the bar: panel y=${p.y} bar=${bar} h=${p.height}`,
++        );
++        assert.ok(Math.abs(p.y + p.height - 800) < 2, 'menu fills the screen to the bottom');
++        assert.ok(await panel.getByText('Hire us').isVisible(), 'menu actions in the menu');
++      }
++    }
++    assert.deepEqual(errors, []);
++  } finally {
++    await browser.close();
++  }
++});
+-- 
+2.43.0
+
