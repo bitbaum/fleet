@@ -20,6 +20,13 @@ is(names(chooseWakeTargets({ owner: "o", repos: [repo("a", 3, true)] })), [], "a
 is(names(chooseWakeTargets({ owner: "o", repos: [repo("a", 1), repo("b", 1)], skip: new Set(["o/b"]) })), ["o/a"], "WAKE_SKIP is honoured");
 is(chooseWakeTargets({ owner: "o", repos: [repo("a", 1)] }).wake[0].branch, "main", "the dispatch goes to the repo's own default branch");
 
+const NOW = Date.parse("2026-11-16T12:00:00Z");
+const ended = (minsAgo) => ({ ...repo("a", 1), lastSweepEndedAt: new Date(NOW - minsAgo * 60000).toISOString() });
+is(names(chooseWakeTargets({ owner: "o", repos: [ended(10)], cooldownMinutes: 50, now: NOW })), [], "a repo swept 10 minutes ago is left alone inside the cooldown");
+is(names(chooseWakeTargets({ owner: "o", repos: [ended(60)], cooldownMinutes: 50, now: NOW })), ["o/a"], "a repo last swept outside the cooldown is woken");
+is(names(chooseWakeTargets({ owner: "o", repos: [ended(1)], now: NOW })), ["o/a"], "no cooldown configured (the canary path) wakes regardless");
+is(names(chooseWakeTargets({ owner: "o", repos: [repo("a", 1)], cooldownMinutes: 50, now: NOW })), ["o/a"], "a repo never swept is woken");
+
 const many = Array.from({ length: MAX_WAKES + 1 }, (_, i) => repo(`r${i}`, 1));
 const capped = chooseWakeTargets({ owner: "o", repos: many });
 is(capped.wake.length, 0, "past the cap it wakes nothing");

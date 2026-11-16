@@ -32,7 +32,20 @@
  *   node scripts/ci/sweep-wake.mjs --go    # dispatch
  *
  * Env: OWNER (default bitbaum), WAKE_SKIP (space-separated owner/repo to leave
- * alone), GH_TOKEN (needs actions: write across the org — FLEET_PAT).
+ * alone), WAKE_COOLDOWN_MINUTES (default 0: do not wake a repo whose last sweep
+ * ended less than this long ago), GH_TOKEN (needs actions: write across the org
+ * — FLEET_PAT).
+ *
+ * WHY A COOLDOWN
+ *
+ * A green dependency PR that the rollout gate is holding stays "waiting" for as
+ * long as the canary has not cleared it, and every 15-minute tick used to wake
+ * that repo's sweep again. Measured 2026-11-15 in bitbaum/loki: 518 sweeps by
+ * dispatch in nine days, nearly all of which logged "held by shared-package
+ * rollout gate" for every PR and merged nothing — about 4.5 billed minutes each,
+ * because the gate is evaluated once per held PR. The event that really clears
+ * the gate (a canary's green Deploy) calls sweep-wake.yml with no cooldown, so
+ * the fast path is unchanged; only the 15-minute backstop is rate-limited.
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -50,7 +63,7 @@ const SWEEP_WORKFLOW = "auto-merge.yml";
  * non-draft open PRs that change dependencies and sweepActive says an Auto-merge run is queued or
  * running. `skip`: Set of "owner/name".
  */
-export function chooseWakeTargets({ owner, repos, skip = new Set(), cap = MAX_WAKES }) {
+export function chooseWakeTargets({ owner, repos, skip = new Set(), cap = MAX_WAKES, cooldownMinutes = 0, now = Date.now() }) {
   const picked = [];
   const left = [];
   for (const r of repos) {
@@ -58,6 +71,9 @@ export function chooseWakeTargets({ owner, repos, skip = new Set(), cap = MAX_WA
     if (skip.has(full)) { left.push({ repo: full, why: "skipped by WAKE_SKIP" }); continue; }
     if (!r.openPrs) { left.push({ repo: full, why: "no open dependency PR" }); continue; }
     if (r.sweepActive) { left.push({ repo: full, why: "a sweep is already queued or running" }); continue; }
+    if (cooldownMinutes > 0 && r.lastSweepEndedAt && now - Date.parse(r.lastSweepEndedAt) < cooldownMinutes * 60000) {
+      left.push({ repo: full, why: `a sweep ended less than ${cooldownMinutes} minutes ago` }); continue;
+    }
     picked.push({ repo: full, branch: r.branch, openPrs: r.openPrs });
   }
   if (picked.length > cap) {
@@ -118,10 +134,12 @@ const run = promisify(execFile);
 async function sweepActive(owner, name) {
   try {
     const { stdout } = await run("gh", ["api", `repos/${owner}/${name}/actions/workflows/${SWEEP_WORKFLOW}/runs?per_page=5`, "--jq",
-      "[.workflow_runs[] | {status}]"], { encoding: "utf8", timeout: 60000 });
-    return JSON.parse(stdout).some((r) => r.status !== "completed");
+      "[.workflow_runs[] | {status, updated_at}]"], { encoding: "utf8", timeout: 60000 });
+    const runs = JSON.parse(stdout);
+    const done = runs.filter((r) => r.status === "completed").map((r) => r.updated_at).sort();
+    return { active: runs.some((r) => r.status !== "completed"), lastEndedAt: done.length ? done[done.length - 1] : null };
   } catch {
-    return true; // no such workflow, or unreadable: nothing to dispatch
+    return { active: true, lastEndedAt: null }; // no such workflow, or unreadable: nothing to dispatch
   }
 }
 
@@ -131,9 +149,14 @@ async function main() {
   const skip = new Set((process.env.WAKE_SKIP || "").split(/\s+/).filter(Boolean));
 
   const repos = candidateRepos(owner);
-  await Promise.all(repos.map(async (r) => { r.sweepActive = await sweepActive(owner, r.name); }));
+  await Promise.all(repos.map(async (r) => {
+    const s = await sweepActive(owner, r.name);
+    r.sweepActive = s.active;
+    r.lastSweepEndedAt = s.lastEndedAt;
+  }));
 
-  const { wake, left, overCap } = chooseWakeTargets({ owner, repos, skip });
+  const cooldownMinutes = Number(process.env.WAKE_COOLDOWN_MINUTES) || 0;
+  const { wake, left, overCap } = chooseWakeTargets({ owner, repos, skip, cooldownMinutes });
   for (const l of left.filter((x) => x.why !== "no open dependency PR")) console.log(`skip ${l.repo}: ${l.why}`);
   if (overCap) {
     console.log(`REFUSING: ${overCap} repos would be woken, over the cap of ${MAX_WAKES} — a predicate bug looks like this.`);
