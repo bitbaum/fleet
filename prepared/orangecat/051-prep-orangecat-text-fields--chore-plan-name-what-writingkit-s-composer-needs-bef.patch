@@ -1,7 +1,7 @@
 From 2a909b6ccae997fc7a1de5ecce2a1dd6db93e96f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 11:04:24 +0000
-Subject: [PATCH 2/3] chore(plan): name what writingkit's composer needs before
+Subject: [PATCH 2/4] chore(plan): name what writingkit's composer needs before
  OrangeCat's editor can move
 
 OrangeCat's article editor keeps several local drafts, an excerpt, a cover

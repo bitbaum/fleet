@@ -1,7 +1,7 @@
 From 54ae6f17be7ac856a7e5ec4198c57530ff82cd26 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 12:08:24 +0000
-Subject: [PATCH 1/2] ArticleComposer: details and options slots, and the app's
+Subject: [PATCH 1/5] ArticleComposer: details and options slots, and the app's
  own fields kept in the draft
 
 An app whose article carries more than title and text (excerpt, cover,

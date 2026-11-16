@@ -1,0 +1,122 @@
+From 8f522cdddbd772f9cfb08f5662ed2366f8276f13 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:33:56 +0000
+Subject: [PATCH 5/5] Composer flushes the device draft on pagehide and unmount
+
+Switching to another draft must not lose the last 600ms of typing.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ dist/react/ArticleComposer.js | 35 +++++++++++++++++++++++++++++++++++
+ src/react/ArticleComposer.tsx | 34 ++++++++++++++++++++++++++++++++++
+ 2 files changed, 69 insertions(+)
+
+diff --git a/dist/react/ArticleComposer.js b/dist/react/ArticleComposer.js
+index 5173b3c..7696a36 100644
+--- a/dist/react/ArticleComposer.js
++++ b/dist/react/ArticleComposer.js
+@@ -79,6 +79,40 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+         return () => window.clearTimeout(handle);
+         // eslint-disable-next-line react-hooks/exhaustive-deps -- store() reads only props
+     }, [title, body, draftKey, extraJson]);
++    // The newest words reach the device when the page is hidden or the composer
++    // goes away (switching to another draft), not 600ms later. Never after the
++    // article was published: that would bring the draft back.
++    const latest = useRef({ title, body, extraJson, draftKey });
++    const finished = useRef(false);
++    useEffect(() => {
++        latest.current = { title, body, extraJson, draftKey };
++    });
++    useEffect(() => {
++        const flush = () => {
++            const { title: t, body: b, extraJson: e, draftKey: k } = latest.current;
++            const s = store();
++            if (!s || finished.current || (!t && !b))
++                return;
++            writeDraft(s, k, {
++                title: t,
++                body: b,
++                savedAt: new Date().toISOString(),
++                ...(e ? { extra: JSON.parse(e) } : {}),
++            });
++        };
++        const onVisibility = () => {
++            if (document.visibilityState === "hidden")
++                flush();
++        };
++        window.addEventListener("pagehide", flush);
++        document.addEventListener("visibilitychange", onVisibility);
++        return () => {
++            window.removeEventListener("pagehide", flush);
++            document.removeEventListener("visibilitychange", onVisibility);
++            flush();
++        };
++        // eslint-disable-next-line react-hooks/exhaustive-deps -- store() reads only props
++    }, []);
+     const setArea = (el) => {
+         areaRef.current = el;
+         if (externalBodyRef)
+@@ -196,6 +230,7 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+                 setProblems(result.problems);
+                 return;
+             }
++            finished.current = true;
+             try {
+                 store()?.removeItem(draftKey);
+             }
+diff --git a/src/react/ArticleComposer.tsx b/src/react/ArticleComposer.tsx
+index b7ef3a9..fda02d5 100644
+--- a/src/react/ArticleComposer.tsx
++++ b/src/react/ArticleComposer.tsx
+@@ -248,6 +248,39 @@ export function ArticleComposer({
+     // eslint-disable-next-line react-hooks/exhaustive-deps -- store() reads only props
+   }, [title, body, draftKey, extraJson]);
+ 
++  // The newest words reach the device when the page is hidden or the composer
++  // goes away (switching to another draft), not 600ms later. Never after the
++  // article was published: that would bring the draft back.
++  const latest = useRef({ title, body, extraJson, draftKey });
++  const finished = useRef(false);
++  useEffect(() => {
++    latest.current = { title, body, extraJson, draftKey };
++  });
++  useEffect(() => {
++    const flush = () => {
++      const { title: t, body: b, extraJson: e, draftKey: k } = latest.current;
++      const s = store();
++      if (!s || finished.current || (!t && !b)) return;
++      writeDraft(s, k, {
++        title: t,
++        body: b,
++        savedAt: new Date().toISOString(),
++        ...(e ? { extra: JSON.parse(e) as unknown } : {}),
++      });
++    };
++    const onVisibility = () => {
++      if (document.visibilityState === "hidden") flush();
++    };
++    window.addEventListener("pagehide", flush);
++    document.addEventListener("visibilitychange", onVisibility);
++    return () => {
++      window.removeEventListener("pagehide", flush);
++      document.removeEventListener("visibilitychange", onVisibility);
++      flush();
++    };
++    // eslint-disable-next-line react-hooks/exhaustive-deps -- store() reads only props
++  }, []);
++
+   const setArea = (el: HTMLTextAreaElement | HTMLInputElement | null) => {
+     areaRef.current = el as HTMLTextAreaElement | null;
+     if (externalBodyRef) externalBodyRef.current = areaRef.current;
+@@ -386,6 +419,7 @@ export function ArticleComposer({
+         setProblems(result.problems);
+         return;
+       }
++      finished.current = true;
+       try {
+         store()?.removeItem(draftKey);
+       } catch {
+-- 
+2.43.0
+

@@ -1,0 +1,99 @@
+From 120cf0f9c7bcbd6d13a079863f694f243d1fff34 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:31:55 +0000
+Subject: [PATCH 3/5] Assist requests carry selected and signal from chatkit's
+ Improve
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ dist/react/ArticleComposer.d.ts |  7 +++++++
+ dist/react/ArticleComposer.js   | 10 ++++++++--
+ src/react/ArticleComposer.tsx   | 25 ++++++++++++++++++++++---
+ 3 files changed, 37 insertions(+), 5 deletions(-)
+
+diff --git a/dist/react/ArticleComposer.d.ts b/dist/react/ArticleComposer.d.ts
+index c3355d9..51347ae 100644
+--- a/dist/react/ArticleComposer.d.ts
++++ b/dist/react/ArticleComposer.d.ts
+@@ -12,6 +12,13 @@ export interface ArticleContent {
+ export interface AssistRequest extends ArticleContent {
+     mode: AssistMode;
+     instruction: string;
++    /**
++     * `improve` on selected text: `body` is only the selection and the answer's
++     * `body` replaces only it.
++     */
++    selected?: boolean;
++    /** Aborts when the writer cancels; pass it to `fetch`. */
++    signal?: AbortSignal;
+ }
+ /**
+  * What the app owns. The composer owns the writing; the app owns the account,
+diff --git a/dist/react/ArticleComposer.js b/dist/react/ArticleComposer.js
+index 08664ef..26edbd2 100644
+--- a/dist/react/ArticleComposer.js
++++ b/dist/react/ArticleComposer.js
+@@ -161,8 +161,14 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+     const improveBody = canAssist
+         ? {
+             suggestions: labels.improveSuggestionsBody,
+-            run: async (text, instruction) => (await askAssist({ mode: "improve", instruction, title, body: text }))
+-                ?.body ?? null,
++            run: async (text, instruction, context) => (await askAssist({
++                mode: "improve",
++                instruction,
++                title,
++                body: text,
++                selected: context?.selected,
++                signal: context?.signal,
++            }))?.body ?? null,
+         }
+         : undefined;
+     const improveTitle = canAssist && body.trim().length >= 20
+diff --git a/src/react/ArticleComposer.tsx b/src/react/ArticleComposer.tsx
+index 1ec6e31..0258e2f 100644
+--- a/src/react/ArticleComposer.tsx
++++ b/src/react/ArticleComposer.tsx
+@@ -41,6 +41,13 @@ export interface ArticleContent {
+ export interface AssistRequest extends ArticleContent {
+   mode: AssistMode;
+   instruction: string;
++  /**
++   * `improve` on selected text: `body` is only the selection and the answer's
++   * `body` replaces only it.
++   */
++  selected?: boolean;
++  /** Aborts when the writer cancels; pass it to `fetch`. */
++  signal?: AbortSignal;
+ }
+ 
+ /**
+@@ -326,9 +333,21 @@ export function ArticleComposer({
+   const improveBody = canAssist
+     ? {
+         suggestions: labels.improveSuggestionsBody,
+-        run: async (text: string, instruction: string) =>
+-          (await askAssist({ mode: "improve", instruction, title, body: text }))
+-            ?.body ?? null,
++        run: async (
++          text: string,
++          instruction: string,
++          context?: { signal: AbortSignal; selected: boolean },
++        ) =>
++          (
++            await askAssist({
++              mode: "improve",
++              instruction,
++              title,
++              body: text,
++              selected: context?.selected,
++              signal: context?.signal,
++            })
++          )?.body ?? null,
+       }
+     : undefined;
+   const improveTitle =
+-- 
+2.43.0
+

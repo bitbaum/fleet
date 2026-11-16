@@ -1,7 +1,7 @@
 From 9e7f8fb15cf4239c7b2fbbbd0a9fc05cbc8be229 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 12:09:11 +0000
-Subject: [PATCH 2/2] ArticleComposer canSaveDraft: drop Save as draft for
+Subject: [PATCH 2/5] ArticleComposer canSaveDraft: drop Save as draft for
  device-only drafts
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

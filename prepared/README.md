@@ -12,9 +12,10 @@ stacked on another holds only its own commits, so apply a repository's patches
 in file-name order.
 
 Release order across repositories:
-  1. chatkit fix/broken-words-skip-hidden and sitekit feat/nav-bar-layout
+  1. chatkit (fix/broken-words-skip-hidden, then feat/improve-selection-cancel: release as
+     0.46.0), writingkit (prep/writingkit-composer-slots: 0.5.0) and sitekit feat/nav-bar-layout
      (AppFrame, sheet panels, over-photo, footer fields): merge, release
-     chatkit, and sitekit as 0.8.0. Every app below declares sitekit ^0.8.0
+     chatkit, and sitekit as 0.8.0. Every app below declares sitekit ^0.8.0 (OrangeCat also chatkit ^0.46.0 and writingkit ^0.5.0)
      and needs its lockfile refreshed once that is published.
   2. fleet: all patches (the audit ones last: heidi, Solon, OrangeCat and Loki
      set ceilings that match the fixed audit).

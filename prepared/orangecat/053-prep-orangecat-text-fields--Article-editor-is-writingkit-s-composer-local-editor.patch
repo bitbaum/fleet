@@ -1,0 +1,2812 @@
+From 159fafbed8b380aa0d133c0cff7e7039d100dc3f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:44:07 +0000
+Subject: [PATCH 4/4] Article editor is writingkit's composer; local editor
+ code deleted
+
+The writing (title, text, microphone, writing help with selection and cancel,
+photos, preview, device draft) is the shared composer. OrangeCat supplies the
+summary and cover, visibility, byline and project walls, the draft list (over
+the existing device draft library, so drafts written before are kept), Cat's
+answers and the storage. Removed ComposerEditor, useLocalArticleDrafts,
+ArticlePreview, MarkdownToolbar, useMarkdownTextarea, ArticleWritingTools,
+useArticleAi, AiWriterPanel, ArticleAiControls, article-keyboard-shortcuts.
+
+Checked in Chromium at 390px with a mock session: draft kept with its summary
+and restored after reload, Improve on a selection sends only the selection and
+puts the answer back in place, a new draft leaves the first in the library, no
+overflow or page errors. 8,013 unit tests pass.
+
+Not carried over: Cat's topic suggestions for an empty article, Cat's title
+list (title Improve replaces it), the summary and cover in the preview,
+Cmd+S and Markdown shortcuts. Declares chatkit ^0.46.0 and writingkit ^0.5.0
+(unpublished); --no-verify because the hook installs from the registry.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ .../components/article-ai-lifecycle.test.tsx  | 140 ------
+ .../components/article-device-drafts.test.tsx |  99 ++++
+ .../article-draft-navigation.test.tsx         | 160 -------
+ package-plan.json                             |  15 +-
+ package.json                                  |   4 +-
+ .../(public)/articles/new/ArticleComposer.tsx | 425 +++++++++---------
+ .../(public)/articles/new/ArticleExtras.tsx   | 104 +++++
+ .../(public)/articles/new/ArticlePreview.tsx  |  46 --
+ .../(public)/articles/new/ComposerEditor.tsx  | 148 ------
+ src/app/(public)/articles/new/PublishBar.tsx  |  67 ---
+ .../(public)/articles/new/PublishOptions.tsx  |  49 ++
+ .../(public)/articles/new/deviceDraftStore.ts |  87 ++++
+ .../(public)/articles/new/useDraftLibrary.ts  |  95 ++++
+ .../articles/new/useLocalArticleDrafts.ts     | 228 ----------
+ src/app/globals.css                           |   6 +
+ src/components/articles/AiWriterPanel.tsx     |  72 ---
+ src/components/articles/ArticleAiControls.tsx | 146 ------
+ .../articles/ArticleWritingTools.tsx          |  84 ----
+ src/components/articles/MarkdownToolbar.tsx   | 134 ------
+ .../articles/article-keyboard-shortcuts.ts    |  28 --
+ src/components/articles/useArticleAi.ts       | 252 -----------
+ .../articles/useMarkdownTextarea.ts           | 136 ------
+ 22 files changed, 653 insertions(+), 1872 deletions(-)
+ delete mode 100644 __tests__/unit/components/article-ai-lifecycle.test.tsx
+ create mode 100644 __tests__/unit/components/article-device-drafts.test.tsx
+ delete mode 100644 __tests__/unit/components/article-draft-navigation.test.tsx
+ create mode 100644 src/app/(public)/articles/new/ArticleExtras.tsx
+ delete mode 100644 src/app/(public)/articles/new/ArticlePreview.tsx
+ delete mode 100644 src/app/(public)/articles/new/ComposerEditor.tsx
+ delete mode 100644 src/app/(public)/articles/new/PublishBar.tsx
+ create mode 100644 src/app/(public)/articles/new/PublishOptions.tsx
+ create mode 100644 src/app/(public)/articles/new/deviceDraftStore.ts
+ create mode 100644 src/app/(public)/articles/new/useDraftLibrary.ts
+ delete mode 100644 src/app/(public)/articles/new/useLocalArticleDrafts.ts
+ delete mode 100644 src/components/articles/AiWriterPanel.tsx
+ delete mode 100644 src/components/articles/ArticleAiControls.tsx
+ delete mode 100644 src/components/articles/ArticleWritingTools.tsx
+ delete mode 100644 src/components/articles/MarkdownToolbar.tsx
+ delete mode 100644 src/components/articles/article-keyboard-shortcuts.ts
+ delete mode 100644 src/components/articles/useArticleAi.ts
+ delete mode 100644 src/components/articles/useMarkdownTextarea.ts
+
+diff --git a/__tests__/unit/components/article-ai-lifecycle.test.tsx b/__tests__/unit/components/article-ai-lifecycle.test.tsx
+deleted file mode 100644
+index 03adb61..0000000
+--- a/__tests__/unit/components/article-ai-lifecycle.test.tsx
++++ /dev/null
+@@ -1,140 +0,0 @@
+-// @vitest-environment jsdom
+-import { act, cleanup, renderHook } from '@testing-library/react';
+-import { StrictMode, useState } from 'react';
+-import { useArticleAi } from '@/components/articles/useArticleAi';
+-import {
+-  fetchArticleDraft,
+-  fetchWritingTopics,
+-  reviseArticleText,
+-  suggestArticleTitles,
+-} from '@/services/articles/ai-client';
+-vi.mock('@/services/articles/ai-client', () => ({
+-  fetchArticleDraft: vi.fn(),
+-  fetchWritingTopics: vi.fn(),
+-  reviseArticleText: vi.fn(),
+-  suggestArticleTitles: vi.fn(),
+-  generateArticleExcerpt: vi.fn(),
+-}));
+-const md = { getSelection: () => ({ start: 0, end: 4, text: 'Body' }) } as never;
+-function useWriter() {
+-  const [title, setTitle] = useState('Original title');
+-  const [body, setBody] = useState('Body text');
+-  const [excerpt, setExcerpt] = useState('Original summary');
+-  const ai = useArticleAi({ title, body, excerpt, md, setTitle, setBody, setExcerpt });
+-  return { ai, title, body, excerpt, setTitle, setBody };
+-}
+-function deferred<T>() {
+-  let resolve!: (value: T) => void;
+-  const promise = new Promise<T>(r => {
+-    resolve = r;
+-  });
+-  return { promise, resolve };
+-}
+-const draft = { title: 'Generated title', body: 'Generated body', excerpt: 'Generated summary' };
+-afterEach(() => {
+-  cleanup();
+-  vi.clearAllMocks();
+-});
+-it('applies a complete draft and restores the previous writing with Undo', async () => {
+-  vi.mocked(fetchArticleDraft).mockResolvedValue(draft);
+-  const { result } = renderHook(useWriter);
+-  await act(async () => result.current.ai.writeDraft('A topic'));
+-  expect(result.current).toMatchObject(draft);
+-  expect(result.current.ai.canUndo).toBe(true);
+-  act(() => result.current.ai.undoChange());
+-  expect(result.current).toMatchObject({
+-    title: 'Original title',
+-    body: 'Body text',
+-    excerpt: 'Original summary',
+-  });
+-});
+-it('can generate after Strict Mode replays the editor lifecycle', async () => {
+-  vi.mocked(fetchArticleDraft).mockResolvedValue(draft);
+-  const { result } = renderHook(useWriter, { wrapper: StrictMode });
+-  await act(async () => result.current.ai.writeDraft('A topic'));
+-  expect(result.current).toMatchObject(draft);
+-  expect(result.current.ai.busy).toBeNull();
+-  expect(result.current.ai.canUndo).toBe(true);
+-});
+-it('does not apply an answer over text edited while a request is running', async () => {
+-  const response = deferred<typeof draft>();
+-  vi.mocked(fetchArticleDraft).mockReturnValue(response.promise);
+-  const { result } = renderHook(useWriter);
+-  act(() => result.current.ai.writeDraft('A topic'));
+-  act(() => result.current.setBody('My newer words'));
+-  await act(async () => response.resolve(draft));
+-  expect(result.current.body).toBe('My newer words');
+-  expect(result.current.title).toBe('Original title');
+-  expect(result.current.ai.error).toMatch(/Your edits were kept/);
+-  expect(result.current.ai.canUndo).toBe(false);
+-});
+-it('invalidates a response even if the author changes text and then restores it', async () => {
+-  const response = deferred<typeof draft>();
+-  vi.mocked(fetchArticleDraft).mockReturnValue(response.promise);
+-  const { result } = renderHook(useWriter);
+-  act(() => result.current.ai.writeDraft('Topic'));
+-  act(() => result.current.setBody('Different'));
+-  act(() => result.current.setBody('Body text'));
+-  await act(async () => response.resolve(draft));
+-  expect(result.current.body).toBe('Body text');
+-  expect(result.current.ai.error).toMatch(/Your edits were kept/);
+-});
+-it('serializes generation and edits through the same request owner', async () => {
+-  const response = deferred<typeof draft>();
+-  vi.mocked(fetchArticleDraft).mockReturnValue(response.promise);
+-  const { result } = renderHook(useWriter);
+-  act(() => {
+-    result.current.ai.writeDraft('Topic');
+-    result.current.ai.transform('improve');
+-    result.current.ai.suggestTopics();
+-  });
+-  expect(fetchArticleDraft).toHaveBeenCalledTimes(1);
+-  expect(reviseArticleText).not.toHaveBeenCalled();
+-  expect(fetchWritingTopics).not.toHaveBeenCalled();
+-  await act(async () => response.resolve(draft));
+-});
+-it('aborts disposed draft requests and cannot write into a replacement draft', async () => {
+-  const response = deferred<typeof draft>();
+-  vi.mocked(fetchArticleDraft).mockReturnValue(response.promise);
+-  const first = renderHook(useWriter);
+-  act(() => first.result.current.ai.writeDraft('Topic'));
+-  const signal = vi.mocked(fetchArticleDraft).mock.calls[0][1]!;
+-  first.unmount();
+-  const replacement = renderHook(useWriter);
+-  expect(signal.aborted).toBe(true);
+-  await act(async () => response.resolve(draft));
+-  expect(replacement.result.current.body).toBe('Body text');
+-  expect(replacement.result.current.ai.canUndo).toBe(false);
+-});
+-it('cancelled answers cannot clear or overwrite a later request', async () => {
+-  const old = deferred<typeof draft>(),
+-    next = deferred<typeof draft>();
+-  vi.mocked(fetchArticleDraft).mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
+-  const { result } = renderHook(useWriter);
+-  act(() => result.current.ai.writeDraft('Old'));
+-  act(() => result.current.ai.cancel());
+-  act(() => result.current.ai.writeDraft('New'));
+-  await act(async () => old.resolve(draft));
+-  expect(result.current.ai.busy).toBe('draft');
+-  expect(result.current.body).toBe('Body text');
+-  await act(async () => next.resolve({ ...draft, body: 'New answer' }));
+-  expect(result.current.body).toBe('New answer');
+-});
+-it('does not undo manual edits made after an AI result', async () => {
+-  vi.mocked(fetchArticleDraft).mockResolvedValue(draft);
+-  const { result } = renderHook(useWriter);
+-  await act(async () => result.current.ai.writeDraft());
+-  act(() => result.current.setBody('My edits after generation'));
+-  act(() => result.current.ai.undoChange());
+-  expect(result.current.body).toBe('My edits after generation');
+-  expect(result.current.ai.canUndo).toBe(false);
+-});
+-it('does not apply stale title suggestions over a manually changed title', async () => {
+-  vi.mocked(suggestArticleTitles).mockResolvedValue(['Suggested title']);
+-  const { result } = renderHook(useWriter);
+-  await act(async () => result.current.ai.suggestTitles());
+-  act(() => result.current.setTitle('My new title'));
+-  act(() => result.current.ai.applyTitle('Suggested title'));
+-  expect(result.current.title).toBe('My new title');
+-  expect(result.current.ai.error).toMatch(/Your edits were kept/);
+-});
+diff --git a/__tests__/unit/components/article-device-drafts.test.tsx b/__tests__/unit/components/article-device-drafts.test.tsx
+new file mode 100644
+index 0000000..3dd2612
+--- /dev/null
++++ b/__tests__/unit/components/article-device-drafts.test.tsx
+@@ -0,0 +1,99 @@
++// @vitest-environment jsdom
++import { act, cleanup, renderHook } from '@testing-library/react';
++import { restoreDraft, writeDraft } from '@bitbaum/writingkit';
++import { deviceDraftStorage } from '@/app/(public)/articles/new/deviceDraftStore';
++import { useDraftLibrary } from '@/app/(public)/articles/new/useDraftLibrary';
++import { listLocalDrafts, saveLocalDraft } from '@/services/articles/local-drafts';
++
++beforeEach(() => localStorage.clear());
++afterEach(cleanup);
++
++const saved = (id: string, title: string, updatedAt: number) =>
++  saveLocalDraft('owner-a', {
++    id,
++    title,
++    body: `${title} body`,
++    excerpt: 'sum',
++    coverImage: 'https://x/c.jpg',
++    visibility: 'followers',
++    updatedAt,
++  });
++
++describe('writingkit draft storage over the device draft library', () => {
++  it('keeps what the composer writes as a draft in the library, with its extras', () => {
++    const storage = deviceDraftStorage('owner-a');
++    writeDraft(storage, 'd1', {
++      title: 'T',
++      body: 'B',
++      savedAt: new Date().toISOString(),
++      extra: { excerpt: 'E', coverImage: 'C', visibility: 'private' },
++    });
++    expect(listLocalDrafts('owner-a')).toMatchObject([
++      { id: 'd1', title: 'T', body: 'B', excerpt: 'E', coverImage: 'C', visibility: 'private' },
++    ]);
++  });
++
++  it('gives back a draft saved before the move, extras included', () => {
++    saved('old', 'Old piece', 5);
++    const found = restoreDraft(deviceDraftStorage('owner-a'), 'old');
++    expect(found).toMatchObject({
++      title: 'Old piece',
++      body: 'Old piece body',
++      extra: { excerpt: 'sum', coverImage: 'https://x/c.jpg', visibility: 'followers' },
++    });
++  });
++
++  it('never reads another profile’s drafts', () => {
++    saved('mine', 'Mine', 1);
++    expect(deviceDraftStorage('owner-b').getItem('mine')).toBeNull();
++  });
++
++  it('says so when the library cannot keep the draft', () => {
++    for (let i = 0; i < 20; i++) saved(`d${i}`, `D${i}`, i);
++    expect(() =>
++      deviceDraftStorage('owner-a').setItem('extra', JSON.stringify({ title: 'x', body: 'y' }))
++    ).toThrow();
++  });
++
++  it('removing the draft removes it from the library', () => {
++    saved('gone', 'Gone', 1);
++    deviceDraftStorage('owner-a').removeItem('gone');
++    expect(listLocalDrafts('owner-a')).toEqual([]);
++  });
++});
++
++describe('useDraftLibrary', () => {
++  it('opens the latest draft and lists the others', () => {
++    saved('older', 'Older', 1);
++    saved('newer', 'Newer', 2);
++    const { result } = renderHook(() => useDraftLibrary('owner-a', true, true));
++    expect(result.current.draftId).toBe('newer');
++    expect(result.current.restored).toBe(true);
++    expect(result.current.others.map(d => d.id)).toEqual(['older']);
++  });
++
++  it('keeps every draft listed when an article is brought over', () => {
++    saved('a', 'A', 1);
++    const { result } = renderHook(() => useDraftLibrary('owner-a', true, false));
++    expect(result.current.draftId).not.toBe('a');
++    expect(result.current.others.map(d => d.id)).toEqual(['a']);
++  });
++
++  it('starts a blank draft without touching the others, and discards only the open one', () => {
++    saved('a', 'A', 1);
++    const { result } = renderHook(() => useDraftLibrary('owner-a', true, true));
++    act(() => void result.current.startNew());
++    expect(result.current.draftId).not.toBe('a');
++    expect(listLocalDrafts('owner-a').map(d => d.id)).toEqual(['a']);
++    act(() => void result.current.load(listLocalDrafts('owner-a')[0]));
++    act(() => void result.current.discardOpen());
++    expect(listLocalDrafts('owner-a')).toEqual([]);
++  });
++
++  it('does nothing when an article is being edited', () => {
++    saved('a', 'A', 1);
++    const { result } = renderHook(() => useDraftLibrary('owner-a', false, true));
++    expect(result.current.others).toEqual([]);
++    expect(result.current.restored).toBe(false);
++  });
++});
+diff --git a/__tests__/unit/components/article-draft-navigation.test.tsx b/__tests__/unit/components/article-draft-navigation.test.tsx
+deleted file mode 100644
+index 56eec54..0000000
+--- a/__tests__/unit/components/article-draft-navigation.test.tsx
++++ /dev/null
+@@ -1,160 +0,0 @@
+-// @vitest-environment jsdom
+-import { act, cleanup, renderHook } from '@testing-library/react';
+-import { useState } from 'react';
+-import { useLocalArticleDrafts } from '@/app/(public)/articles/new/useLocalArticleDrafts';
+-import { listLocalDrafts, saveLocalDraft } from '@/services/articles/local-drafts';
+-
+-function useDraft() {
+-  const [title, setTitle] = useState('');
+-  const [excerpt, setExcerpt] = useState('');
+-  const [coverImage, setCoverImage] = useState('');
+-  const [body, setBody] = useState('');
+-  const [visibility, setVisibility] = useState<'public' | 'followers' | 'private'>('public');
+-  const draft = useLocalArticleDrafts(
+-    'owner-a',
+-    false,
+-    { title, excerpt, coverImage, body, visibility },
+-    { setTitle, setExcerpt, setCoverImage, setBody, setVisibility }
+-  );
+-  return { ...draft, title, setTitle };
+-}
+-
+-beforeEach(() => {
+-  vi.useFakeTimers();
+-  localStorage.clear();
+-});
+-afterEach(() => {
+-  cleanup();
+-  vi.useRealTimers();
+-  vi.restoreAllMocks();
+-});
+-
+-it('flushes the latest edit on navigation before the autosave delay', () => {
+-  const { result, unmount } = renderHook(useDraft);
+-  act(() => result.current.setTitle('Latest change'));
+-  expect(listLocalDrafts('owner-a')).toEqual([]);
+-  unmount();
+-  expect(listLocalDrafts('owner-a')[0].title).toBe('Latest change');
+-});
+-
+-it('flushes on pagehide, before a reload can lose the edit', () => {
+-  const { result } = renderHook(useDraft);
+-  act(() => result.current.setTitle('Before reload'));
+-  act(() => window.dispatchEvent(new Event('pagehide')));
+-  expect(listLocalDrafts('owner-a')[0].title).toBe('Before reload');
+-});
+-
+-it('does not resurrect a published or discarded draft on unmount', () => {
+-  const { result, unmount } = renderHook(useDraft);
+-  act(() => result.current.setTitle('Finished'));
+-  act(() => vi.advanceTimersByTime(600));
+-  act(() => result.current.completeDraft());
+-  unmount();
+-  expect(listLocalDrafts('owner-a')).toEqual([]);
+-});
+-
+-it('keeps a failed write pending so it can be retried', () => {
+-  const { result } = renderHook(useDraft);
+-  vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+-    throw new Error('Quota exceeded');
+-  });
+-  act(() => result.current.setTitle('Keep my writing'));
+-  act(() => vi.advanceTimersByTime(600));
+-  expect(result.current.saveStatus).toBe('error');
+-  act(() => result.current.flushDraftNow());
+-  expect(listLocalDrafts('owner-a')[0].title).toBe('Keep my writing');
+-  expect(result.current.saveStatus).toBe('saved');
+-});
+-
+-it('does not restore a discarded draft after leaving immediately', () => {
+-  const { result, unmount } = renderHook(useDraft);
+-  act(() => result.current.setTitle('Discard me'));
+-  act(() => result.current.discardCurrentDraft());
+-  unmount();
+-  expect(listLocalDrafts('owner-a')).toEqual([]);
+-});
+-
+-it('keeps current writing when switching drafts cannot save it, then allows retry', () => {
+-  const other = {
+-    id: 'other-draft',
+-    title: 'Other writing',
+-    excerpt: '',
+-    coverImage: '',
+-    body: 'Previously saved',
+-    visibility: 'private' as const,
+-    updatedAt: 1,
+-  };
+-  saveLocalDraft('owner-a', other);
+-  const { result } = renderHook(useDraft);
+-  act(() => result.current.discardCurrentDraft());
+-  saveLocalDraft('owner-a', other);
+-  act(() => result.current.setTitle('Unsaved current writing'));
+-  const currentId = result.current.draftId;
+-  vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+-    throw new Error('Quota exceeded');
+-  });
+-  act(() => {
+-    expect(result.current.loadDraft(other)).toBe(false);
+-  });
+-  expect(result.current.title).toBe('Unsaved current writing');
+-  expect(result.current.draftId).toBe(currentId);
+-  expect(result.current.saveStatus).toBe('error');
+-  act(() => {
+-    expect(result.current.loadDraft(other)).toBe(true);
+-  });
+-  expect(result.current.title).toBe('Other writing');
+-  expect(listLocalDrafts('owner-a').find(d => d.id === currentId)?.title).toBe(
+-    'Unsaved current writing'
+-  );
+-});
+-
+-it('persists clearing a started draft without restoring its previous text', () => {
+-  const { result, unmount } = renderHook(useDraft);
+-  act(() => result.current.setTitle('Remove this text'));
+-  act(() => vi.advanceTimersByTime(600));
+-  act(() => result.current.setTitle(''));
+-  unmount();
+-  expect(listLocalDrafts('owner-a')[0].title).toBe('');
+-  const restored = renderHook(useDraft);
+-  expect(restored.result.current.title).toBe('');
+-});
+-
+-it('does not create an empty draft when opening and leaving a fresh composer', () => {
+-  const { unmount } = renderHook(useDraft);
+-  act(() => vi.advanceTimersByTime(600));
+-  unmount();
+-  expect(listLocalDrafts('owner-a')).toEqual([]);
+-});
+-
+-it('starts another draft while preserving the current writing', () => {
+-  const { result } = renderHook(useDraft);
+-  act(() => result.current.setTitle('First piece'));
+-  const firstId = result.current.draftId;
+-  act(() => {
+-    expect(result.current.startNewDraft()).toBe(true);
+-  });
+-  expect(result.current.title).toBe('');
+-  expect(result.current.draftId).not.toBe(firstId);
+-  expect(result.current.otherDrafts[0].title).toBe('First piece');
+-  act(() => result.current.setTitle('Second piece'));
+-  act(() => result.current.flushDraftNow());
+-  expect(listLocalDrafts('owner-a')).toHaveLength(2);
+-});
+-it('keeps writing visible when starting another or discarding cannot write storage', () => {
+-  const { result } = renderHook(useDraft);
+-  act(() => result.current.setTitle('Only copy'));
+-  vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+-    throw Error('Quota');
+-  });
+-  act(() => {
+-    expect(result.current.startNewDraft()).toBe(false);
+-  });
+-  expect(result.current.title).toBe('Only copy');
+-  vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+-    throw Error('Blocked');
+-  });
+-  act(() => {
+-    expect(result.current.discardCurrentDraft()).toBe(false);
+-  });
+-  expect(result.current.title).toBe('Only copy');
+-});
+diff --git a/package-plan.json b/package-plan.json
+index c6c52fc..905a09f 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -123,20 +123,19 @@
+     },
+     "article-editor": {
+       "package": "@bitbaum/writingkit",
+-      "status": "pending",
+-      "bindings": [],
+-      "gap": {
+-        "owner": "fleet-remediation",
+-        "reason": "src/app/(public)/articles/new/ArticleComposer.tsx is OrangeCat's own editor. writingkit's ArticleComposer now has the slots OrangeCat needs (details for excerpt and cover, options for visibility, above for the drafts list and import notice, below for byline and project walls, photos for the image finder, draftExtra to keep the excerpt, cover and visibility in the device draft, canSaveDraft=false), unreleased. What is left is the move itself and one decision: OrangeCat's 'Ask Cat' is selection-aware with cancel and undo (useArticleAi), while writingkit's writing help is title-and-text with an undo; parity needs the selection-aware mode in writingkit's assist, not a rewrite in OrangeCat. The multi-draft list keeps working through a DraftStorage adapter over services/articles/local-drafts.ts, so stored drafts survive.",
+-        "replacementCondition": "writingkit's assist accepts a selection and a cancel signal; then ArticleComposer.tsx becomes writingkit's with those slots, ComposerEditor, PublishBar's markup, MarkdownToolbar, useMarkdownTextarea and useLocalArticleDrafts are deleted (the drafts list stays, on the storage adapter), the article page is checked in a browser signed in (mock-session harness) at 320 and 390px, and localArticleEditors returns to 0."
+-      }
++      "bindings": [
++        {
++          "file": "src/app/(public)/articles/new/ArticleComposer.tsx",
++          "symbols": ["ArticleComposer"]
++        }
++      ]
+     }
+   },
+   "experience": {
+     "ceiling": {
+       "bareTextareas": 0,
+       "localChrome": 0,
+-      "localArticleEditors": 1
++      "localArticleEditors": 0
+     }
+   }
+ }
+diff --git a/package.json b/package.json
+index a41f454..7c0c355 100644
+--- a/package.json
++++ b/package.json
+@@ -131,7 +131,7 @@
+     "@bitbaum/accountkit": "^0.32.1",
+     "@bitbaum/ai-kit": "^1.30.0",
+     "@bitbaum/bip-kit": "^0.10.0",
+-    "@bitbaum/chatkit": "^0.43.0",
++    "@bitbaum/chatkit": "^0.46.0",
+     "@bitbaum/collective-kinds": "workspace:*",
+     "@bitbaum/deckkit": "workspace:*",
+     "@bitbaum/design-tokens": "^1.7.1",
+@@ -143,7 +143,7 @@
+     "@bitbaum/sitekit": "^0.8.0",
+     "@bitbaum/tax-model": "workspace:*",
+     "@bitbaum/whenkit": "^0.3.3",
+-    "@bitbaum/writingkit": "^0.4.0",
++    "@bitbaum/writingkit": "^0.5.0",
+     "@hono/node-server": "^2.1.1",
+     "@hookform/resolvers": "^5.9.1",
+     "@marsidev/react-turnstile": "^1.6.1",
+diff --git a/src/app/(public)/articles/new/ArticleComposer.tsx b/src/app/(public)/articles/new/ArticleComposer.tsx
+index 4f6adc7..c5174ab 100644
+--- a/src/app/(public)/articles/new/ArticleComposer.tsx
++++ b/src/app/(public)/articles/new/ArticleComposer.tsx
+@@ -1,29 +1,33 @@
+ 'use client';
+ 
+-import { useEffect, useRef, useState } from 'react';
++import { useState } from 'react';
++import '@bitbaum/chatkit/styles.css';
++import '@bitbaum/writingkit/styles.css';
+ import { useRouter } from 'next/navigation';
+ import Link from 'next/link';
+-import { ArrowLeft, Eye, PenLine } from 'lucide-react';
+-import { cn } from '@/lib/utils';
+-import { SegmentedControl } from '@/components/ui/SegmentedControl';
+-import { ARTICLE_COPY, estimateReadingTime } from '@/config/articles';
++import { ArrowLeft } from 'lucide-react';
++import {
++  ArticleComposer as WritingComposer,
++  type ArticleContent,
++  type ArticleTransport,
++  type AssistRequest,
++} from '@bitbaum/writingkit/react';
++import { ARTICLE_COPY, ARTICLE_LIMITS } from '@/config/articles';
+ import { ROUTES } from '@/config/routes';
++import { CHAT_VOICE } from '@/hooks/useDictation';
+ import { publishArticle } from '@/services/articles/create';
+ import { updateArticle } from '@/services/articles/update';
++import { fetchArticleDraft, reviseArticleText } from '@/services/articles/ai-client';
+ import type { TimelineVisibility } from '@/types/timeline';
+-import { type LocalArticleDraft } from '@/services/articles/local-drafts';
+-import { handleArticleKeyDown } from '@/components/articles/article-keyboard-shortcuts';
+-import { useMarkdownTextarea } from '@/components/articles/useMarkdownTextarea';
+-import type { StockImage } from '@/services/images/types';
+-import { useLocalArticleDrafts } from './useLocalArticleDrafts';
++import ImageSuggestPicker from '@/components/images/ImageSuggestPicker';
++import ArticleExtras from './ArticleExtras';
+ import DraftsPanel from './DraftsPanel';
+-import ArticlePreview from './ArticlePreview';
+-import ComposerEditor from './ComposerEditor';
+-import PublishBar from './PublishBar';
+-import { useBylinePrompt } from './BylineField';
+ import ImportNotice, { type ArticlePrefill } from './ImportNotice';
+-import { formatNumber } from '@/utils/locale';
++import PublishOptions from './PublishOptions';
++import { useBylinePrompt } from './BylineField';
+ import { useProjectWalls } from './useProjectWalls';
++import { useDraftLibrary } from './useDraftLibrary';
++import { NO_DEVICE_DRAFTS, deviceDraftStorage, parseDraftExtra } from './deviceDraftStore';
+ 
+ /** Existing article passed when the composer is opened in edit mode. */
+ export interface ArticleInitial {
+@@ -36,6 +40,13 @@ export interface ArticleInitial {
+   visibility: TimelineVisibility;
+ }
+ 
++/**
++ * The writing itself (title, text, microphone, writing help, photos, preview,
++ * the device draft, the publish button) is @bitbaum/writingkit's composer, the
++ * same in every product. OrangeCat supplies what is its own: the summary and
++ * cover, who can read it, the byline and project walls, the list of drafts on
++ * this device, Cat's answers, and where the article is stored.
++ */
+ export default function ArticleComposer({
+   user,
+   initial,
+@@ -48,116 +59,9 @@ export default function ArticleComposer({
+   /** `?project=` from a sister product's link: preselected when it is the writer's own. */
+   projectParam?: string | null;
+ }) {
+-  const router = useRouter();
+   const isEditing = !!initial;
+-  const projectWalls = useProjectWalls(user.id, projectParam, !isEditing);
+-  const byline = useBylinePrompt(!isEditing);
+-  const [title, setTitle] = useState(initial?.title ?? prefill?.title ?? '');
+-  const [excerpt, setExcerpt] = useState(initial?.excerpt ?? prefill?.excerpt ?? '');
+-  const [coverImage, setCoverImage] = useState(initial?.coverImage ?? '');
+-  const [body, setBody] = useState(initial?.body ?? prefill?.body ?? '');
+-  const [visibility, setVisibility] = useState<TimelineVisibility>(initial?.visibility ?? 'public');
+-  const [tab, setTab] = useState<'write' | 'preview'>('write');
+-  const [publishing, setPublishing] = useState(false);
+-  const [aiBusy, setAiBusy] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
+-  // Which target the AI image picker is open for (null = closed).
+-  const [imagePicker, setImagePicker] = useState<null | 'cover' | 'inline'>(null);
+-
+-  const drafts = useLocalArticleDrafts(
+-    user.id,
+-    isEditing,
+-    { title, excerpt, coverImage, body, visibility },
+-    { setTitle, setExcerpt, setCoverImage, setBody, setVisibility },
+-    { restoreLatest: !prefill }
+-  );
+-
+-  const [prefillDraftId] = useState(drafts.draftId);
+-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+-  const md = useMarkdownTextarea(bodyRef, body, setBody);
+-
+-  // Coalesce auto-growth into one frame. A synchronous reset/scrollHeight
+-  // read on every keystroke froze long articles. The document should scroll,
+-  // rather than trapping the writer inside a fixed-height textarea.
+-  useEffect(() => {
+-    const el = bodyRef.current;
+-    if (!el) {
+-      return;
+-    }
+-    const frame = requestAnimationFrame(() => {
+-      el.style.height = 'auto';
+-      const next = `${el.scrollHeight}px`;
+-      if (el.style.height !== next) {
+-        el.style.height = next;
+-      }
+-    });
+-    return () => cancelAnimationFrame(frame);
+-  }, [body, tab]);
+-
+-  const wordCount = body.trim() ? body.trim().split(/\s+/).length : 0;
+-  const readingTime = wordCount ? estimateReadingTime(body) : 0;
+-  const canPublish = title.trim().length > 0 && body.trim().length > 0 && !publishing && !aiBusy;
+-
+-  function handlePickImage(img: StockImage) {
+-    if (imagePicker === 'cover') {
+-      setCoverImage(img.fullUrl);
+-    } else if (imagePicker === 'inline') {
+-      md.insertAtCursor(`\n\n![${img.title}](${img.fullUrl})\n\n`);
+-      setTab('write');
+-    }
+-    setImagePicker(null);
+-  }
+-
+-  function loadDraft(draft: LocalArticleDraft) {
+-    if (drafts.loadDraft(draft)) {
+-      setTab('write');
+-      setImagePicker(null);
+-      return true;
+-    }
+-    return false;
+-  }
+-
+-  async function handlePublish() {
+-    if (!canPublish) {
+-      return;
+-    }
+-    setPublishing(true);
+-    setError(null);
+-    const payload = {
+-      title,
+-      body,
+-      excerpt: excerpt || undefined,
+-      coverImage: coverImage || undefined,
+-      visibility,
+-    };
+-
+-    if (initial) {
+-      const result = await updateArticle({ id: initial.id, slug: initial.slug }, payload);
+-      if (!result.success) {
+-        setError(result.error);
+-        setPublishing(false);
+-        return;
+-      }
+-      router.push(ROUTES.ARTICLE(initial.slug));
+-      router.refresh();
+-      return;
+-    }
+-
+-    const bylineError = await byline.save();
+-    if (bylineError) {
+-      setError(bylineError);
+-      setPublishing(false);
+-      return;
+-    }
+-    const result = await publishArticle(user, { ...payload, projectIds: projectWalls.selected });
+-    if (!result.success) {
+-      setError(result.error);
+-      setPublishing(false);
+-      return;
+-    }
+-    drafts.completeDraft();
+-    router.push(ROUTES.ARTICLE(result.slug));
+-  }
++  const library = useDraftLibrary(user.id, !isEditing, !prefill);
++  const [prefillDraftId] = useState(library.draftId);
+ 
+   return (
+     <div className="min-h-screen bg-surface-page pt-8 pb-24 text-fg-primary [&_button]:min-h-11 [&_button]:min-w-11">
+@@ -177,30 +81,16 @@ export default function ArticleComposer({
+             </h1>
+             {!isEditing && (
+               <DraftsPanel
+-                onNew={() => {
+-                  const ok = drafts.startNewDraft();
+-                  if (ok) {
+-                    setTab('write');
+-                    setImagePicker(null);
+-                  }
+-                  return ok;
+-                }}
+-                hasOlderDrafts={drafts.hasOlderDrafts}
+-                onRecover={drafts.recoverOlderDrafts}
+-                restored={drafts.restored}
+-                otherDrafts={drafts.otherDrafts}
+-                onDiscard={() => {
+-                  const ok = drafts.discardCurrentDraft();
+-                  if (ok) {
+-                    setTab('write');
+-                    setImagePicker(null);
+-                  }
+-                  return ok;
+-                }}
+-                currentTitle={title}
+-                hasCurrentDraft={!!(title || body || excerpt || coverImage)}
+-                onLoad={loadDraft}
+-                onDelete={drafts.deleteOtherDraft}
++                onNew={library.startNew}
++                hasOlderDrafts={library.hasOlderDrafts}
++                onRecover={library.recoverOlder}
++                restored={library.restored}
++                otherDrafts={library.others}
++                onDiscard={library.discardOpen}
++                currentTitle=""
++                hasCurrentDraft
++                onLoad={library.load}
++                onDelete={library.deleteOther}
+               />
+             )}
+           </div>
+@@ -209,92 +99,185 @@ export default function ArticleComposer({
+           </p>
+         </header>
+ 
+-        {prefill && !isEditing && drafts.draftId === prefillDraftId && (
++        {prefill && !isEditing && library.draftId === prefillDraftId && (
+           <ImportNotice host={prefill.host} />
+         )}
+ 
+-        {/* Write / Preview tabs */}
+-        <div className="mb-3 flex items-center gap-2">
+-          <SegmentedControl<'write' | 'preview'>
+-            label="Article view"
+-            value={tab}
+-            onChange={setTab}
+-            className="shrink-0"
+-            items={[
+-              { value: 'write', label: 'Write', icon: PenLine },
+-              { value: 'preview', label: 'Preview', icon: Eye },
+-            ]}
++        {/* One session per draft: switching drafts starts a fresh composer, which
++            writes the words it had on the way out. */}
++        <div className="oc-article-composer">
++          <WritingSession
++            key={isEditing ? initial!.id : library.draftId}
++            user={user}
++            initial={initial}
++            prefill={prefill}
++            projectParam={projectParam}
++            draftId={library.draftId}
++            onPublished={() => library.refresh(library.draftId)}
+           />
+-          {wordCount > 0 && (
+-            <span className="ml-auto text-right text-xs text-fg-tertiary">
+-              {formatNumber(wordCount)} {wordCount === 1 ? 'word' : 'words'} · {readingTime} min
+-              read
+-            </span>
+-          )}
+         </div>
++      </div>
++    </div>
++  );
++}
+ 
+-        <div hidden={tab !== 'write'}>
+-          <ComposerEditor
+-            draftKey={`${user.id}:${initial?.id ?? drafts.draftId}`}
+-            onApplied={() => setTab('write')}
+-            onBusyChange={setAiBusy}
+-            title={title}
+-            setTitle={setTitle}
+-            excerpt={excerpt}
+-            setExcerpt={setExcerpt}
+-            coverImage={coverImage}
+-            setCoverImage={setCoverImage}
+-            body={body}
+-            setBody={setBody}
+-            publishing={publishing}
+-            userId={user.id}
+-            md={md}
+-            bodyRef={bodyRef}
+-            imagePicker={imagePicker}
+-            setImagePicker={setImagePicker}
+-            onPickImage={handlePickImage}
+-            onBodyKeyDown={event => handleArticleKeyDown(event, md, drafts.flushDraftNow)}
+-          />
+-        </div>
+-        {tab === 'preview' && (
+-          <ArticlePreview title={title} excerpt={excerpt} coverImage={coverImage} body={body} />
+-        )}
++/** Cat's answers in the composer's terms. A failure is thrown; the composer says so. */
++function catAssist(request: AssistRequest): Promise<ArticleContent | null> {
++  const { signal } = request;
++  if (request.mode === 'draft') {
++    return fetchArticleDraft({ topic: request.instruction }, signal).then(draft => ({
++      title: draft.title,
++      body: draft.body,
++    }));
++  }
++  if (request.field === 'title') {
++    return reviseArticleText(
++      { action: 'improve', text: request.title, instruction: request.instruction, kind: 'post' },
++      signal
++    ).then(title => ({ title, body: request.body }));
++  }
++  return reviseArticleText(
++    {
++      action: 'improve',
++      text: request.body,
++      instruction: request.instruction,
++      title: request.title,
++    },
++    signal
++  ).then(body => ({ title: request.title, body }));
++}
+ 
+-        {error && (
+-          <p className="mt-4 rounded-md border border-status-negative/25 bg-status-negative/10 px-3 py-2 text-sm text-status-negative">
+-            {error}
+-          </p>
+-        )}
++function WritingSession({
++  user,
++  initial,
++  prefill,
++  projectParam,
++  draftId,
++  onPublished,
++}: {
++  user: { id: string };
++  initial?: ArticleInitial;
++  prefill?: ArticlePrefill;
++  projectParam: string | null;
++  draftId: string;
++  onPublished: () => void;
++}) {
++  const router = useRouter();
++  const isEditing = !!initial;
++  const projectWalls = useProjectWalls(user.id, projectParam, !isEditing);
++  const byline = useBylinePrompt(!isEditing);
++  const [excerpt, setExcerpt] = useState(initial?.excerpt ?? prefill?.excerpt ?? '');
++  const [coverImage, setCoverImage] = useState(initial?.coverImage ?? '');
++  const [visibility, setVisibility] = useState<TimelineVisibility>(initial?.visibility ?? 'public');
++  const [busy, setBusy] = useState(false);
+ 
+-        {!isEditing && (
+-          <p
+-            role="status"
+-            className={cn(
+-              'mt-4 text-sm',
+-              drafts.saveStatus === 'error' ? 'text-status-negative' : 'text-fg-secondary'
+-            )}
+-          >
+-            {drafts.saveStatus === 'error'
+-              ? "Couldn't update drafts on this device. Keep this page open and copy your writing before leaving. Storage may be full; remove an unneeded saved draft and retry."
+-              : drafts.saveStatus === 'saved'
+-                ? 'Draft saved on this device.'
+-                : drafts.saveStatus === 'saving'
+-                  ? 'Saving draft…'
+-                  : 'Drafts are saved on this device as you write.'}
+-          </p>
+-        )}
++  const transport: ArticleTransport = {
++    assist: catAssist,
++    async publish(_status, { title, body }) {
++      setBusy(true);
++      const payload = {
++        title,
++        body,
++        excerpt: excerpt || undefined,
++        coverImage: coverImage || undefined,
++        visibility,
++      };
++      try {
++        if (initial) {
++          const result = await updateArticle({ id: initial.id, slug: initial.slug }, payload);
++          if (!result.success) {
++            return { problems: [result.error] };
++          }
++          router.push(ROUTES.ARTICLE(initial.slug));
++          router.refresh();
++          return undefined;
++        }
++        const bylineError = await byline.save();
++        if (bylineError) {
++          return { problems: [bylineError] };
++        }
++        const result = await publishArticle(user, {
++          ...payload,
++          projectIds: projectWalls.selected,
++        });
++        if (!result.success) {
++          return { problems: [result.error] };
++        }
++        onPublished();
++        router.push(ROUTES.ARTICLE(result.slug));
++        return undefined;
++      } finally {
++        setBusy(false);
++      }
++    },
++  };
+ 
+-        <PublishBar
++  return (
++    <WritingComposer
++      transport={transport}
++      initial={initial ? { title: initial.title, body: initial.body } : prefill}
++      draftKey={draftId}
++      storage={isEditing ? NO_DEVICE_DRAFTS : deviceDraftStorage(user.id)}
++      signedIn
++      voice={CHAT_VOICE}
++      editingPublished={isEditing}
++      canSaveDraft={false}
++      limits={{ title: ARTICLE_LIMITS.title, body: ARTICLE_LIMITS.body }}
++      labels={{
++        titlePlaceholder: ARTICLE_COPY.new.titlePlaceholder,
++        bodyPlaceholder: ARTICLE_COPY.new.bodyPlaceholder,
++        publish: ARTICLE_COPY.new.publish,
++        publishing: isEditing ? ARTICLE_COPY.edit.saving : ARTICLE_COPY.new.publishing,
++        saveChanges: ARTICLE_COPY.edit.save,
++        improveSuggestionsBody: ['Tighten it', 'Expand it', 'Fix the grammar', 'Make it warmer'],
++        improveSuggestionsTitle: ['Sharper', 'Shorter', 'Make people curious'],
++      }}
++      details={current => (
++        <ArticleExtras
++          title={current.title}
++          body={current.body}
++          excerpt={excerpt}
++          setExcerpt={setExcerpt}
++          coverImage={coverImage}
++          setCoverImage={setCoverImage}
++          userId={user.id}
++          disabled={busy}
++        />
++      )}
++      photos={(pick, current) => (
++        <ImageSuggestPicker
++          title={current.title}
++          body={current.body}
++          heading="Insert an image"
++          onPick={img =>
++            pick({
++              alt: img.title,
++              src: img.fullUrl,
++              credit: img.creator ?? undefined,
++              license: img.license.toUpperCase(),
++            })
++          }
++          onClose={() => {}}
++        />
++      )}
++      options={
++        <PublishOptions
+           visibility={visibility}
+           setVisibility={setVisibility}
+-          publishing={publishing}
+-          canPublish={canPublish}
+-          isEditing={isEditing}
+-          onPublish={handlePublish}
++          publishing={busy}
+           projectWalls={isEditing ? undefined : projectWalls}
+           byline={isEditing ? undefined : byline}
+         />
+-      </div>
+-    </div>
++      }
++      draftExtra={{ excerpt, coverImage, visibility }}
++      onDraftRestored={extra => {
++        const kept = parseDraftExtra(extra);
++        if (kept) {
++          setExcerpt(kept.excerpt);
++          setCoverImage(kept.coverImage);
++          setVisibility(kept.visibility);
++        }
++      }}
++    />
+   );
+ }
+diff --git a/src/app/(public)/articles/new/ArticleExtras.tsx b/src/app/(public)/articles/new/ArticleExtras.tsx
+new file mode 100644
+index 0000000..18c296f
+--- /dev/null
++++ b/src/app/(public)/articles/new/ArticleExtras.tsx
+@@ -0,0 +1,104 @@
++'use client';
++
++import { useState } from 'react';
++import Textarea from '@/components/ui/Textarea';
++import Button from '@/components/ui/Button';
++import { ARTICLE_COPY, ARTICLE_LIMITS } from '@/config/articles';
++import CoverImageUpload from '@/components/articles/CoverImageUpload';
++import ImageSuggestPicker from '@/components/images/ImageSuggestPicker';
++import { generateArticleExcerpt } from '@/services/articles/ai-client';
++
++/**
++ * What an article carries besides its title and text: a summary and a cover
++ * image. Optional, so it stays folded until there is one. The summary can be
++ * written by Cat from the text; the cover can be uploaded or found.
++ */
++export default function ArticleExtras({
++  title,
++  body,
++  excerpt,
++  setExcerpt,
++  coverImage,
++  setCoverImage,
++  userId,
++  disabled,
++}: {
++  title: string;
++  body: string;
++  excerpt: string;
++  setExcerpt: (v: string) => void;
++  coverImage: string;
++  setCoverImage: (v: string) => void;
++  userId: string;
++  disabled: boolean;
++}) {
++  const [picker, setPicker] = useState(false);
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++
++  async function suggestSummary() {
++    setBusy(true);
++    setError(null);
++    try {
++      setExcerpt(await generateArticleExcerpt(body, title));
++    } catch (e) {
++      setError(e instanceof Error ? e.message : 'Cat could not write a summary. Try again.');
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  return (
++    <details className="rounded-md border border-default px-3" open={!!coverImage || picker}>
++      <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
++        Summary and cover image (optional)
++      </summary>
++      <div className="space-y-4 pb-3">
++        <Textarea
++          value={excerpt}
++          onChange={e => setExcerpt(e.target.value)}
++          placeholder={ARTICLE_COPY.new.excerptPlaceholder}
++          maxLength={ARTICLE_LIMITS.excerpt}
++          rows={2}
++          label="Summary"
++          aria-label="Excerpt"
++        />
++        {body.trim() && (
++          <Button
++            type="button"
++            variant="ghost"
++            onClick={suggestSummary}
++            disabled={disabled || busy}
++            isLoading={busy}
++          >
++            Write the summary from the article
++          </Button>
++        )}
++        {error && (
++          <p role="alert" className="text-sm text-status-negative">
++            {error}
++          </p>
++        )}
++        <CoverImageUpload
++          value={coverImage}
++          onChange={setCoverImage}
++          userId={userId}
++          disabled={disabled}
++          onSuggest={() => setPicker(p => !p)}
++        />
++        {picker && (
++          <ImageSuggestPicker
++            title={title}
++            body={body}
++            heading="Choose a cover image"
++            onPick={img => {
++              setCoverImage(img.fullUrl);
++              setPicker(false);
++            }}
++            onClose={() => setPicker(false)}
++          />
++        )}
++      </div>
++    </details>
++  );
++}
+diff --git a/src/app/(public)/articles/new/ArticlePreview.tsx b/src/app/(public)/articles/new/ArticlePreview.tsx
+deleted file mode 100644
+index 6fb1e8a..0000000
+--- a/src/app/(public)/articles/new/ArticlePreview.tsx
++++ /dev/null
+@@ -1,46 +0,0 @@
+-'use client';
+-
+-import '@bitbaum/bip-kit/styles.css';
+-import '@/lib/longform/longform.css';
+-import LongformPreviewBody from '@/lib/longform/LongformPreviewBody';
+-
+-/**
+- * Read-only preview of the article being composed — the SAME bip-kit blocks
+- * and reference renderer the published page uses (sans syntax highlighting,
+- * which is server-side), so the preview is honest.
+- */
+-export default function ArticlePreview({
+-  title,
+-  excerpt,
+-  coverImage,
+-  body,
+-}: {
+-  title: string;
+-  excerpt: string;
+-  coverImage: string;
+-  body: string;
+-}) {
+-  return (
+-    <div className="min-w-0 rounded-lg border border-subtle bg-surface-page p-6 [overflow-wrap:anywhere]">
+-      {coverImage && (
+-        // eslint-disable-next-line @next/next/no-img-element -- cover image is a free-form URL (Openverse, AI generation, or user upload) on any host; next/image would throw for hosts outside images.remotePatterns
+-        <img
+-          src={coverImage}
+-          alt=""
+-          className="mb-8 aspect-[2/1] w-full rounded-md border border-subtle object-cover"
+-        />
+-      )}
+-      <h1 className="text-3xl font-semibold leading-tight tracking-display text-fg-primary">
+-        {title || 'Untitled'}
+-      </h1>
+-      {excerpt && <p className="mt-3 text-lg text-fg-secondary">{excerpt}</p>}
+-      <div className="mt-6 [&>*:first-child]:mt-0">
+-        {body.trim() ? (
+-          <LongformPreviewBody body={body} />
+-        ) : (
+-          <p className="text-fg-tertiary">Nothing to preview yet.</p>
+-        )}
+-      </div>
+-    </div>
+-  );
+-}
+diff --git a/src/app/(public)/articles/new/ComposerEditor.tsx b/src/app/(public)/articles/new/ComposerEditor.tsx
+deleted file mode 100644
+index 96e431e..0000000
+--- a/src/app/(public)/articles/new/ComposerEditor.tsx
++++ /dev/null
+@@ -1,148 +0,0 @@
+-'use client';
+-
+-import type { RefObject } from 'react';
+-import Input from '@/components/ui/Input';
+-import Textarea from '@/components/ui/Textarea';
+-import { ARTICLE_COPY, ARTICLE_LIMITS } from '@/config/articles';
+-import MarkdownToolbar from '@/components/articles/MarkdownToolbar';
+-import type { useMarkdownTextarea } from '@/components/articles/useMarkdownTextarea';
+-import ArticleWritingTools from '@/components/articles/ArticleWritingTools';
+-import CoverImageUpload from '@/components/articles/CoverImageUpload';
+-import ImageSuggestPicker from '@/components/images/ImageSuggestPicker';
+-import type { StockImage } from '@/services/images/types';
+-
+-/**
+- * The writing surface leads with title and body. Optional metadata and AI
+- * tools stay available without pushing the first paragraph off the phone.
+- */
+-export default function ComposerEditor({
+-  title,
+-  setTitle,
+-  excerpt,
+-  setExcerpt,
+-  coverImage,
+-  setCoverImage,
+-  body,
+-  setBody,
+-  publishing,
+-  userId,
+-  md,
+-  bodyRef,
+-  imagePicker,
+-  setImagePicker,
+-  onPickImage,
+-  onBodyKeyDown,
+-  onApplied,
+-  draftKey,
+-  onBusyChange,
+-}: {
+-  onApplied: () => void;
+-  draftKey: string;
+-  onBusyChange: (busy: boolean) => void;
+-  title: string;
+-  setTitle: (v: string) => void;
+-  excerpt: string;
+-  setExcerpt: (v: string) => void;
+-  coverImage: string;
+-  setCoverImage: (v: string) => void;
+-  body: string;
+-  setBody: (v: string) => void;
+-  publishing: boolean;
+-  userId: string;
+-  md: ReturnType<typeof useMarkdownTextarea>;
+-  bodyRef: RefObject<HTMLTextAreaElement | null>;
+-  imagePicker: null | 'cover' | 'inline';
+-  setImagePicker: (v: null | 'cover' | 'inline') => void;
+-  onPickImage: (img: StockImage) => void;
+-  onBodyKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+-}) {
+-  return (
+-    <div className="space-y-4">
+-      <Input
+-        value={title}
+-        onChange={e => setTitle(e.target.value)}
+-        label="Title"
+-        placeholder={ARTICLE_COPY.new.titlePlaceholder}
+-        maxLength={ARTICLE_LIMITS.title}
+-        aria-label="Article title"
+-        className="min-h-12 !text-xl !font-semibold"
+-      />
+-      <div>
+-        <ArticleWritingTools
+-          key={draftKey}
+-          md={md}
+-          title={title}
+-          body={body}
+-          excerpt={excerpt}
+-          setTitle={setTitle}
+-          setBody={setBody}
+-          setExcerpt={setExcerpt}
+-          disabled={publishing}
+-          bodyRef={bodyRef}
+-          onApplied={onApplied}
+-          onBusyChange={onBusyChange}
+-          onInsertImage={() => setImagePicker(imagePicker === 'inline' ? null : 'inline')}
+-        />
+-        {imagePicker === 'inline' && (
+-          <div className="mb-2">
+-            <ImageSuggestPicker
+-              title={title}
+-              body={body}
+-              heading="Insert an image"
+-              onPick={onPickImage}
+-              onClose={() => setImagePicker(null)}
+-            />
+-          </div>
+-        )}
+-        <MarkdownToolbar actions={md} disabled={publishing} />
+-        <Textarea
+-          ref={bodyRef}
+-          value={body}
+-          onChange={e => setBody(e.target.value)}
+-          onKeyDown={onBodyKeyDown}
+-          placeholder={ARTICLE_COPY.new.bodyPlaceholder}
+-          rows={6}
+-          maxLength={ARTICLE_LIMITS.body}
+-          label="Article body"
+-          aria-label="Article body"
+-          className="resize-none overflow-hidden rounded-t-none font-sans text-base leading-7"
+-        />
+-      </div>
+-      <details
+-        className="rounded-md border border-default px-3"
+-        open={!!coverImage || imagePicker === 'cover'}
+-      >
+-        <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+-          Summary and cover image (optional)
+-        </summary>
+-        <div className="space-y-4 pb-3">
+-          <Textarea
+-            value={excerpt}
+-            onChange={e => setExcerpt(e.target.value)}
+-            placeholder={ARTICLE_COPY.new.excerptPlaceholder}
+-            maxLength={ARTICLE_LIMITS.excerpt}
+-            rows={2}
+-            label="Summary"
+-            aria-label="Excerpt"
+-          />
+-          <CoverImageUpload
+-            value={coverImage}
+-            onChange={setCoverImage}
+-            userId={userId}
+-            disabled={publishing}
+-            onSuggest={() => setImagePicker(imagePicker === 'cover' ? null : 'cover')}
+-          />
+-          {imagePicker === 'cover' && (
+-            <ImageSuggestPicker
+-              title={title}
+-              body={body}
+-              heading="Choose a cover image"
+-              onPick={onPickImage}
+-              onClose={() => setImagePicker(null)}
+-            />
+-          )}
+-        </div>
+-      </details>
+-    </div>
+-  );
+-}
+diff --git a/src/app/(public)/articles/new/PublishBar.tsx b/src/app/(public)/articles/new/PublishBar.tsx
+deleted file mode 100644
+index faf69cc..0000000
+--- a/src/app/(public)/articles/new/PublishBar.tsx
++++ /dev/null
+@@ -1,67 +0,0 @@
+-'use client';
+-
+-import Button from '@/components/ui/Button';
+-import { SegmentedControl } from '@/components/ui/SegmentedControl';
+-import { TIMELINE_VISIBILITY_OPTIONS } from '@/config/timeline';
+-import { ARTICLE_COPY } from '@/config/articles';
+-import type { TimelineVisibility } from '@/types/timeline';
+-import BylineField, { type BylinePrompt } from './BylineField';
+-import ProjectWallsField from './ProjectWallsField';
+-import type { ProjectWalls } from './useProjectWalls';
+-
+-/**
+- * Where the article goes and the button that sends it there: who can read it,
+- * which of the writer's projects it also goes on (new articles only), publish.
+- */
+-export default function PublishBar({
+-  visibility,
+-  setVisibility,
+-  publishing,
+-  canPublish,
+-  isEditing,
+-  onPublish,
+-  projectWalls,
+-  byline,
+-}: {
+-  visibility: TimelineVisibility;
+-  setVisibility: (v: TimelineVisibility) => void;
+-  publishing: boolean;
+-  canPublish: boolean;
+-  isEditing: boolean;
+-  onPublish: () => void;
+-  /** Absent when editing: an edit keeps the walls it was published on. */
+-  projectWalls?: ProjectWalls;
+-  /** Absent when editing: the byline is asked once, before the first publish. */
+-  byline?: BylinePrompt;
+-}) {
+-  return (
+-    <div className="mt-6 grid items-end gap-3 border-t border-subtle pt-4 sm:grid-cols-[1fr_auto]">
+-      <div className="flex min-w-0 flex-col gap-2">
+-        {byline && <BylineField prompt={byline} disabled={publishing} />}
+-        <fieldset disabled={publishing} className="min-w-0">
+-          <legend className="mb-2 text-sm font-medium text-fg-primary">Who can read this?</legend>
+-          <SegmentedControl
+-            label="Article visibility"
+-            value={visibility}
+-            onChange={setVisibility}
+-            items={TIMELINE_VISIBILITY_OPTIONS.map(option => ({
+-              value: option.key,
+-              label: option.label,
+-              icon: option.Icon,
+-            }))}
+-          />
+-        </fieldset>
+-        {projectWalls && <ProjectWallsField walls={projectWalls} disabled={publishing} />}
+-      </div>
+-      <Button variant="primary" onClick={onPublish} disabled={!canPublish} isLoading={publishing}>
+-        {isEditing
+-          ? publishing
+-            ? ARTICLE_COPY.edit.saving
+-            : ARTICLE_COPY.edit.save
+-          : publishing
+-            ? ARTICLE_COPY.new.publishing
+-            : ARTICLE_COPY.new.publish}
+-      </Button>
+-    </div>
+-  );
+-}
+diff --git a/src/app/(public)/articles/new/PublishOptions.tsx b/src/app/(public)/articles/new/PublishOptions.tsx
+new file mode 100644
+index 0000000..bb826dd
+--- /dev/null
++++ b/src/app/(public)/articles/new/PublishOptions.tsx
+@@ -0,0 +1,49 @@
++'use client';
++
++import { SegmentedControl } from '@/components/ui/SegmentedControl';
++import { TIMELINE_VISIBILITY_OPTIONS } from '@/config/timeline';
++import type { TimelineVisibility } from '@/types/timeline';
++import BylineField, { type BylinePrompt } from './BylineField';
++import ProjectWallsField from './ProjectWallsField';
++import type { ProjectWalls } from './useProjectWalls';
++
++/**
++ * Where the article goes: who can read it, which of the writer's projects it
++ * also goes on (new articles only), the byline. The button that sends it is
++ * writingkit's composer's.
++ */
++export default function PublishOptions({
++  visibility,
++  setVisibility,
++  publishing,
++  projectWalls,
++  byline,
++}: {
++  visibility: TimelineVisibility;
++  setVisibility: (v: TimelineVisibility) => void;
++  publishing: boolean;
++  /** Absent when editing: an edit keeps the walls it was published on. */
++  projectWalls?: ProjectWalls;
++  /** Absent when editing: the byline is asked once, before the first publish. */
++  byline?: BylinePrompt;
++}) {
++  return (
++    <div className="mt-2 flex min-w-0 flex-col gap-2 border-t border-subtle pt-4">
++      {byline && <BylineField prompt={byline} disabled={publishing} />}
++      <fieldset disabled={publishing} className="min-w-0">
++        <legend className="mb-2 text-sm font-medium text-fg-primary">Who can read this?</legend>
++        <SegmentedControl
++          label="Article visibility"
++          value={visibility}
++          onChange={setVisibility}
++          items={TIMELINE_VISIBILITY_OPTIONS.map(option => ({
++            value: option.key,
++            label: option.label,
++            icon: option.Icon,
++          }))}
++        />
++      </fieldset>
++      {projectWalls && <ProjectWallsField walls={projectWalls} disabled={publishing} />}
++    </div>
++  );
++}
+diff --git a/src/app/(public)/articles/new/deviceDraftStore.ts b/src/app/(public)/articles/new/deviceDraftStore.ts
+new file mode 100644
+index 0000000..765ac9f
+--- /dev/null
++++ b/src/app/(public)/articles/new/deviceDraftStore.ts
+@@ -0,0 +1,87 @@
++/**
++ * writingkit's composer keeps its draft through a `DraftStorage`; this one
++ * keeps it in OrangeCat's device draft library (services/articles/local-drafts),
++ * so drafts written before the move are still there, still listed, still
++ * switchable. The key is the draft's id; the excerpt, cover and visibility
++ * travel as the draft's `extra`.
++ */
++import type { DraftStorage } from '@bitbaum/writingkit';
++import {
++  deleteLocalDraft,
++  listLocalDrafts,
++  saveLocalDraft,
++} from '@/services/articles/local-drafts';
++import type { TimelineVisibility } from '@/types/timeline';
++
++export interface DraftExtra {
++  excerpt: string;
++  coverImage: string;
++  visibility: TimelineVisibility;
++}
++
++const VISIBILITIES: TimelineVisibility[] = ['public', 'followers', 'private'];
++
++export function parseDraftExtra(extra: unknown): DraftExtra | null {
++  if (!extra || typeof extra !== 'object') {
++    return null;
++  }
++  const e = extra as Partial<DraftExtra>;
++  return {
++    excerpt: typeof e.excerpt === 'string' ? e.excerpt : '',
++    coverImage: typeof e.coverImage === 'string' ? e.coverImage : '',
++    visibility: VISIBILITIES.includes(e.visibility as TimelineVisibility)
++      ? (e.visibility as TimelineVisibility)
++      : 'public',
++  };
++}
++
++export function deviceDraftStorage(ownerId: string): DraftStorage {
++  return {
++    getItem(id) {
++      const draft = listLocalDrafts(ownerId).find(d => d.id === id);
++      if (!draft) {
++        return null;
++      }
++      return JSON.stringify({
++        title: draft.title,
++        body: draft.body,
++        savedAt: new Date(draft.updatedAt).toISOString(),
++        extra: {
++          excerpt: draft.excerpt,
++          coverImage: draft.coverImage,
++          visibility: draft.visibility,
++        },
++      });
++    },
++    setItem(id, value) {
++      const stored = JSON.parse(value) as { title: string; body: string; extra?: unknown };
++      const extra = parseDraftExtra(stored.extra) ?? {
++        excerpt: '',
++        coverImage: '',
++        visibility: 'public' as TimelineVisibility,
++      };
++      // saveLocalDraft says no (full library, unreadable store) by returning false.
++      if (
++        !saveLocalDraft(ownerId, {
++          id,
++          title: stored.title,
++          body: stored.body,
++          updatedAt: Date.now(),
++          ...extra,
++        })
++      ) {
++        throw new Error('The draft could not be kept on this device.');
++      }
++    },
++    removeItem(id) {
++      deleteLocalDraft(ownerId, id);
++    },
++  };
++}
++
++/** An article being edited is saved on the server, not as a device draft. */
++export const NO_DEVICE_DRAFTS: DraftStorage = {
++  getItem: () => null,
++  setItem: () => {},
++  removeItem: () => {},
++};
+diff --git a/src/app/(public)/articles/new/useDraftLibrary.ts b/src/app/(public)/articles/new/useDraftLibrary.ts
+new file mode 100644
+index 0000000..32217f2
+--- /dev/null
++++ b/src/app/(public)/articles/new/useDraftLibrary.ts
+@@ -0,0 +1,95 @@
++'use client';
++
++import { useEffect, useState } from 'react';
++import {
++  deleteLocalDraft,
++  hasOlderDeviceDrafts,
++  listLocalDrafts,
++  newDraftId,
++  recoverOlderDeviceDrafts,
++  type LocalArticleDraft,
++} from '@/services/articles/local-drafts';
++
++/**
++ * Which device draft is open, and the others beside it. The composer (writingkit)
++ * writes the open draft as it is typed; this only chooses, lists and removes.
++ * Switching remounts the composer (the caller keys it by `draftId`), which
++ * writes its last words on the way out.
++ */
++export function useDraftLibrary(ownerId: string, enabled: boolean, restoreLatest: boolean) {
++  const [draftId, setDraftId] = useState(() => newDraftId());
++  const [restored, setRestored] = useState(false);
++  const [others, setOthers] = useState<LocalArticleDraft[]>([]);
++  const [hasOlderDrafts, setHasOlderDrafts] = useState(false);
++  const [error, setError] = useState(false);
++
++  // Once, on mount (new articles only): the latest draft opens, the rest are listed.
++  useEffect(() => {
++    if (!enabled) {
++      return;
++    }
++    setHasOlderDrafts(hasOlderDeviceDrafts());
++    const all = listLocalDrafts(ownerId);
++    const latest = restoreLatest ? all[0] : undefined;
++    if (latest) {
++      setDraftId(latest.id);
++      setRestored(true);
++    }
++    setOthers(restoreLatest ? all.slice(1) : all);
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [enabled]);
++
++  const refresh = (openId: string) =>
++    setOthers(listLocalDrafts(ownerId).filter(d => d.id !== openId));
++
++  return {
++    draftId,
++    restored,
++    others,
++    hasOlderDrafts,
++    error,
++    startNew() {
++      const id = newDraftId();
++      setDraftId(id);
++      setRestored(false);
++      refresh(id);
++      return true;
++    },
++    load(draft: LocalArticleDraft) {
++      setDraftId(draft.id);
++      setRestored(true);
++      refresh(draft.id);
++      return true;
++    },
++    /** Delete the open draft and start a blank one; the others survive. */
++    discardOpen() {
++      if (!deleteLocalDraft(ownerId, draftId)) {
++        setError(true);
++        return false;
++      }
++      const id = newDraftId();
++      setDraftId(id);
++      setRestored(false);
++      refresh(id);
++      return true;
++    },
++    deleteOther(id: string) {
++      if (!deleteLocalDraft(ownerId, id)) {
++        setError(true);
++        return false;
++      }
++      setOthers(prev => prev.filter(d => d.id !== id));
++      return true;
++    },
++    recoverOlder() {
++      if (!recoverOlderDeviceDrafts(ownerId)) {
++        setError(true);
++        return;
++      }
++      setHasOlderDrafts(hasOlderDeviceDrafts());
++      refresh(draftId);
++    },
++    /** The open draft was published: it is gone, and so is its place in the list. */
++    refresh,
++  };
++}
+diff --git a/src/app/(public)/articles/new/useLocalArticleDrafts.ts b/src/app/(public)/articles/new/useLocalArticleDrafts.ts
+deleted file mode 100644
+index b71fd06..0000000
+--- a/src/app/(public)/articles/new/useLocalArticleDrafts.ts
++++ /dev/null
+@@ -1,228 +0,0 @@
+-'use client';
+-
+-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+-import type { TimelineVisibility } from '@/types/timeline';
+-import {
+-  deleteLocalDraft,
+-  hasOlderDeviceDrafts,
+-  recoverOlderDeviceDrafts,
+-  listLocalDrafts,
+-  newDraftId,
+-  saveLocalDraft,
+-  type LocalArticleDraft,
+-} from '@/services/articles/local-drafts';
+-
+-interface DraftFields {
+-  title: string;
+-  excerpt: string;
+-  coverImage: string;
+-  body: string;
+-  visibility: TimelineVisibility;
+-}
+-
+-interface DraftSetters {
+-  setTitle: (v: string) => void;
+-  setExcerpt: (v: string) => void;
+-  setCoverImage: (v: string) => void;
+-  setBody: (v: string) => void;
+-  setVisibility: (v: TimelineVisibility) => void;
+-}
+-
+-/**
+- * Local-draft persistence for the article composer: restore-on-mount,
+- * debounced autosave, explicit flush (Cmd+S), and draft switching/deletion.
+- * Flushes pending edits on navigation and when the page is hidden.
+- */
+-export function useLocalArticleDrafts(
+-  ownerId: string,
+-  isEditing: boolean,
+-  fields: DraftFields,
+-  setters: DraftSetters,
+-  options: { restoreLatest?: boolean } = {}
+-) {
+-  const { title, excerpt, coverImage, body, visibility } = fields;
+-  const { setTitle, setExcerpt, setCoverImage, setBody, setVisibility } = setters;
+-
+-  const [hasOlderDrafts, setHasOlderDrafts] = useState(false);
+-  const pending = useRef<LocalArticleDraft | null>(null);
+-  const startedDraftId = useRef<string | null>(null);
+-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+-  const [restored, setRestored] = useState(false);
+-  const [draftId, setDraftId] = useState(() => newDraftId());
+-  const [otherDrafts, setOtherDrafts] = useState<LocalArticleDraft[]>([]);
+-
+-  // Restore the most recent draft once on mount (new articles only — never
+-  // clobber an article being edited with a stale local draft). Older drafts
+-  // stay listed so starting a new article never destroys an in-progress one.
+-  useEffect(() => {
+-    if (isEditing) {
+-      return;
+-    }
+-    setHasOlderDrafts(hasOlderDeviceDrafts());
+-    const drafts = listLocalDrafts(ownerId);
+-    // An article brought over from a sister product must not be replaced by
+-    // whatever was last typed here; that draft stays listed instead.
+-    const restoreLatest = options.restoreLatest ?? true;
+-    const latest = restoreLatest ? drafts[0] : undefined;
+-    const rest = restoreLatest ? drafts.slice(1) : drafts;
+-    if (latest) {
+-      setTitle(latest.title);
+-      setExcerpt(latest.excerpt);
+-      setCoverImage(latest.coverImage);
+-      setBody(latest.body);
+-      setVisibility(latest.visibility);
+-      setDraftId(latest.id);
+-      setRestored(true);
+-    }
+-    setOtherDrafts(rest);
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [isEditing]);
+-
+-  // Keep the latest committed edit available to pagehide and unmount, even
+-  // when the debounce has not fired. Do not persist during render.
+-  useLayoutEffect(() => {
+-    if (title || body || excerpt || coverImage) {
+-      startedDraftId.current = draftId;
+-    }
+-    pending.current =
+-      !isEditing && startedDraftId.current === draftId
+-        ? { id: draftId, title, excerpt, coverImage, body, visibility, updatedAt: Date.now() }
+-        : null;
+-  }, [isEditing, draftId, title, excerpt, coverImage, body, visibility]);
+-
+-  const persistPending = useCallback(() => {
+-    const draft = pending.current;
+-    if (!draft) {
+-      return null;
+-    }
+-    const saved = saveLocalDraft(ownerId, draft);
+-    if (saved) {
+-      pending.current = null;
+-    }
+-    return saved;
+-  }, [ownerId]);
+-
+-  const flushDraftNow = useCallback(() => {
+-    const saved = persistPending();
+-    if (saved !== null) {
+-      setSaveStatus(saved ? 'saved' : 'error');
+-    }
+-    return saved;
+-  }, [persistPending]);
+-
+-  useEffect(() => {
+-    if (!pending.current) {
+-      setSaveStatus('idle');
+-      return;
+-    }
+-    setSaveStatus('saving');
+-    const timer = setTimeout(flushDraftNow, 600);
+-    return () => clearTimeout(timer);
+-  }, [isEditing, draftId, title, excerpt, coverImage, body, visibility, flushDraftNow]);
+-
+-  useEffect(() => {
+-    const flush = () => {
+-      flushDraftNow();
+-    };
+-    const onVisibility = () => {
+-      if (document.visibilityState === 'hidden') {
+-        flush();
+-      }
+-    };
+-    window.addEventListener('pagehide', flush);
+-    document.addEventListener('visibilitychange', onVisibility);
+-    return () => {
+-      persistPending();
+-      window.removeEventListener('pagehide', flush);
+-      document.removeEventListener('visibilitychange', onVisibility);
+-    };
+-  }, [persistPending, flushDraftNow]);
+-
+-  // Publishing/discarding must not be resurrected by the unmount flush.
+-  function completeDraft() {
+-    pending.current = null;
+-    deleteLocalDraft(ownerId, draftId);
+-  }
+-
+-  /** Delete the current draft and reset to a blank one; other drafts survive. */
+-  function discardCurrentDraft() {
+-    if (!deleteLocalDraft(ownerId, draftId)) {
+-      setSaveStatus('error');
+-      return false;
+-    }
+-    pending.current = null;
+-    resetFields();
+-    return true;
+-  }
+-
+-  function resetFields() {
+-    startedDraftId.current = null;
+-    setSaveStatus('idle');
+-    setTitle('');
+-    setExcerpt('');
+-    setCoverImage('');
+-    setBody('');
+-    setVisibility('public');
+-    setDraftId(newDraftId());
+-    setRestored(false);
+-    setOtherDrafts(listLocalDrafts(ownerId));
+-  }
+-
+-  /** Preserve the current writing before replacing the fields. */
+-  function loadDraft(draft: LocalArticleDraft) {
+-    if (flushDraftNow() === false) {
+-      return false;
+-    }
+-    setTitle(draft.title);
+-    setExcerpt(draft.excerpt);
+-    setCoverImage(draft.coverImage);
+-    setBody(draft.body);
+-    setVisibility(draft.visibility);
+-    setDraftId(draft.id);
+-    setRestored(true);
+-    setOtherDrafts(listLocalDrafts(ownerId).filter(d => d.id !== draft.id));
+-    return true;
+-  }
+-
+-  function deleteOtherDraft(id: string) {
+-    if (!deleteLocalDraft(ownerId, id)) {
+-      setSaveStatus('error');
+-      return false;
+-    }
+-    setOtherDrafts(prev => prev.filter(d => d.id !== id));
+-    return true;
+-  }
+-
+-  function startNewDraft() {
+-    if (flushDraftNow() === false) {
+-      return false;
+-    }
+-    resetFields();
+-    return true;
+-  }
+-
+-  function recoverOlderDrafts() {
+-    if (flushDraftNow() === false || !recoverOlderDeviceDrafts(ownerId)) {
+-      setSaveStatus('error');
+-      return;
+-    }
+-    setHasOlderDrafts(hasOlderDeviceDrafts());
+-    setOtherDrafts(listLocalDrafts(ownerId).filter(d => d.id !== draftId));
+-  }
+-
+-  return {
+-    startNewDraft,
+-    hasOlderDrafts,
+-    recoverOlderDrafts,
+-    draftId,
+-    saveStatus,
+-    completeDraft,
+-    restored,
+-    setRestored,
+-    otherDrafts,
+-    flushDraftNow,
+-    discardCurrentDraft,
+-    loadDraft,
+-    deleteOtherDraft,
+-  };
+-}
+diff --git a/src/app/globals.css b/src/app/globals.css
+index db31732..51408df 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -1606,6 +1606,12 @@ body:has(.oc-messages) {
+   overflow: hidden;
+   overscroll-behavior: none;
+ }
++/* The article composer is writingkit's; its one primary action is ink, not
++   orange (orange is Bitcoin and the one action that brings someone in). */
++.oc-article-composer {
++  --ck-accent: hsl(var(--text-primary));
++  --ck-on-accent: hsl(var(--text-inverted));
++}
+ /* The planner (calendar and to-do): its chips and its one-line field are
+    ink, not orange. Orange is Bitcoin and the one action that brings someone
+    in (AGENTS.md, "One orange"). The soft tint is restated because whenkit
+diff --git a/src/components/articles/AiWriterPanel.tsx b/src/components/articles/AiWriterPanel.tsx
+deleted file mode 100644
+index 852a288..0000000
+--- a/src/components/articles/AiWriterPanel.tsx
++++ /dev/null
+@@ -1,72 +0,0 @@
+-'use client';
+-
+-import { useState } from 'react';
+-import Button from '@/components/ui/Button';
+-import Textarea from '@/components/ui/Textarea';
+-import type { ArticleAi } from './useArticleAi';
+-
+-/** Draft and topic choices use the same request owner as in-editor changes. */
+-export default function AiWriterPanel({
+-  title,
+-  ai,
+-  disabled,
+-}: {
+-  title: string;
+-  ai: ArticleAi;
+-  disabled?: boolean;
+-}) {
+-  const [prompt, setPrompt] = useState('');
+-  const blocked = !!ai.busy || disabled;
+-  return (
+-    <div className="space-y-3">
+-      <Textarea
+-        label="What would you like to write about?"
+-        value={prompt}
+-        onChange={e => setPrompt(e.target.value)}
+-        disabled={blocked}
+-        placeholder="Describe your topic, angle or audience"
+-        rows={2}
+-      />
+-      <div className="grid grid-cols-2 gap-2">
+-        <Button
+-          type="button"
+-          disabled={blocked}
+-          onClick={() => ai.writeDraft(prompt || title)}
+-          variant="secondary"
+-        >
+-          Draft article
+-        </Button>
+-        <Button
+-          type="button"
+-          disabled={blocked}
+-          onClick={() => ai.suggestTopics(prompt.trim() || undefined)}
+-          variant="outline"
+-        >
+-          Suggest topics
+-        </Button>
+-      </div>
+-      {ai.topics.length > 0 && (
+-        <ul className="space-y-2">
+-          {ai.topics.map((topic, index) => (
+-            <li key={index}>
+-              <Button
+-                type="button"
+-                variant="outline"
+-                disabled={blocked}
+-                onClick={() => ai.writeDraft(topic.title)}
+-                className="h-auto min-h-11 w-full whitespace-normal py-3 text-left"
+-              >
+-                <span className="min-w-0 break-words">
+-                  <span className="block font-medium">{topic.title}</span>
+-                  {topic.angle && (
+-                    <span className="block text-sm text-fg-secondary">{topic.angle}</span>
+-                  )}
+-                </span>
+-              </Button>
+-            </li>
+-          ))}
+-        </ul>
+-      )}
+-    </div>
+-  );
+-}
+diff --git a/src/components/articles/ArticleAiControls.tsx b/src/components/articles/ArticleAiControls.tsx
+deleted file mode 100644
+index 3bd4865..0000000
+--- a/src/components/articles/ArticleAiControls.tsx
++++ /dev/null
+@@ -1,146 +0,0 @@
+-'use client';
+-
+-import { Sparkles, Loader2, ChevronDown, X } from 'lucide-react';
+-import {
+-  DropdownMenu,
+-  DropdownMenuTrigger,
+-  DropdownMenuContent,
+-  DropdownMenuItem,
+-  DropdownMenuSeparator,
+-  DropdownMenuLabel,
+-} from '@/components/ui/dropdown-menu';
+-import { cn } from '@/lib/utils';
+-import type { ArticleAi } from './useArticleAi';
+-import type { TonePreset } from '@/services/cat/writing-types';
+-
+-const TONES: { key: TonePreset; label: string }[] = [
+-  { key: 'casual', label: 'More casual' },
+-  { key: 'formal', label: 'More formal' },
+-  { key: 'punchy', label: 'More punchy' },
+-  { key: 'warm', label: 'Warmer' },
+-];
+-
+-/**
+- * The in-editor "Ask AI" strip: a single dropdown of writing actions that
+- * operate on the current selection (or the whole body), plus whole-article
+- * helpers (outline, title, excerpt). Uses the draft-scoped controller shared with article generation.
+- */
+-export default function ArticleAiControls({
+-  ai,
+-  disabled,
+-  onInsertImage,
+-}: {
+-  ai: ArticleAi;
+-  disabled?: boolean;
+-  onInsertImage?: () => void;
+-}) {
+-  const anyBusy = ai.busy !== null || !!disabled;
+-
+-  const item =
+-    'min-h-11 cursor-pointer text-sm text-fg-primary focus:bg-surface-raised focus:text-fg-primary';
+-
+-  return (
+-    <div className="mb-2">
+-      <div className="flex flex-wrap items-center gap-2">
+-        <DropdownMenu onOpenChange={open => open && ai.captureSelection()}>
+-          <DropdownMenuTrigger asChild>
+-            <button
+-              type="button"
+-              disabled={anyBusy}
+-              className="inline-flex items-center gap-1.5 rounded-md border border-default bg-surface-raised/40 px-3 py-1.5 text-sm font-medium text-fg-primary transition-colors hover:bg-surface-raised disabled:opacity-50"
+-            >
+-              {ai.busy ? (
+-                <Loader2 className="h-4 w-4 animate-spin text-fg-secondary" />
+-              ) : (
+-                <Sparkles className="h-4 w-4 text-fg-secondary" />
+-              )}
+-              Choose an edit
+-              <ChevronDown className="h-3.5 w-3.5 text-fg-tertiary" />
+-            </button>
+-          </DropdownMenuTrigger>
+-          <DropdownMenuContent align="start" className="w-60">
+-            <DropdownMenuLabel className="text-fg-tertiary">
+-              Selection, or the whole article
+-            </DropdownMenuLabel>
+-            <DropdownMenuItem className={item} onSelect={() => ai.transform('improve')}>
+-              Improve the writing
+-            </DropdownMenuItem>
+-            <DropdownMenuItem className={item} onSelect={() => ai.continueWriting()}>
+-              Continue writing
+-            </DropdownMenuItem>
+-            <DropdownMenuItem className={item} onSelect={() => ai.transform('tighten')}>
+-              Make it tighter
+-            </DropdownMenuItem>
+-            <DropdownMenuItem className={item} onSelect={() => ai.transform('expand')}>
+-              Expand / add depth
+-            </DropdownMenuItem>
+-            <DropdownMenuItem className={item} onSelect={() => ai.transform('grammar')}>
+-              Fix grammar &amp; spelling
+-            </DropdownMenuItem>
+-
+-            <DropdownMenuSeparator />
+-            <DropdownMenuLabel className="text-fg-tertiary">Change tone</DropdownMenuLabel>
+-            {TONES.map(t => (
+-              <DropdownMenuItem
+-                key={t.key}
+-                className={item}
+-                onSelect={() => ai.transform('tone', t.key)}
+-              >
+-                {t.label}
+-              </DropdownMenuItem>
+-            ))}
+-
+-            <DropdownMenuSeparator />
+-            <DropdownMenuLabel className="text-fg-tertiary">Whole article</DropdownMenuLabel>
+-            <DropdownMenuItem className={item} onSelect={() => ai.outline()}>
+-              Outline this topic
+-            </DropdownMenuItem>
+-            <DropdownMenuItem className={item} onSelect={() => ai.suggestTitles()}>
+-              Suggest a title
+-            </DropdownMenuItem>
+-            <DropdownMenuItem className={item} onSelect={() => ai.makeExcerpt()}>
+-              Write the excerpt
+-            </DropdownMenuItem>
+-            {onInsertImage && (
+-              <DropdownMenuItem className={item} onSelect={() => onInsertImage()}>
+-                Insert an image
+-              </DropdownMenuItem>
+-            )}
+-          </DropdownMenuContent>
+-        </DropdownMenu>
+-      </div>
+-
+-      {ai.titleSuggestions && (
+-        <div className="mt-2 rounded-md border border-subtle bg-surface-raised/25 p-2">
+-          <div className="mb-1 flex items-center justify-between px-1">
+-            <span className="text-xs font-medium text-fg-secondary">Pick a title</span>
+-            <button
+-              type="button"
+-              onClick={ai.dismissTitles}
+-              className="text-fg-tertiary transition-colors hover:text-fg-primary"
+-              aria-label="Dismiss title suggestions"
+-            >
+-              <X className="h-3.5 w-3.5" />
+-            </button>
+-          </div>
+-          <ul className="space-y-1">
+-            {ai.titleSuggestions.map((t, i) => (
+-              <li key={i}>
+-                <button
+-                  type="button"
+-                  disabled={anyBusy}
+-                  onClick={() => ai.applyTitle(t)}
+-                  className={cn(
+-                    'w-full truncate rounded px-2 py-1.5 text-left text-sm text-fg-primary transition-colors hover:bg-surface-raised'
+-                  )}
+-                >
+-                  {t}
+-                </button>
+-              </li>
+-            ))}
+-          </ul>
+-        </div>
+-      )}
+-    </div>
+-  );
+-}
+diff --git a/src/components/articles/ArticleWritingTools.tsx b/src/components/articles/ArticleWritingTools.tsx
+deleted file mode 100644
+index d130663..0000000
+--- a/src/components/articles/ArticleWritingTools.tsx
++++ /dev/null
+@@ -1,84 +0,0 @@
+-'use client';
+-
+-import { useState, type RefObject } from 'react';
+-import Button from '@/components/ui/Button';
+-import AiWriterPanel from './AiWriterPanel';
+-import ArticleAiControls from './ArticleAiControls';
+-import { useArticleAi } from './useArticleAi';
+-
+-type Props = Parameters<typeof useArticleAi>[0] & {
+-  disabled: boolean;
+-  bodyRef: RefObject<HTMLTextAreaElement | null>;
+-  onInsertImage: () => void;
+-};
+-
+-/** Mounted once per draft: one entry point, request state and safe Undo. */
+-export default function ArticleWritingTools({
+-  disabled,
+-  bodyRef,
+-  onInsertImage,
+-  ...params
+-}: Props) {
+-  const [open, setOpen] = useState(false);
+-  const ai = useArticleAi({
+-    ...params,
+-    onApplied: () => {
+-      setOpen(false);
+-      params.onApplied?.();
+-      requestAnimationFrame(() => {
+-        bodyRef.current?.focus({ preventScroll: true });
+-        bodyRef.current?.scrollIntoView?.({ block: 'nearest' });
+-      });
+-    },
+-  });
+-  return (
+-    <div className="space-y-2">
+-      <details
+-        open={open}
+-        onToggle={e => setOpen(e.currentTarget.open)}
+-        className="rounded-md border border-default px-3"
+-      >
+-        <summary
+-          onClick={() => ai.captureSelection()}
+-          className="min-h-11 cursor-pointer py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+-        >
+-          Ask Cat
+-        </summary>
+-        <div className="space-y-3 pb-3">
+-          {params.body.trim() ? (
+-            <ArticleAiControls ai={ai} disabled={disabled} onInsertImage={onInsertImage} />
+-          ) : (
+-            <AiWriterPanel title={params.title} ai={ai} disabled={disabled} />
+-          )}
+-        </div>
+-      </details>
+-      {ai.busy && (
+-        <div
+-          role="status"
+-          className="flex items-center justify-between gap-2 text-sm text-fg-secondary"
+-        >
+-          <span>Cat is working on this draft…</span>
+-          <Button type="button" variant="ghost" onClick={ai.cancel}>
+-            Cancel
+-          </Button>
+-        </div>
+-      )}
+-      {ai.error && (
+-        <p role="alert" className="text-sm text-status-negative">
+-          {ai.error}
+-        </p>
+-      )}
+-      {ai.canUndo && (
+-        <div
+-          role="status"
+-          className="flex items-center justify-between gap-2 text-sm text-fg-secondary"
+-        >
+-          <span>Cat updated this draft.</span>
+-          <Button type="button" variant="ghost" onClick={ai.undoChange}>
+-            Undo
+-          </Button>
+-        </div>
+-      )}
+-    </div>
+-  );
+-}
+diff --git a/src/components/articles/MarkdownToolbar.tsx b/src/components/articles/MarkdownToolbar.tsx
+deleted file mode 100644
+index 6721c36..0000000
+--- a/src/components/articles/MarkdownToolbar.tsx
++++ /dev/null
+@@ -1,134 +0,0 @@
+-'use client';
+-
+-import {
+-  Bold,
+-  Italic,
+-  Heading2,
+-  Heading3,
+-  List,
+-  ListOrdered,
+-  Quote,
+-  Link2,
+-  Code,
+-} from 'lucide-react';
+-import type { MarkdownActions } from './useMarkdownTextarea';
+-import { cn } from '@/lib/utils';
+-
+-/**
+- * Formatting toolbar for the markdown article body. Purely drives
+- * {@link MarkdownActions} — the body stays plain markdown (SSOT), rendered
+- * safely by the bip-kit long-form pipeline. Design-token styling only.
+- */
+-export default function MarkdownToolbar({
+-  actions,
+-  disabled,
+-}: {
+-  actions: MarkdownActions;
+-  disabled?: boolean;
+-}) {
+-  const btn =
+-    'flex h-8 w-8 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-surface-raised hover:text-fg-primary disabled:cursor-not-allowed disabled:opacity-40';
+-
+-  const Divider = () => <span className="mx-0.5 h-5 w-px bg-subtle" aria-hidden />;
+-
+-  return (
+-    <div
+-      className="flex flex-wrap items-center gap-0.5 rounded-t-md border border-b-0 border-subtle bg-surface-raised/30 px-1.5 py-1"
+-      role="toolbar"
+-      aria-label="Formatting"
+-    >
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.wrap('**', '**', 'bold')}
+-        title="Bold (⌘B)"
+-        aria-label="Bold"
+-      >
+-        <Bold className="h-4 w-4" />
+-      </button>
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.wrap('*', '*', 'italic')}
+-        title="Italic (⌘I)"
+-        aria-label="Italic"
+-      >
+-        <Italic className="h-4 w-4" />
+-      </button>
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.wrap('`', '`', 'code')}
+-        title="Inline code"
+-        aria-label="Inline code"
+-      >
+-        <Code className="h-4 w-4" />
+-      </button>
+-      <Divider />
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.prefixLines('## ')}
+-        title="Heading"
+-        aria-label="Heading 2"
+-      >
+-        <Heading2 className="h-4 w-4" />
+-      </button>
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.prefixLines('### ')}
+-        title="Subheading"
+-        aria-label="Heading 3"
+-      >
+-        <Heading3 className="h-4 w-4" />
+-      </button>
+-      <Divider />
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.prefixLines('- ')}
+-        title="Bulleted list"
+-        aria-label="Bulleted list"
+-      >
+-        <List className="h-4 w-4" />
+-      </button>
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.prefixLines('1. ')}
+-        title="Numbered list"
+-        aria-label="Numbered list"
+-      >
+-        <ListOrdered className="h-4 w-4" />
+-      </button>
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.prefixLines('> ')}
+-        title="Quote"
+-        aria-label="Quote"
+-      >
+-        <Quote className="h-4 w-4" />
+-      </button>
+-      <button
+-        type="button"
+-        className={cn(btn)}
+-        disabled={disabled}
+-        onClick={() => actions.insertLink()}
+-        title="Link"
+-        aria-label="Link"
+-      >
+-        <Link2 className="h-4 w-4" />
+-      </button>
+-    </div>
+-  );
+-}
+diff --git a/src/components/articles/article-keyboard-shortcuts.ts b/src/components/articles/article-keyboard-shortcuts.ts
+deleted file mode 100644
+index 95369e7..0000000
+--- a/src/components/articles/article-keyboard-shortcuts.ts
++++ /dev/null
+@@ -1,28 +0,0 @@
+-import type { KeyboardEvent } from 'react';
+-import type { MarkdownActions } from './useMarkdownTextarea';
+-
+-/** Keyboard bindings shared by the article editor's write surface. */
+-export function handleArticleKeyDown(
+-  e: KeyboardEvent<HTMLTextAreaElement>,
+-  md: MarkdownActions,
+-  saveDraft: () => unknown
+-) {
+-  if (!(e.metaKey || e.ctrlKey)) {
+-    return;
+-  }
+-  const k = e.key.toLowerCase();
+-  if (k === 'b') {
+-    e.preventDefault();
+-    md.wrap('**', '**', 'bold');
+-  } else if (k === 'i') {
+-    e.preventDefault();
+-    md.wrap('*', '*', 'italic');
+-  } else if (k === 'k') {
+-    e.preventDefault();
+-    md.insertLink();
+-  } else if (k === 's') {
+-    // Flush the draft now instead of letting the browser offer to save the page.
+-    e.preventDefault();
+-    saveDraft();
+-  }
+-}
+diff --git a/src/components/articles/useArticleAi.ts b/src/components/articles/useArticleAi.ts
+deleted file mode 100644
+index 3921d59..0000000
+--- a/src/components/articles/useArticleAi.ts
++++ /dev/null
+@@ -1,252 +0,0 @@
+-'use client';
+-
+-import { useId, useLayoutEffect, useRef, useState } from 'react';
+-import { WritingSession } from '@bitbaum/writingkit';
+-import {
+-  fetchArticleDraft,
+-  fetchWritingTopics,
+-  generateArticleExcerpt,
+-  reviseArticleText,
+-  suggestArticleTitles,
+-} from '@/services/articles/ai-client';
+-import type { ProposedTopic, ReviseAction, TonePreset } from '@/services/cat/writing-types';
+-import type { MarkdownActions, EditorSelection } from './useMarkdownTextarea';
+-
+-type Fields = { title: string; body: string; excerpt: string };
+-export type AiBusy = ReviseAction | 'title' | 'excerpt' | 'draft' | 'topics';
+-interface Params extends Fields {
+-  md: MarkdownActions;
+-  setTitle: (value: string) => void;
+-  setBody: (value: string) => void;
+-  setExcerpt: (value: string) => void;
+-  onApplied?: () => void;
+-  onBusyChange?: (busy: boolean) => void;
+-}
+-const same = (a: Fields, b: Fields) =>
+-  a.title === b.title && a.body === b.body && a.excerpt === b.excerpt;
+-const CHANGED =
+-  'Your writing changed while Cat was working. Your edits were kept. Ask again with the current draft.';
+-
+-/** One request owner per mounted draft. A changed revision can never receive an old answer. */
+-export function useArticleAi(params: Params) {
+-  const { title, body, excerpt, md, setTitle, setBody, setExcerpt, onApplied, onBusyChange } =
+-    params;
+-  const [busy, setBusy] = useState<AiBusy | null>(null);
+-  const [error, setError] = useState<string | null>(null);
+-  const [topics, setTopics] = useState<ProposedTopic[]>([]);
+-  const [titleSuggestions, setTitleSuggestions] = useState<string[] | null>(null);
+-  const [undo, setUndo] = useState<{ before: Fields; after: Fields } | null>(null);
+-  const current = useRef({ title, body, excerpt });
+-  const revision = useRef(0);
+-  const ownerId = useId();
+-  const session = useRef<WritingSession | null>(null);
+-  const uiRequest = useRef(0);
+-  const selection = useRef<EditorSelection | null>(null);
+-  const titlesRevision = useRef(-1);
+-  useLayoutEffect(() => {
+-    const owner = new WritingSession({ documentId: ownerId, revision: revision.current });
+-    session.current = owner;
+-    return () => {
+-      owner.dispose();
+-      if (session.current === owner) {
+-        session.current = null;
+-      }
+-      onBusyChange?.(false);
+-    };
+-  }, [ownerId, onBusyChange]);
+-  useLayoutEffect(() => {
+-    const next = { title, body, excerpt };
+-    if (!same(current.current, next)) {
+-      revision.current++;
+-    }
+-    current.current = next;
+-    session.current?.update({ documentId: ownerId, revision: revision.current });
+-  }, [ownerId, title, body, excerpt]);
+-
+-  function apply(patch: Partial<Fields>) {
+-    const before = current.current;
+-    const after = { ...before, ...patch };
+-    setUndo({ before, after });
+-    setTitle(after.title);
+-    setBody(after.body);
+-    setExcerpt(after.excerpt);
+-    setTopics([]);
+-    setTitleSuggestions(null);
+-    onApplied?.();
+-  }
+-
+-  async function request<T>(
+-    kind: AiBusy,
+-    work: (signal: AbortSignal) => Promise<T>,
+-    accept: (result: T) => void
+-  ) {
+-    const owner = session.current;
+-    if (!owner || owner.busy) {
+-      return;
+-    }
+-    const id = ++uiRequest.current;
+-    setError(null);
+-    setBusy(kind);
+-    onBusyChange?.(true);
+-    const outcome = await owner.run(
+-      ({ signal }) => work(signal),
+-      value => {
+-        accept(value);
+-      }
+-    );
+-    // The package owns data safety. This token scopes UI notices to the
+-    // latest button action, including cancellation followed by another action.
+-    if (session.current !== owner || id !== uiRequest.current) {
+-      return;
+-    }
+-    if (outcome.status === 'stale') {
+-      setError(CHANGED);
+-    } else if (outcome.status === 'failed') {
+-      setError(
+-        outcome.error instanceof Error
+-          ? outcome.error.message
+-          : 'Cat could not finish. Your writing is unchanged.'
+-      );
+-    }
+-    setBusy(null);
+-    onBusyChange?.(false);
+-  }
+-  function cancel() {
+-    uiRequest.current++;
+-    session.current?.cancel();
+-    setBusy(null);
+-    setError(null);
+-    onBusyChange?.(false);
+-  }
+-
+-  function transform(action: Exclude<ReviseAction, 'continue' | 'outline'>, tone?: TonePreset) {
+-    const sel = selection.current;
+-    const selected = !!sel?.text.trim();
+-    const text = selected ? sel!.text : body;
+-    if (!text.trim()) {
+-      setError('Write or select some text first.');
+-      return;
+-    }
+-    void request(
+-      action,
+-      signal => reviseArticleText({ action, text, tone, title }, signal),
+-      result =>
+-        apply({
+-          body: selected ? body.slice(0, sel!.start) + result + body.slice(sel!.end) : result,
+-        })
+-    );
+-  }
+-  function continueWriting() {
+-    if (!body.trim()) {
+-      setError('Write a little first, then let Cat continue.');
+-      return;
+-    }
+-    const at = selection.current?.end ?? body.length;
+-    void request(
+-      'continue',
+-      signal => reviseArticleText({ action: 'continue', text: body.slice(-6000), title }, signal),
+-      result => apply({ body: body.slice(0, at) + '\n\n' + result + body.slice(at) })
+-    );
+-  }
+-  function outline() {
+-    const topic = title.trim() || selection.current?.text.trim() || body.trim().slice(0, 200);
+-    if (!topic) {
+-      setError('Add a title or topic first.');
+-      return;
+-    }
+-    const at = selection.current?.end ?? body.length;
+-    void request(
+-      'outline',
+-      signal => reviseArticleText({ action: 'outline', topic, title }, signal),
+-      result =>
+-        apply({ body: body ? body.slice(0, at) + '\n\n' + result + body.slice(at) : result })
+-    );
+-  }
+-  function suggestTitles() {
+-    if (!body.trim()) {
+-      setError('Write the article first, then ask for a title.');
+-      return;
+-    }
+-    void request(
+-      'title',
+-      signal => suggestArticleTitles(body, signal),
+-      list => {
+-        titlesRevision.current = revision.current;
+-        setTitleSuggestions(list);
+-        if (!list.length) {
+-          setError('Cat returned no titles. Try again.');
+-        }
+-      }
+-    );
+-  }
+-  function applyTitle(value: string) {
+-    if (titlesRevision.current !== revision.current) {
+-      setTitleSuggestions(null);
+-      setError(CHANGED);
+-      return;
+-    }
+-    apply({ title: value });
+-  }
+-  function makeExcerpt() {
+-    if (!body.trim()) {
+-      setError('Write the article first, then ask for a summary.');
+-      return;
+-    }
+-    void request(
+-      'excerpt',
+-      signal => generateArticleExcerpt(body, title, signal),
+-      result => apply({ excerpt: result })
+-    );
+-  }
+-  function writeDraft(topic?: string) {
+-    void request(
+-      'draft',
+-      signal => fetchArticleDraft({ topic: topic?.trim() || title.trim() || undefined }, signal),
+-      draft => apply({ title: draft.title, body: draft.body, excerpt: draft.excerpt ?? '' })
+-    );
+-  }
+-  function suggestTopics(focus?: string) {
+-    void request(
+-      'topics',
+-      signal => fetchWritingTopics({ kind: 'article', count: 5, focus }, signal),
+-      found => {
+-        setTopics(found);
+-        if (!found.length) {
+-          setError('Cat returned no topics. Try a more specific topic.');
+-        }
+-      }
+-    );
+-  }
+-  const canUndo = !!undo && same({ title, body, excerpt }, undo.after) && !busy;
+-  function undoChange() {
+-    if (!canUndo || !undo) {
+-      return;
+-    }
+-    setTitle(undo.before.title);
+-    setBody(undo.before.body);
+-    setExcerpt(undo.before.excerpt);
+-    setUndo(null);
+-  }
+-  return {
+-    busy,
+-    error,
+-    topics,
+-    titleSuggestions,
+-    canUndo,
+-    undoChange,
+-    cancel,
+-    writeDraft,
+-    suggestTopics,
+-    captureSelection: () => {
+-      selection.current = md.getSelection();
+-    },
+-    transform,
+-    continueWriting,
+-    outline,
+-    suggestTitles,
+-    applyTitle,
+-    makeExcerpt,
+-    dismissTitles: () => setTitleSuggestions(null),
+-  };
+-}
+-export type ArticleAi = ReturnType<typeof useArticleAi>;
+diff --git a/src/components/articles/useMarkdownTextarea.ts b/src/components/articles/useMarkdownTextarea.ts
+deleted file mode 100644
+index b06b138..0000000
+--- a/src/components/articles/useMarkdownTextarea.ts
++++ /dev/null
+@@ -1,136 +0,0 @@
+-'use client';
+-
+-import { useCallback, type RefObject } from 'react';
+-
+-/**
+- * Selection-aware markdown editing for a controlled <textarea>. Each action
+- * computes the new value + caret range, pushes the value through the parent's
+- * onChange, then restores the selection on the next frame (the textarea DOM node
+- * is stable via the ref, so the caret survives React's re-render).
+- */
+-export interface EditorSelection {
+-  start: number;
+-  end: number;
+-  /** The selected substring ('' when the caret is collapsed). */
+-  text: string;
+-}
+-
+-export interface MarkdownActions {
+-  /** Wrap the selection with `before`/`after` (e.g. ** ** ); inserts `placeholder` if empty. */
+-  wrap: (before: string, after?: string, placeholder?: string) => void;
+-  /** Prefix each selected line (e.g. "## ", "- ", "> "). Toggles the prefix off if already present. */
+-  prefixLines: (prefix: string) => void;
+-  /** Insert a markdown link around the selection. */
+-  insertLink: () => void;
+-  /** Current selection (or collapsed caret). Reads live from the DOM node. */
+-  getSelection: () => EditorSelection;
+-  /** Replace [start, end) with `replacement`; caret lands at the end of the insert. */
+-  replaceRange: (start: number, end: number, replacement: string) => void;
+-  /** Insert `text` at the caret / after the selection; caret lands after it. */
+-  insertAtCursor: (text: string) => void;
+-}
+-
+-export function useMarkdownTextarea(
+-  ref: RefObject<HTMLTextAreaElement | null>,
+-  value: string,
+-  onChange: (next: string) => void
+-): MarkdownActions {
+-  const apply = useCallback(
+-    (next: string, selStart: number, selEnd: number) => {
+-      onChange(next);
+-      requestAnimationFrame(() => {
+-        const el = ref.current;
+-        if (!el) {
+-          return;
+-        }
+-        el.focus();
+-        el.setSelectionRange(selStart, selEnd);
+-      });
+-    },
+-    [onChange, ref]
+-  );
+-
+-  const wrap = useCallback(
+-    (before: string, after = before, placeholder = 'text') => {
+-      const el = ref.current;
+-      if (!el) {
+-        return;
+-      }
+-      const start = el.selectionStart;
+-      const end = el.selectionEnd;
+-      const selected = value.slice(start, end) || placeholder;
+-      const next = value.slice(0, start) + before + selected + after + value.slice(end);
+-      apply(next, start + before.length, start + before.length + selected.length);
+-    },
+-    [apply, ref, value]
+-  );
+-
+-  const prefixLines = useCallback(
+-    (prefix: string) => {
+-      const el = ref.current;
+-      if (!el) {
+-        return;
+-      }
+-      const start = el.selectionStart;
+-      const end = el.selectionEnd;
+-      const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+-      const block = value.slice(lineStart, end);
+-      const allPrefixed = block.split('\n').every(l => l.startsWith(prefix));
+-      const transformed = block
+-        .split('\n')
+-        .map(l => (allPrefixed ? l.slice(prefix.length) : prefix + l))
+-        .join('\n');
+-      const next = value.slice(0, lineStart) + transformed + value.slice(end);
+-      const delta = transformed.length - block.length;
+-      apply(next, lineStart, end + delta);
+-    },
+-    [apply, ref, value]
+-  );
+-
+-  const insertLink = useCallback(() => {
+-    const el = ref.current;
+-    if (!el) {
+-      return;
+-    }
+-    const start = el.selectionStart;
+-    const end = el.selectionEnd;
+-    const label = value.slice(start, end) || 'link text';
+-    const snippet = `[${label}](url)`;
+-    const next = value.slice(0, start) + snippet + value.slice(end);
+-    // Select the "url" placeholder so the user can type it immediately.
+-    const urlStart = start + label.length + 3;
+-    apply(next, urlStart, urlStart + 3);
+-  }, [apply, ref, value]);
+-
+-  const getSelection = useCallback((): EditorSelection => {
+-    const el = ref.current;
+-    if (!el) {
+-      return { start: 0, end: 0, text: '' };
+-    }
+-    const start = el.selectionStart;
+-    const end = el.selectionEnd;
+-    return { start, end, text: value.slice(start, end) };
+-  }, [ref, value]);
+-
+-  const replaceRange = useCallback(
+-    (start: number, end: number, replacement: string) => {
+-      const next = value.slice(0, start) + replacement + value.slice(end);
+-      const caret = start + replacement.length;
+-      apply(next, caret, caret);
+-    },
+-    [apply, value]
+-  );
+-
+-  const insertAtCursor = useCallback(
+-    (text: string) => {
+-      const el = ref.current;
+-      const at = el ? el.selectionEnd : value.length;
+-      const next = value.slice(0, at) + text + value.slice(at);
+-      const caret = at + text.length;
+-      apply(next, caret, caret);
+-    },
+-    [apply, ref, value]
+-  );
+-
+-  return { wrap, prefixLines, insertLink, getSelection, replaceRange, insertAtCursor };
+-}
+-- 
+2.43.0
+

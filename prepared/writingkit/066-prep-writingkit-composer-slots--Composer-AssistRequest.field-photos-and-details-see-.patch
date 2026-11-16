@@ -1,0 +1,145 @@
+From 7e49d6cb1726503e5bb1e3c81afe062988845e4f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 12:32:37 +0000
+Subject: [PATCH 4/5] Composer: AssistRequest.field, photos and details see the
+ current title and text
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ dist/react/ArticleComposer.d.ts |  6 ++++--
+ dist/react/ArticleComposer.js   |  4 +++-
+ src/react/ArticleComposer.tsx   | 15 +++++++++++----
+ 3 files changed, 18 insertions(+), 7 deletions(-)
+
+diff --git a/dist/react/ArticleComposer.d.ts b/dist/react/ArticleComposer.d.ts
+index 51347ae..05f64d2 100644
+--- a/dist/react/ArticleComposer.d.ts
++++ b/dist/react/ArticleComposer.d.ts
+@@ -17,6 +17,8 @@ export interface AssistRequest extends ArticleContent {
+      * `body` replaces only it.
+      */
+     selected?: boolean;
++    /** `improve`: which field the writer asked to improve; the answer's matching field is used. */
++    field?: "title" | "body";
+     /** Aborts when the writer cancels; pass it to `fetch`. */
+     signal?: AbortSignal;
+ }
+@@ -68,7 +70,7 @@ export interface ArticleComposerProps {
+     /** The microphone. `{ transcribeUrl }` for the server leg; `false` hides it. */
+     voice?: ComposerVoice | false;
+     /** The app's photo finder, rendered inside the Photo panel; call `pick` with the choice. */
+-    photos?: (pick: (photo: PhotoPick) => void) => ReactNode;
++    photos?: (pick: (photo: PhotoPick) => void, current: ArticleContent) => ReactNode;
+     /** Above the title: what is being written about, a headline to pick, the article being answered. */
+     above?: ReactNode;
+     /** Between the text and the buttons: the byline field. */
+@@ -78,7 +80,7 @@ export interface ArticleComposerProps {
+      * title and text (an excerpt, a cover image). The app owns that state;
+      * `draftExtra` keeps it with the draft.
+      */
+-    details?: ReactNode;
++    details?: ReactNode | ((current: ArticleContent) => ReactNode);
+     /** `false`: no "Save as draft" button, for an app whose drafts live only on the device. */
+     canSaveDraft?: boolean;
+     /** Just above the buttons: a choice that goes with publishing (who can read it). */
+diff --git a/dist/react/ArticleComposer.js b/dist/react/ArticleComposer.js
+index 26edbd2..5173b3c 100644
+--- a/dist/react/ArticleComposer.js
++++ b/dist/react/ArticleComposer.js
+@@ -163,6 +163,7 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+             suggestions: labels.improveSuggestionsBody,
+             run: async (text, instruction, context) => (await askAssist({
+                 mode: "improve",
++                field: "body",
+                 instruction,
+                 title,
+                 body: text,
+@@ -176,6 +177,7 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+             suggestions: labels.improveSuggestionsTitle,
+             run: async (text, instruction) => (await askAssist({
+                 mode: "improve",
++                field: "title",
+                 instruction: labels.titleInstruction(instruction),
+                 title: text,
+                 body,
+@@ -237,7 +239,7 @@ export function ArticleComposer({ transport, initial, draftKey, anonymousDraftKe
+                         return;
+                     }
+                     void save("published");
+-                }, children: [_jsx(DictationField, { label: labels.titleLabel, className: "wk-title", value: title, onValueChange: setTitle, multiline: false, maxLength: limits.title, placeholder: labels.titlePlaceholder, voice: voice, improve: improveTitle, disabled: Boolean(busy) || assisting }), details, _jsxs("div", { className: "wk-editor-head", children: [_jsx("div", { className: "wk-tabs", role: "tablist", "aria-label": `${labels.tabWrite} / ${labels.tabPreview}`, children: ["write", "preview"].map((which) => (_jsx("button", { type: "button", role: "tab", "aria-selected": tab === which, className: "wk-tab", onClick: () => setTab(which), children: which === "write" ? labels.tabWrite : labels.tabPreview }, which))) }), _jsxs("div", { className: "wk-tools", role: "toolbar", "aria-label": labels.toolsLabel, children: [_jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "speak", onClick: () => toggle("speak"), children: labels.speak }), photos && (_jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "photo", onClick: () => toggle("photo"), children: labels.photo })), _jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "chart", onClick: () => toggle("chart"), children: labels.chart })] })] }), _jsx("div", { className: "wk-format", role: "toolbar", "aria-label": labels.formatLabel, children: format.map(([glyph, name, before, after, placeholder]) => (_jsx("button", { type: "button", className: "wk-tool", title: name, "aria-label": name, disabled: tab !== "write", onClick: () => wrap(before, after, placeholder), children: glyph }, name))) }), panel === "speak" && (_jsx(SpeakPanel, { labels: labels, voice: voice, busy: assisting, canDraft: canAssist, signInHref: signInHref, onBrief: (brief) => void draftFromBrief(brief), onInsert: insert })), panel === "photo" && photos && (_jsx("div", { className: "wk-panel", children: photos((photo) => insert(figureMarkdown(photo))) })), panel === "chart" && _jsx(ChartPanel, { labels: labels, onInsert: insert }), tab === "write" ? (_jsx(DictationField, { label: _jsx("span", { className: "wk-sr", children: labels.bodyLabel }), className: "wk-body", value: body, onValueChange: setBody, rows: 12, maxLength: limits.body, placeholder: labels.bodyPlaceholder, voice: voice, improve: improveBody, inputRef: setArea, disabled: Boolean(busy) || assisting })) : (_jsx("div", { className: "wk-preview", "aria-label": labels.tabPreview, children: body.trim() ? (splitChartBlocks(body).map((segment, i) => {
++                }, children: [_jsx(DictationField, { label: labels.titleLabel, className: "wk-title", value: title, onValueChange: setTitle, multiline: false, maxLength: limits.title, placeholder: labels.titlePlaceholder, voice: voice, improve: improveTitle, disabled: Boolean(busy) || assisting }), typeof details === "function" ? details({ title, body }) : details, _jsxs("div", { className: "wk-editor-head", children: [_jsx("div", { className: "wk-tabs", role: "tablist", "aria-label": `${labels.tabWrite} / ${labels.tabPreview}`, children: ["write", "preview"].map((which) => (_jsx("button", { type: "button", role: "tab", "aria-selected": tab === which, className: "wk-tab", onClick: () => setTab(which), children: which === "write" ? labels.tabWrite : labels.tabPreview }, which))) }), _jsxs("div", { className: "wk-tools", role: "toolbar", "aria-label": labels.toolsLabel, children: [_jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "speak", onClick: () => toggle("speak"), children: labels.speak }), photos && (_jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "photo", onClick: () => toggle("photo"), children: labels.photo })), _jsx("button", { type: "button", className: "wk-tool", "aria-pressed": panel === "chart", onClick: () => toggle("chart"), children: labels.chart })] })] }), _jsx("div", { className: "wk-format", role: "toolbar", "aria-label": labels.formatLabel, children: format.map(([glyph, name, before, after, placeholder]) => (_jsx("button", { type: "button", className: "wk-tool", title: name, "aria-label": name, disabled: tab !== "write", onClick: () => wrap(before, after, placeholder), children: glyph }, name))) }), panel === "speak" && (_jsx(SpeakPanel, { labels: labels, voice: voice, busy: assisting, canDraft: canAssist, signInHref: signInHref, onBrief: (brief) => void draftFromBrief(brief), onInsert: insert })), panel === "photo" && photos && (_jsx("div", { className: "wk-panel", children: photos((photo) => insert(figureMarkdown(photo)), { title, body }) })), panel === "chart" && _jsx(ChartPanel, { labels: labels, onInsert: insert }), tab === "write" ? (_jsx(DictationField, { label: _jsx("span", { className: "wk-sr", children: labels.bodyLabel }), className: "wk-body", value: body, onValueChange: setBody, rows: 12, maxLength: limits.body, placeholder: labels.bodyPlaceholder, voice: voice, improve: improveBody, inputRef: setArea, disabled: Boolean(busy) || assisting })) : (_jsx("div", { className: "wk-preview", "aria-label": labels.tabPreview, children: body.trim() ? (splitChartBlocks(body).map((segment, i) => {
+                             const draw = renderPreview ?? ((md) => _jsx(Markdown, { text: md }));
+                             if (segment.kind === "markdown")
+                                 return _jsx("div", { children: draw(segment.text) }, i);
+diff --git a/src/react/ArticleComposer.tsx b/src/react/ArticleComposer.tsx
+index 0258e2f..b7ef3a9 100644
+--- a/src/react/ArticleComposer.tsx
++++ b/src/react/ArticleComposer.tsx
+@@ -46,6 +46,8 @@ export interface AssistRequest extends ArticleContent {
+    * `body` replaces only it.
+    */
+   selected?: boolean;
++  /** `improve`: which field the writer asked to improve; the answer's matching field is used. */
++  field?: "title" | "body";
+   /** Aborts when the writer cancels; pass it to `fetch`. */
+   signal?: AbortSignal;
+ }
+@@ -101,7 +103,10 @@ export interface ArticleComposerProps {
+   /** The microphone. `{ transcribeUrl }` for the server leg; `false` hides it. */
+   voice?: ComposerVoice | false;
+   /** The app's photo finder, rendered inside the Photo panel; call `pick` with the choice. */
+-  photos?: (pick: (photo: PhotoPick) => void) => ReactNode;
++  photos?: (
++    pick: (photo: PhotoPick) => void,
++    current: ArticleContent,
++  ) => ReactNode;
+   /** Above the title: what is being written about, a headline to pick, the article being answered. */
+   above?: ReactNode;
+   /** Between the text and the buttons: the byline field. */
+@@ -111,7 +116,7 @@ export interface ArticleComposerProps {
+    * title and text (an excerpt, a cover image). The app owns that state;
+    * `draftExtra` keeps it with the draft.
+    */
+-  details?: ReactNode;
++  details?: ReactNode | ((current: ArticleContent) => ReactNode);
+   /** `false`: no "Save as draft" button, for an app whose drafts live only on the device. */
+   canSaveDraft?: boolean;
+   /** Just above the buttons: a choice that goes with publishing (who can read it). */
+@@ -341,6 +346,7 @@ export function ArticleComposer({
+           (
+             await askAssist({
+               mode: "improve",
++              field: "body",
+               instruction,
+               title,
+               body: text,
+@@ -358,6 +364,7 @@ export function ArticleComposer({
+             (
+               await askAssist({
+                 mode: "improve",
++                field: "title",
+                 instruction: labels.titleInstruction(instruction),
+                 title: text,
+                 body,
+@@ -443,7 +450,7 @@ export function ArticleComposer({
+           disabled={Boolean(busy) || assisting}
+         />
+ 
+-        {details}
++        {typeof details === "function" ? details({ title, body }) : details}
+ 
+         <div className="wk-editor-head">
+           <div
+@@ -530,7 +537,7 @@ export function ArticleComposer({
+         )}
+         {panel === "photo" && photos && (
+           <div className="wk-panel">
+-            {photos((photo) => insert(figureMarkdown(photo)))}
++            {photos((photo) => insert(figureMarkdown(photo)), { title, body })}
+           </div>
+         )}
+         {panel === "chart" && <ChartPanel labels={labels} onInsert={insert} />}
+-- 
+2.43.0
+
