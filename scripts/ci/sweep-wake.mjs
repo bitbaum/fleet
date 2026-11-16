@@ -130,14 +130,15 @@ function candidateRepos(owner) {
 }
 
 /**
- * Pure: when the newest SUCCESSFUL sweep ended. Only a sweep that ran to a
- * verdict starts a cooldown. A failed or cancelled one found nothing out, and
- * delaying the retry of a sweep that never judged the queue would turn a missed
- * canary wake into a long wait.
+ * Pure: when the cooldown should count from, or null for none. Only the NEWEST
+ * finished sweep matters, and only if it ran to a verdict. A failed or cancelled
+ * newest sweep found nothing out, so it must not be hidden behind an older
+ * success: that would delay the retry of a sweep that never judged the queue.
  */
 export function lastSuccessfulSweepEnd(runs) {
-  const ended = runs.filter((r) => r.status === "completed" && r.conclusion === "success").map((r) => r.updated_at).sort();
-  return ended.length ? ended[ended.length - 1] : null;
+  const finished = runs.filter((r) => r.status === "completed").sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at)));
+  const newest = finished[finished.length - 1];
+  return newest && newest.conclusion === "success" ? newest.updated_at : null;
 }
 
 const run = promisify(execFile);

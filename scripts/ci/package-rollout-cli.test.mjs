@@ -57,7 +57,7 @@ else if (path.includes('/pulls/1/files?')) result=[{filename:(project==='.'?'':p
 else if (path === 'repos/'+canary) result={default_branch:'main'};
 else if (path === 'repos/'+canary+'/commits/main') result={sha:tip};
 else if (path.includes('/actions/workflows/'+workflow+'/runs?')) result={workflow_runs:[{conclusion:'success',head_sha:tip,updated_at:'2026-10-20T00:00:00Z'}]};
-else if (path.includes('/actions/runs?')) result={workflow_runs:['ci.yml','browser-smoke.yml'].map(p=>({path:'.github/workflows/'+p,event:'push',status:'completed',conclusion:'success',head_sha:new URL('https://api.github.com/'+path).searchParams.get('head_sha')}))};
+else if (path.includes('/actions/runs?')) result={workflow_runs:['ci.yml','browser-smoke.yml'].map(p=>({path:'.github/workflows/'+p,event:'push',status:'completed',conclusion:(process.env.FIXTURE_CHECKS_RED&&path.startsWith('repos/'+canary+'/'))?'failure':'success',head_sha:new URL('https://api.github.com/'+path).searchParams.get('head_sha')}))};
 else if (path.includes('/contents/')) {
  const [repo,file,ref]=/^repos\\/([^/]+\\/[^/]+)\\/contents\\/(.+)\\?ref=(.+)$/.exec(path).slice(1);
  const prefix=project==='.'?'':project+'/';
@@ -78,7 +78,7 @@ if(process.argv.includes('Accept: application/vnd.github.raw')&&result&&typeof r
  return new Response(process.env.FIXTURE_RECEIPT,{status:Number(process.env.FIXTURE_STATUS??200),headers:{'content-type':'application/json'}});
 };`,
       );
-      const run = (value, status = 200, localBad = false, cacheDir = "") =>
+      const run = (value, status = 200, localBad = false, cacheDir = "", checksRed = false) =>
         spawnSync(
           process.execPath,
           [
@@ -101,6 +101,7 @@ if(process.argv.includes('Accept: application/vnd.github.raw')&&result&&typeof r
               // Off unless a test asks: these fixtures change a commit's contents
               // between runs, which a real commit never does.
               ROLLOUT_EVIDENCE_CACHE_DIR: cacheDir,
+              FIXTURE_CHECKS_RED: checksRed ? "1" : "",
             },
           },
         );
@@ -132,6 +133,8 @@ if(process.argv.includes('Accept: application/vnd.github.raw')&&result&&typeof r
         assert.equal(stale.status, 1, "a receipt that went stale is not answered from the cache");
         assert.equal(run(receipt, 503, false, shared).status, 2, "an unreachable receipt is not answered from the cache");
         assert.equal(run(receipt, 200, false, shared).status, 0, "and it recovers when the canary does");
+        const red = run(receipt, 200, false, shared, true);
+        assert.notEqual(red.status, 0, "a canary check re-run red on the same commit is not answered from the cache: " + red.stdout + red.stderr);
       } finally {
         rmSync(shared, { recursive: true, force: true });
       }

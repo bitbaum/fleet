@@ -710,14 +710,14 @@ async function readCanaryEvidence(canary, config, requiredChecks) {
       `repos/${canary}/actions/workflows/${encodeURIComponent(policy.deploymentWorkflows?.[canary] ?? "deploy.yml")}/runs?branch=${branch}&per_page=10`,
     ).workflow_runs,
   });
-  // The expensive reads — dependency manifests, lockfile, green workflows — are
-  // functions of the commit alone, so a sweep over many PRs may share them. The
-  // LIVE evidence (which commit is deployed, whether that deploy is green, and
-  // the served receipt) is read fresh for every PR and never cached.
+  // The expensive reads — dependency manifests and the lockfile — are functions
+  // of the commit alone, so a sweep over many PRs may share them. Everything that
+  // can change without a new commit is read fresh for every PR and never cached:
+  // which commit is deployed, whether that deploy is green, the served receipt,
+  // and the green workflows (a check can be re-run on the same commit).
   const byCommit = () => ({
     dependencies: canaryDepsAt(canary, commit, config),
     receiptDependencies: receiptDepsAt(canary, commit, config),
-    checks: canaryTipChecks(canary, commit, requiredChecks),
     lock:
       content(canary, "pnpm-lock.yaml", commit) ??
       content(canary, "package-lock.json", commit),
@@ -735,6 +735,7 @@ async function readCanaryEvidence(canary, config, requiredChecks) {
     canary,
     tip: commit,
     ...fixed,
+    checks: canaryTipChecks(canary, commit, requiredChecks),
     receiptProject: config.receiptProject ?? ".",
     receiptProjects: config.receiptProjects,
     deploy,

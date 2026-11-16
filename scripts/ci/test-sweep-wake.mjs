@@ -28,10 +28,11 @@ is(names(chooseWakeTargets({ owner: "o", repos: [ended(1)], now: NOW })), ["o/a"
 is(names(chooseWakeTargets({ owner: "o", repos: [repo("a", 1)], cooldownMinutes: 50, now: NOW })), ["o/a"], "a repo never swept is woken");
 
 const run = (conclusion, updated_at, status = "completed") => ({ status, conclusion, updated_at });
-is(lastSuccessfulSweepEnd([run("failure", "2026-11-16T11:55:00Z"), run("success", "2026-11-16T10:00:00Z")]), "2026-11-16T10:00:00Z", "a failed sweep does not start a cooldown");
+is(lastSuccessfulSweepEnd([run("failure", "2026-11-16T11:55:00Z"), run("success", "2026-11-16T10:00:00Z")]), null, "a newer failed sweep is not hidden behind an older success");
+is(lastSuccessfulSweepEnd([run("success", "2026-11-16T11:55:00Z"), run("failure", "2026-11-16T10:00:00Z")]), "2026-11-16T11:55:00Z", "an older failure does not cancel a newer success");
 is(lastSuccessfulSweepEnd([run("cancelled", "2026-11-16T11:55:00Z")]), null, "a cancelled sweep does not either");
 is(lastSuccessfulSweepEnd([run(null, "2026-11-16T11:55:00Z", "in_progress")]), null, "nor does one still running");
-is(lastSuccessfulSweepEnd([run("success", "2026-11-16T09:00:00Z"), run("success", "2026-11-16T11:00:00Z")]), "2026-11-16T11:00:00Z", "the newest success wins");
+is(lastSuccessfulSweepEnd([run("success", "2026-11-16T09:00:00Z"), run("success", "2026-11-16T11:00:00Z")]), "2026-11-16T11:00:00Z", "the newest of two successes counts");
 
 const many = Array.from({ length: MAX_WAKES + 1 }, (_, i) => repo(`r${i}`, 1));
 const capped = chooseWakeTargets({ owner: "o", repos: many });
