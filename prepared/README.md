@@ -18,6 +18,6 @@ Release order across repositories:
      and needs its lockfile refreshed once that is published.
   2. fleet: all patches (the audit ones last: heidi, Solon, OrangeCat and Loki
      set ceilings that match the fixed audit).
-  3. Apps, independent of each other: heidi, Solon, OrangeCat (shell, then
+  3. Apps, independent of each other: heidi, Solon, causius, skif, evig, substrata, OrangeCat (shell, then
      text boxes), Loki (shell, text fields, deploy and mirror work), kivvi.
 Context and decisions: the plan page "The bitbaum Plan".

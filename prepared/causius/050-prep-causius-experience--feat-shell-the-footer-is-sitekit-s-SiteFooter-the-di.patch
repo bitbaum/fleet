@@ -1,0 +1,725 @@
+From 794e69d5b2abc7b78372dd2b81c1ab5553e3af30 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:19:24 +0000
+Subject: [PATCH] feat(shell): the footer is sitekit's SiteFooter; the
+ disclosures box has a microphone
+
+SiteFooter.tsx renders @bitbaum/sitekit's footer with Causius's words, pages,
+disclaimer and sibling products; the columns, wrapping and touch targets are
+the package's. No sideways scroll in en/de/fr/it, light and dark, at 320, 390
+and 1280px. The verify form's disclosures box is chatkit's DictationField (the
+token stays a plain box: it is a signed credential, not words), and the intake
+composer says why it takes no files itself (its AttachMenu stages them).
+
+Ceiling zero for every kind. Needs @bitbaum/sitekit 0.8.0; the lockfile is
+refreshed when it is published. Checked: pnpm run verify (285 tests, tsc,
+eslint) and the footer before and after in Chromium.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ AGENTS.md                             |   2 +-
+ app/globals.css                       | 160 +++++++++++++++++++++++---
+ components/helpers/VerifyForm.tsx     |  88 ++++++++++++--
+ components/matters/IntakeComposer.tsx |   2 +-
+ components/site/SiteFooter.tsx        | 131 +++++++++------------
+ messages/de.json                      |   1 +
+ messages/en.json                      |   1 +
+ messages/fr.json                      |   1 +
+ messages/it.json                      |   1 +
+ package-plan.json                     |  59 ++++------
+ package.json                          |   1 +
+ 11 files changed, 311 insertions(+), 136 deletions(-)
+
+diff --git a/AGENTS.md b/AGENTS.md
+index fe5fae5..6a654f3 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -113,7 +113,7 @@ Repo-only notes live below this line.
+ 
+ <!-- BEGIN:nextjs-agent-rules -->
+ 
+-# This is NOT the Next.js you know
++## This is NOT the Next.js you know
+ 
+ This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+ 
+diff --git a/app/globals.css b/app/globals.css
+index 1aff7e0..0849bf0 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -1,4 +1,5 @@
+ @import "tailwindcss";
++@import "@bitbaum/sitekit/styles.css";
+ @config "../tailwind.config.js";
+ 
+ /**
+@@ -198,22 +199,116 @@ html {
+   .demo-step {
+     animation: 14s ease-out infinite both;
+   }
+-  .demo-step[data-step="1"] { animation-name: demo-1; }
+-  .demo-step[data-step="2"] { animation-name: demo-2; }
+-  .demo-step[data-step="3"] { animation-name: demo-3; }
+-  .demo-step[data-step="4"] { animation-name: demo-4; }
+-  .demo-real { animation: demo-real 14s ease-out infinite both; }
+-  .demo-token { animation: demo-token 14s ease-out infinite both; }
+-
+-  @keyframes demo-1 { 0%, 10% { opacity: 0; transform: translateY(6px); } 16%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+-  @keyframes demo-2 { 0%, 26% { opacity: 0; transform: translateY(6px); } 32%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+-  @keyframes demo-3 { 0%, 44% { opacity: 0; transform: translateY(6px); } 50%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+-  @keyframes demo-4 { 0%, 60% { opacity: 0; transform: translateY(6px); } 66%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+-  @keyframes demo-real { 0%, 12% { opacity: 1; } 18%, 94% { opacity: 0; } 100% { opacity: 1; } }
+-  @keyframes demo-token { 0%, 12% { opacity: 0; } 18%, 94% { opacity: 1; } 100% { opacity: 0; } }
++  .demo-step[data-step="1"] {
++    animation-name: demo-1;
++  }
++  .demo-step[data-step="2"] {
++    animation-name: demo-2;
++  }
++  .demo-step[data-step="3"] {
++    animation-name: demo-3;
++  }
++  .demo-step[data-step="4"] {
++    animation-name: demo-4;
++  }
++  .demo-real {
++    animation: demo-real 14s ease-out infinite both;
++  }
++  .demo-token {
++    animation: demo-token 14s ease-out infinite both;
++  }
++
++  @keyframes demo-1 {
++    0%,
++    10% {
++      opacity: 0;
++      transform: translateY(6px);
++    }
++    16%,
++    92% {
++      opacity: 1;
++      transform: none;
++    }
++    100% {
++      opacity: 0;
++    }
++  }
++  @keyframes demo-2 {
++    0%,
++    26% {
++      opacity: 0;
++      transform: translateY(6px);
++    }
++    32%,
++    92% {
++      opacity: 1;
++      transform: none;
++    }
++    100% {
++      opacity: 0;
++    }
++  }
++  @keyframes demo-3 {
++    0%,
++    44% {
++      opacity: 0;
++      transform: translateY(6px);
++    }
++    50%,
++    92% {
++      opacity: 1;
++      transform: none;
++    }
++    100% {
++      opacity: 0;
++    }
++  }
++  @keyframes demo-4 {
++    0%,
++    60% {
++      opacity: 0;
++      transform: translateY(6px);
++    }
++    66%,
++    92% {
++      opacity: 1;
++      transform: none;
++    }
++    100% {
++      opacity: 0;
++    }
++  }
++  @keyframes demo-real {
++    0%,
++    12% {
++      opacity: 1;
++    }
++    18%,
++    94% {
++      opacity: 0;
++    }
++    100% {
++      opacity: 1;
++    }
++  }
++  @keyframes demo-token {
++    0%,
++    12% {
++      opacity: 0;
++    }
++    18%,
++    94% {
++      opacity: 1;
++    }
++    100% {
++      opacity: 0;
++    }
++  }
+ }
+ @media (prefers-reduced-motion: reduce) {
+-  .demo-real { display: none; }
++  .demo-real {
++    display: none;
++  }
+ }
+ 
+ @layer components {
+@@ -228,3 +323,40 @@ html {
+     color: var(--public-accent);
+   }
+ }
++
++/*
++ * The footer is @bitbaum/sitekit's; it takes its look from the shared tokens
++ * through these, declared on the element so a themed section re-resolves them.
++ */
++.sk-footer {
++  --sk-bg: hsl(var(--surface-public));
++  --sk-fg: hsl(var(--text-primary));
++  --sk-muted: hsl(var(--text-secondary));
++  --sk-line: hsl(var(--border-subtle));
++  --sk-font: var(--font-sans);
++  --sk-width: var(--shell-max);
++  --sk-footer-bg: hsl(var(--surface-public));
++  --sk-footer-gap: 6rem;
++}
++.sk-footer-aside {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 0 1.5rem;
++  margin: 0;
++  padding: 0;
++  list-style: none;
++}
++.sk-footer-aside a {
++  display: inline-flex;
++  min-height: 2.75rem;
++  min-width: 2.75rem;
++  align-items: center;
++}
++/* Column headings read as the product's kicker: small capitals. */
++.sk-footer-group h2 {
++  font-size: 0.75rem;
++  font-weight: 600;
++  letter-spacing: 0.08em;
++  text-transform: uppercase;
++  color: var(--sk-muted);
++}
+diff --git a/components/helpers/VerifyForm.tsx b/components/helpers/VerifyForm.tsx
+index 3c92f58..4fad04c 100644
+--- a/components/helpers/VerifyForm.tsx
++++ b/components/helpers/VerifyForm.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++import { DictationField } from "@bitbaum/chatkit/react";
+ import { useLocale, useTranslations } from "next-intl";
+ import { useState } from "react";
+ import { btnPrimary, field, label as labelClass, link } from "@/components/ui";
+@@ -8,10 +9,25 @@ import { jurisdictionLabel } from "@/lib/jurisdictions";
+ import { API } from "@/lib/routes";
+ 
+ type Outcome =
+-  | { ok: true; jurisdiction: string; expiresAt: string; disclosed: Record<string, string>; revoked: boolean }
++  | {
++      ok: true;
++      jurisdiction: string;
++      expiresAt: string;
++      disclosed: Record<string, string>;
++      revoked: boolean;
++    }
+   | { ok: false; reason: string };
+ 
+-const REASONS = ["malformed", "unknown_key", "bad_signature", "expired", "wrong_issuer", "bad_disclosure", "rate_limited", "not_configured"];
++const REASONS = [
++  "malformed",
++  "unknown_key",
++  "bad_signature",
++  "expired",
++  "wrong_issuer",
++  "bad_disclosure",
++  "rate_limited",
++  "not_configured",
++];
+ 
+ /** Check an attestation, and optionally the disclosures a lawyer gave you. */
+ export function VerifyForm({ initialToken }: { initialToken: string }) {
+@@ -29,14 +45,25 @@ export function VerifyForm({ initialToken }: { initialToken: string }) {
+       const r = await fetch(API.verify, {
+         method: "POST",
+         headers: { "content-type": "application/json" },
+-        body: JSON.stringify({ token, disclosures: disclosures.split(/\s+/).filter(Boolean) }),
++        body: JSON.stringify({
++          token,
++          disclosures: disclosures.split(/\s+/).filter(Boolean),
++        }),
+       });
+       const body = (await r.json().catch(() => ({}))) as {
+         error?: string;
+         status?: string | null;
+-        result?: { ok: true; jurisdiction: string; expiresAt: string; disclosed: Record<string, string> } | { ok: false; reason: string };
++        result?:
++          | {
++              ok: true;
++              jurisdiction: string;
++              expiresAt: string;
++              disclosed: Record<string, string>;
++            }
++          | { ok: false; reason: string };
+       };
+-      if (!r.ok || !body.result) setOutcome({ ok: false, reason: body.error ?? "unknown" });
++      if (!r.ok || !body.result)
++        setOutcome({ ok: false, reason: body.error ?? "unknown" });
+       else if (!body.result.ok) setOutcome(body.result);
+       else setOutcome({ ...body.result, revoked: body.status === "revoked" });
+     } catch {
+@@ -50,14 +77,31 @@ export function VerifyForm({ initialToken }: { initialToken: string }) {
+     <form onSubmit={check} className="grid gap-4">
+       <label className="grid gap-1">
+         <span className={labelClass}>{t("token")}</span>
+-        <textarea value={token} onChange={(e) => setToken(e.target.value)} rows={5} required className={`${field} font-mono text-xs`} />
++        {/* The token is a signed credential, not words: a plain box, no microphone. */}
++        <textarea
++          value={token}
++          onChange={(e) => setToken(e.target.value)}
++          rows={5}
++          required
++          className={`${field} font-mono text-xs`}
++        />
+       </label>
+       <label className="grid gap-1">
+         <span className={labelClass}>{t("disclosures")}</span>
+-        <textarea value={disclosures} onChange={(e) => setDisclosures(e.target.value)} rows={3} className={`${field} font-mono text-xs`} />
++        <DictationField
++          value={disclosures}
++          onValueChange={setDisclosures}
++          ariaLabel={t("disclosures")}
++          rows={3}
++          voice={{ transcribeUrl: "/api/transcribe", prefer: "server" }}
++        />
+       </label>
+       <p>
+-        <button type="submit" className={btnPrimary} disabled={busy || !token.trim()}>
++        <button
++          type="submit"
++          className={btnPrimary}
++          disabled={busy || !token.trim()}
++        >
+           {busy ? t("checking") : t("check")}
+         </button>
+       </p>
+@@ -65,17 +109,37 @@ export function VerifyForm({ initialToken }: { initialToken: string }) {
+         <div role="status" className="grid gap-1">
+           {outcome.ok ? (
+             <>
+-              <p className={outcome.revoked ? "text-accent" : "font-medium text-status-positive"}>
++              <p
++                className={
++                  outcome.revoked
++                    ? "text-accent"
++                    : "font-medium text-status-positive"
++                }
++              >
+                 {outcome.revoked
+                   ? t("revoked")
+-                  : t("ok", { place: jurisdictionLabel(outcome.jurisdiction, locale), date: formatDate(outcome.expiresAt.slice(0, 10), locale) })}
++                  : t("ok", {
++                      place: jurisdictionLabel(outcome.jurisdiction, locale),
++                      date: formatDate(outcome.expiresAt.slice(0, 10), locale),
++                    })}
+               </p>
+               {Object.entries(outcome.disclosed).map(([claim, value]) => (
+-                <p key={claim}>{t("disclosed", { claim: t(`claims.${claim === "register_number" ? "register_number" : "legal_name"}`), value })}</p>
++                <p key={claim}>
++                  {t("disclosed", {
++                    claim: t(
++                      `claims.${claim === "register_number" ? "register_number" : "legal_name"}`,
++                    ),
++                    value,
++                  })}
++                </p>
+               ))}
+             </>
+           ) : (
+-            <p className="text-accent">{t(`reasons.${REASONS.includes(outcome.reason) ? outcome.reason : "unknown"}`)}</p>
++            <p className="text-accent">
++              {t(
++                `reasons.${REASONS.includes(outcome.reason) ? outcome.reason : "unknown"}`,
++              )}
++            </p>
+           )}
+         </div>
+       )}
+diff --git a/components/matters/IntakeComposer.tsx b/components/matters/IntakeComposer.tsx
+index b11005c..379218b 100644
+--- a/components/matters/IntakeComposer.tsx
++++ b/components/matters/IntakeComposer.tsx
+@@ -190,7 +190,7 @@ export function IntakeComposer({
+         onStop={onStop}
+         disabled={disabled}
+         voice={{ transcribeUrl: "/api/transcribe", prefer: "server" }}
+-        attach={false}
++        attach={false} // experience-exempt: attaching is the AttachMenu in the tools row (camera, photos, files), which stages files for the intake.
+         heldAttachments={staged.length}
+         attachmentOnlyText={t("attachedOnly")}
+         above={above}
+diff --git a/components/site/SiteFooter.tsx b/components/site/SiteFooter.tsx
+index 9f355c2..6f8f578 100644
+--- a/components/site/SiteFooter.tsx
++++ b/components/site/SiteFooter.tsx
+@@ -1,3 +1,4 @@
++import { SiteFooter as SitekitFooter } from "@bitbaum/sitekit/react";
+ import { getTranslations } from "next-intl/server";
+ import { Link } from "@/i18n/navigation";
+ import { FLEET_SLUG, loadFleetPresence } from "@/lib/fleet";
+@@ -32,8 +33,12 @@ const SECTIONS = [
+   },
+ ] as const;
+ 
+-const linkClass = "inline-flex min-h-11 min-w-11 items-center transition-colors hover:text-fg-primary";
+-
++/**
++ * The footer is @bitbaum/sitekit's SiteFooter (fleet AGENTS.md, "The
++ * experience belongs to the package"): the columns, how they wrap and the
++ * touch targets are the package's. Causius supplies the words, the pages, the
++ * disclaimer and the sibling products.
++ */
+ export async function SiteFooter() {
+   const t = await getTranslations("Footer");
+   // The sibling products, from the fleet map: a footer that typed them would
+@@ -42,78 +47,56 @@ export async function SiteFooter() {
+   const { pillars, orangecatUrl, solonUrl } = await loadFleetPresence();
+   const siblings = pillars.filter((p) => p.slug !== FLEET_SLUG && p.url);
+ 
+-  return (
+-    <footer className="mt-24 border-t border-border-subtle bg-surface-public">
+-      <div className="section-shell py-16">
+-        <div className="grid grid-cols-2 gap-10 md:grid-cols-4">
+-          <div className="col-span-2 md:col-span-1">
+-            <Logo size="sm" />
+-            <p className="mt-4 max-w-xs text-sm text-fg-secondary">{t("tagline")}</p>
+-          </div>
+-          {SECTIONS.map((section) => (
+-            <div key={section.key}>
+-              <div className="kicker">{t(`sections.${section.key}`)}</div>
+-              <ul className="mt-3 text-sm text-fg-secondary">
+-                {section.links.map((l) => (
+-                  <li key={l.key}>
+-                    <Link href={l.href} className={linkClass}>
+-                      {t(`links.${l.key}`)}
+-                    </Link>
+-                  </li>
+-                ))}
+-                {section.key === "open" && (
+-                  <>
+-                    <li>
+-                      <a href={EXTERNAL.repo} className={linkClass}>
+-                        {t("links.source")}
+-                      </a>
+-                    </li>
+-                    <li>
+-                      <a href={EXTERNAL.license} className={linkClass}>
+-                        {t("links.license")}
+-                      </a>
+-                    </li>
+-                    {orangecatUrl && (
+-                      <li>
+-                        <a href={orangecatUrl} className={linkClass}>
+-                          {t("links.orangecat")}
+-                        </a>
+-                      </li>
+-                    )}
+-                    {solonUrl && (
+-                      <li>
+-                        <a href={solonUrl} className={linkClass}>
+-                          {t("links.solon")}
+-                        </a>
+-                      </li>
+-                    )}
+-                  </>
+-                )}
+-              </ul>
+-            </div>
+-          ))}
+-        </div>
+-
+-        <p className="mt-14 max-w-copy text-sm text-fg-secondary">{t("disclaimer")}</p>
++  const groups = SECTIONS.map((section) => ({
++    label: t(`sections.${section.key}`),
++    links: [
++      ...section.links.map((l) => ({
++        href: l.href,
++        label: t(`links.${l.key}`),
++      })),
++      ...(section.key === "open"
++        ? [
++            { href: EXTERNAL.repo, label: t("links.source") },
++            { href: EXTERNAL.license, label: t("links.license") },
++            ...(orangecatUrl
++              ? [{ href: orangecatUrl, label: t("links.orangecat") }]
++              : []),
++            ...(solonUrl ? [{ href: solonUrl, label: t("links.solon") }] : []),
++          ]
++        : []),
++    ],
++  }));
+ 
+-        <div className="mt-8 flex flex-col gap-3 border-t border-border-subtle pt-6 text-xs text-fg-tertiary sm:flex-row sm:items-center sm:justify-between">
+-          <div>{t("openSource")}</div>
+-          {siblings.length > 0 && (
+-            <ul aria-label={t("fleet")} className="flex flex-wrap gap-x-6">
+-              {siblings.map((p) => (
+-                <li key={p.slug}>
+-                  <a
+-                    href={p.url!}
+-                    className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 transition-colors hover:text-fg-primary"
+-                  >
+-                    {p.name}
+-                  </a>
+-                </li>
+-              ))}
+-            </ul>
+-          )}
+-        </div>
+-      </div>
+-    </footer>
++  return (
++    <SitekitFooter
++      appearance="application"
++      chrome={{
++        name: "Causius",
++        tagline: t("tagline"),
++        footerNote: t("tagline"),
++      }}
++      Link={Link}
++      label={t("nav")}
++      brand={<Logo size="sm" />}
++      intro={
++        <>
++          <p>{t("tagline")}</p>
++          <p>{t("disclaimer")}</p>
++        </>
++      }
++      groups={groups}
++      copyright={<>{t("openSource")}</>}
++      extra={
++        siblings.length > 0 ? (
++          <ul aria-label={t("fleet")} className="sk-footer-aside">
++            {siblings.map((p) => (
++              <li key={p.slug}>
++                <a href={p.url!}>{p.name}</a>
++              </li>
++            ))}
++          </ul>
++        ) : null
++      }
++    />
+   );
+ }
+diff --git a/messages/de.json b/messages/de.json
+index 3e0243d..6e36faa 100644
+--- a/messages/de.json
++++ b/messages/de.json
+@@ -23,6 +23,7 @@
+   },
+   "Footer": {
+     "tagline": "Die Rechtsebene der Flotte: ein Agent, der die juristische Arbeit macht, und ein Mensch, der entscheidet.",
++    "nav": "Alle Seiten",
+     "sections": {
+       "product": "Produkt",
+       "platform": "Plattform",
+diff --git a/messages/en.json b/messages/en.json
+index db0a330..e62b131 100644
+--- a/messages/en.json
++++ b/messages/en.json
+@@ -23,6 +23,7 @@
+   },
+   "Footer": {
+     "tagline": "The legal layer of the fleet: an agent that does the legal work, and a person who decides.",
++    "nav": "All pages",
+     "sections": {
+       "product": "Product",
+       "platform": "Platform",
+diff --git a/messages/fr.json b/messages/fr.json
+index e35432d..4e2ad68 100644
+--- a/messages/fr.json
++++ b/messages/fr.json
+@@ -23,6 +23,7 @@
+   },
+   "Footer": {
+     "tagline": "La couche juridique de la flotte : un agent qui fait le travail juridique, et une personne qui décide.",
++    "nav": "Toutes les pages",
+     "sections": {
+       "product": "Produit",
+       "platform": "Plateforme",
+diff --git a/messages/it.json b/messages/it.json
+index 5758a93..4461e66 100644
+--- a/messages/it.json
++++ b/messages/it.json
+@@ -23,6 +23,7 @@
+   },
+   "Footer": {
+     "tagline": "Il livello giuridico della flotta: un agente che svolge il lavoro giuridico, e una persona che decide.",
++    "nav": "Tutte le pagine",
+     "sections": {
+       "product": "Prodotto",
+       "platform": "Piattaforma",
+diff --git a/package-plan.json b/package-plan.json
+index 3a76f68..5ed7052 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -2,12 +2,12 @@
+   "blocks": {
+     "shell": {
+       "package": "@bitbaum/sitekit",
+-      "status": "pending",
+-      "bindings": [],
+-      "gap": {
+-        "owner": "fleet-remediation",
+-        "reason": "The product header/footer still render locally. Shared shell adoption is a separate UI wave; pending is not an exemption."
+-      }
++      "bindings": [
++        {
++          "file": "components/site/SiteFooter.tsx",
++          "symbols": ["SiteFooter"]
++        }
++      ]
+     },
+     "identity": {
+       "package": "@bitbaum/accountkit",
+@@ -15,27 +15,19 @@
+       "bindings": [
+         {
+           "file": "lib/auth/index.ts",
+-          "symbols": [
+-            "createAuthRuntime"
+-          ]
++          "symbols": ["createAuthRuntime"]
+         },
+         {
+           "file": "components/auth/SignInForm.tsx",
+-          "symbols": [
+-            "SharedSignInForm"
+-          ]
++          "symbols": ["SharedSignInForm"]
+         },
+         {
+           "file": "components/auth/SignUpForm.tsx",
+-          "symbols": [
+-            "SharedSignUpForm"
+-          ]
++          "symbols": ["SharedSignUpForm"]
+         },
+         {
+           "file": "components/auth/AccountPanel.tsx",
+-          "symbols": [
+-            "SharedAccountPanel"
+-          ]
++          "symbols": ["SharedAccountPanel"]
+         }
+       ]
+     },
+@@ -44,9 +36,7 @@
+       "bindings": [
+         {
+           "file": "components/DevelopmentRecords.tsx",
+-          "symbols": [
+-            "DevelopmentPage"
+-          ]
++          "symbols": ["DevelopmentPage"]
+         }
+       ]
+     },
+@@ -63,9 +53,7 @@
+       "bindings": [
+         {
+           "file": "lib/analyze.ts",
+-          "symbols": [
+-            "complete"
+-          ]
++          "symbols": ["complete"]
+         }
+       ]
+     },
+@@ -74,15 +62,11 @@
+       "bindings": [
+         {
+           "file": "components/matters/MatterWorkspace.tsx",
+-          "symbols": [
+-            "ChatThread"
+-          ]
++          "symbols": ["ChatThread"]
+         },
+         {
+           "file": "components/matters/IntakeComposer.tsx",
+-          "symbols": [
+-            "Composer"
+-          ]
++          "symbols": ["Composer"]
+         }
+       ]
+     },
+@@ -91,10 +75,7 @@
+       "bindings": [
+         {
+           "file": "lib/mail.ts",
+-          "symbols": [
+-            "sendMail",
+-            "isMailConfigured"
+-          ]
++          "symbols": ["sendMail", "isMailConfigured"]
+         }
+       ]
+     }
+@@ -102,5 +83,15 @@
+   "productOwned": {
+     "legal": "Legal-information safeguards, professions/attestation policy, matter encryption and legacy matter ownership remain product-owned. Shared account UI retains localized product role labels and route links.",
+     "mail": "Product mail templates remain localized in messages/*.json. Delivery uses mail-kit; no shared renderer owns legal/product email copy."
++  },
++  "experience": {
++    "ceiling": {
++      "bareTextareas": 0,
++      "localChrome": 0,
++      "localComposers": 0,
++      "localComments": 0,
++      "localArticleEditors": 0,
++      "mutedChats": 0
++    }
+   }
+ }
+diff --git a/package.json b/package.json
+index b60302c..1a80f1f 100644
+--- a/package.json
++++ b/package.json
+@@ -26,6 +26,7 @@
+     "@bitbaum/limitkit": "^0.2.1",
+     "@bitbaum/mail-kit": "^0.4.0",
+     "@bitbaum/searchkit": "^0.2.3",
++    "@bitbaum/sitekit": "^0.8.0",
+     "better-auth": "^1.7.10",
+     "drizzle-orm": "^0.45.4",
+     "listkit": "npm:@bitbaum/listkit@^0.2.2",
+-- 
+2.43.0
+
