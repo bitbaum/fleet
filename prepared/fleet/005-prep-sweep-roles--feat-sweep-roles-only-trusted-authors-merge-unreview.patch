@@ -1,4 +1,4 @@
-From 35bd23971273632edb69204d0c0971c7901963aa Mon Sep 17 00:00:00 2001
+From 63065ab4aa285d6bd0c9458765e7aaaf570f15d2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 15 Nov 2026 23:14:43 +0000
 Subject: [PATCH] =?UTF-8?q?feat(sweep):=20roles=20=E2=80=94=20only=20trust?=
@@ -37,7 +37,7 @@ index 4b20bd4..7d3c45d 100644
 +          TRUSTED_AUTHORS: ${{ vars.FLEET_TRUSTED_AUTHORS }}
          run: bash scripts/ci/auto-merge-sweep.sh
 diff --git a/scripts/ci/auto-merge-sweep.sh b/scripts/ci/auto-merge-sweep.sh
-index d45dc6c..3a13785 100644
+index d98f882..27d0053 100644
 --- a/scripts/ci/auto-merge-sweep.sh
 +++ b/scripts/ci/auto-merge-sweep.sh
 @@ -626,6 +626,26 @@ for number in $(printf '%s' "$prs_json" | jq -r 'sort_by(.number) | .[].number')
@@ -87,7 +87,7 @@ index d45dc6c..3a13785 100644
        echo "[auto-merge] #${number} skip: outside PR (${association}) has no approving review from a maintainer on its head commit — ${title}"
        echo "- 👀 #${number} is an outside PR: it needs a maintainer's approving review on its latest commit before it can merge — ${title}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 diff --git a/scripts/ci/test-auto-merge-sweep.sh b/scripts/ci/test-auto-merge-sweep.sh
-index 43de855..2167342 100755
+index ed756d9..ead3a66 100755
 --- a/scripts/ci/test-auto-merge-sweep.sh
 +++ b/scripts/ci/test-auto-merge-sweep.sh
 @@ -681,7 +681,7 @@ echo "auto-merge sweep — the contributor gate"
@@ -99,9 +99,9 @@ index 43de855..2167342 100755
  
  # 19. An outside PR whose commit carries no sign-off is left alone, and the
  #     sweep says which commit, so the contributor knows what to add.
-@@ -899,6 +899,38 @@ for receipt in 1 2; do
-   fi
- done
+@@ -918,6 +918,38 @@ if RS_FILES='src/page.tsx' RS_PRCI_AT='2026-01-01T09:00:00Z' RS_PRS="$(pr_fixtur
+     || no 'a PR without a lockfile is not held for a stale base'
+ fi
  
 +# Roles: with TRUSTED_AUTHORS set, a writer who is not trusted (a builder on
 +# one repo) needs an approval from a trusted login or an admin/maintainer.

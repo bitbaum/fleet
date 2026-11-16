@@ -1,15 +1,20 @@
-# Prepared on 2026-11-15, while GitHub had the bitbaum org hidden
+# Prepared 2026-11-15/16 while GitHub had the bitbaum organization hidden (not for merge)
 
-Not for merging: a backup of changes prepared in a session that could not push
-to these repositories. Each patch applies with `git am` in the repository it
-names. Order and context: the plan page "The bitbaum Plan" (progress section).
+Patches per repository, named NNN-<branch>--<subject>. Each patch applies with
+`git am --3way` in the repository it sits under. Two ways to use them:
 
-| Patch | Repository |
-| --- | --- |
-| feat-currency-one-package-train-a-day | fleet |
-| fix-experience-audit-match-kebab-case | fleet (merge after heidi and solon) |
-| fix-sweep-a-lockfile-PR-merges-only-on-CI-newer | fleet |
-| fix-deploy-take-the-deploy-tooling-from-the-box | loki |
-| feat-nav-groups-in-the-bar | sitekit (release before heidi) |
-| fix-audit-findBrokenWords-skips-text | chatkit (release before heidi) |
-| feat-header-the-header-is-sitekit-s-masthead | heidi |
+* As separate pull requests: apply ONE patch (and, where it says `stacked`,
+  the patch it stacks on) to a fresh branch from main, push, open a PR.
+* Everything at once: apply a repository's patches in file-name order.
+
+Stacks inside fleet (the later one edits what the earlier one edits):
+  prep/daily-package-train  ->  prep/fleet-app-token
+  prep/sweep-lockfile-freshness  ->  prep/sweep-roles
+Everything else is independent.
+
+Release order across repositories:
+  1. sitekit feat/nav-bar-layout (2 patches) and chatkit fix/broken-words-skip-hidden: merge, release.
+  2. heidi prep/heidi-sitekit-header (2 patches): bump to those releases, merge.
+  3. fleet prep/experience-audit-kebab-chrome LAST (heidi and Solon set localChrome to match it).
+  4. loki and solon patches are independent.
+Context and decisions: the plan page "The bitbaum Plan".
