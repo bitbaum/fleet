@@ -1,7 +1,7 @@
 From c54eb400d20b232985693b6fe42d19dabc691562 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 07:34:51 +0000
-Subject: [PATCH 07/12] fix(nav): the menu button's style stays on the menu
+Subject: [PATCH 07/14] fix(nav): the menu button's style stays on the menu
  button; no stale over-photo class
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

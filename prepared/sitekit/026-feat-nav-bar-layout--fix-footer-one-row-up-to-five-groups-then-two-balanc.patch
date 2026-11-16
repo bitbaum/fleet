@@ -1,7 +1,7 @@
 From 75783383f70250e8966ed706fdfc7e50dd935275 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 08:25:45 +0000
-Subject: [PATCH 12/12] fix(footer): one row up to five groups, then two
+Subject: [PATCH 12/14] fix(footer): one row up to five groups, then two
  balanced rows
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

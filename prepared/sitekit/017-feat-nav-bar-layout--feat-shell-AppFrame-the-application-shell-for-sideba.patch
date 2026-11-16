@@ -1,7 +1,7 @@
 From c3f6266dfd6a5d0dc135a2c23e0299069cdbc10f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 07:18:11 +0000
-Subject: [PATCH 03/12] feat(shell): AppFrame, the application shell for
+Subject: [PATCH 03/14] feat(shell): AppFrame, the application shell for
  sidebar apps
 
 Fixed header with leading, brand, centre, actions and banner slots; a sidebar

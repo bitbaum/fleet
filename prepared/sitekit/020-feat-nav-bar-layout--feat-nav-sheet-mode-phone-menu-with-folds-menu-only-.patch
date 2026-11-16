@@ -1,7 +1,7 @@
 From bc309355771e3fdbd387713597f0419a703cbcb7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 07:33:08 +0000
-Subject: [PATCH 06/12] feat(nav): sheet-mode phone menu with folds, menu-only
+Subject: [PATCH 06/14] feat(nav): sheet-mode phone menu with folds, menu-only
  groups, actions first
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

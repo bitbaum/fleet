@@ -1,0 +1,191 @@
+From 13b887355bca1162d0831afe976d456effc099c0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 09:25:54 +0000
+Subject: [PATCH 14/14] feat(shell): tab bar class and attributes; sidebar
+ class; centre slot shown at every width
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                   |  2 +-
+ src/react/AppFrame.tsx         | 12 ++++++++++--
+ src/react/SiteTabBar.tsx       | 12 +++++++++++-
+ styles.css                     | 12 ++++--------
+ test/app-frame-browser.test.js |  8 ++++++--
+ test/application-shell.test.js | 22 +++++++++++++++++++++-
+ 6 files changed, 53 insertions(+), 15 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 1922431..a7011ca 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,7 +7,7 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
+-- `AppFrame` `layout="pane"`: the frame is the viewport's height, the sidebar a full-height column, the header on the page column, and the page scrolls in its own pane (chat- and terminal-shaped apps). `sidebarFrom="md"` makes the sidebar a column from 768px. `brand` is optional (a sidebar that carries the brand). `SiteTabBar` `extra`: one more cell that is not a page (a "More" button).
++- `AppFrame` `layout="pane"`: the frame is the viewport's height, the sidebar a full-height column, the header on the page column, and the page scrolls in its own pane (chat- and terminal-shaped apps). `sidebarFrom="md"` makes the sidebar a column from 768px. `brand` is optional (a sidebar that carries the brand). `SiteTabBar` `extra`: one more cell that is not a page (a "More" button); `className` and `navProps` for the host's look and data attributes. `AppFrame` `sidebarClassName`; its `center` shows at every width (the host hides what it shows only on some), centred and at most 28rem unless `--sk-app-center-margin` / `--sk-app-center-max` say otherwise.
+ 
+ - Footer: up to five groups share one row; more fold into two balanced rows (eight make two rows of four), and a `wide` group no longer reserves an empty column. (Eight groups made eight 70px columns, and a German word ran past the screen.)
+ 
+diff --git a/src/react/AppFrame.tsx b/src/react/AppFrame.tsx
+index 41208f5..ca44c4d 100644
+--- a/src/react/AppFrame.tsx
++++ b/src/react/AppFrame.tsx
+@@ -24,7 +24,12 @@ export interface AppFrameProps {
+   Link?: LinkLike;
+   /** Links beside the brand (a visitor's site navigation). The host decides at which widths. */
+   nav?: ReactNode;
+-  /** Between brand and actions; takes the free width (a search trigger). */
++  /**
++   * Between brand and actions; takes the free width (a search trigger, a
++   * page title). Shown at every width: the host hides what it shows only on
++   * some. Centred and at most 28rem unless --sk-app-center-margin /
++   * --sk-app-center-max say otherwise.
++   */
+   center?: ReactNode;
+   /** Right-hand controls, in order. */
+   actions?: ReactNode;
+@@ -61,6 +66,8 @@ export interface AppFrameProps {
+   bodyClassName?: string;
+   /** Further attributes for the sidebar region (`data-*`). */
+   sidebarProps?: Record<`data-${string}`, string | undefined>;
++  /** Host class on the sidebar region, after `sk-app-sidebar` (its look). */
++  sidebarClassName?: string;
+   /** The skip link's words; `null` when the host page already has one. */
+   skipLabel?: string | null;
+   /** Class on the frame's root (the host's page background, a foot inset). */
+@@ -95,6 +102,7 @@ export function AppFrame({
+   mainProps,
+   bodyClassName,
+   sidebarProps,
++  sidebarClassName,
+   skipLabel = 'Skip to content',
+   className,
+   footer,
+@@ -121,7 +129,7 @@ export function AppFrame({
+   );
+   const aside = hasSidebar && (
+     <aside
+-      className="sk-app-sidebar"
++      className={['sk-app-sidebar', sidebarClassName].filter(Boolean).join(' ')}
+       aria-label={sidebarLabel}
+       data-open={sidebarOpen ? 'true' : 'false'}
+       data-above-tabbar={sidebarAboveTabBar ? 'true' : undefined}
+diff --git a/src/react/SiteTabBar.tsx b/src/react/SiteTabBar.tsx
+index 5d99f50..73554c1 100644
+--- a/src/react/SiteTabBar.tsx
++++ b/src/react/SiteTabBar.tsx
+@@ -32,6 +32,10 @@ interface Props {
+    * cells' shape. It counts toward the five.
+    */
+   extra?: ReactNode;
++  /** Host class on the bar, after `sk-tabbar` (its look; the layout is the package's). */
++  className?: string;
++  /** Further attributes for the bar (`data-*`), e.g. a widget's placement hint. */
++  navProps?: Record<`data-${string}`, string | undefined>;
+ }
+ 
+ const isCurrent = (path: string, current: string) => {
+@@ -47,12 +51,18 @@ export function SiteTabBar({
+   label = 'Main',
+   trailingSlash = false,
+   extra,
++  className,
++  navProps,
+ }: Props) {
+   if (items.length === 0) return null;
+   return (
+     <>
+       <div className="sk-tabbar-spacer" aria-hidden="true" />
+-      <nav className="sk-tabbar" aria-label={label}>
++      <nav
++        {...navProps}
++        className={['sk-tabbar', className].filter(Boolean).join(' ')}
++        aria-label={label}
++      >
+         {items.slice(0, extra ? 4 : 5).map((item) => {
+           const current = isCurrent(item.path, currentPath);
+           return (
+diff --git a/styles.css b/styles.css
+index ab9bdf6..978503a 100644
+--- a/styles.css
++++ b/styles.css
+@@ -774,14 +774,10 @@ html[data-sk-header-hidden='true'] .sk-app-header:not(:has(:focus-visible)) {
+ .sk-app-center {
+   flex: 1 1 0;
+   min-width: 0;
+-  display: none;
+-  max-width: 28rem;
+-  margin-inline: auto;
+-}
+-@media (min-width: 768px) {
+-  .sk-app-center {
+-    display: flex;
+-  }
++  display: flex;
++  align-items: center;
++  max-width: var(--sk-app-center-max, 28rem);
++  margin-inline: var(--sk-app-center-margin, auto);
+ }
+ .sk-app-actions {
+   margin-inline-start: auto;
+diff --git a/test/app-frame-browser.test.js b/test/app-frame-browser.test.js
+index e165f3d..752beee 100644
+--- a/test/app-frame-browser.test.js
++++ b/test/app-frame-browser.test.js
+@@ -80,8 +80,12 @@ test('app frame: geometry at every width', async () => {
+       );
+       const mainTop = (await page.locator('.sk-app-main').boundingBox()).y;
+       assert.equal(mainTop, row.height + 40, `page starts under header and banner at ${tag}`);
+-      // Search shows from md; the control cluster never leaves the screen.
+-      assert.equal(await page.locator('#find').isVisible(), width >= 768, `search at ${tag}`);
++      // The centre shows at every width (the host hides what it shows on some);
++      // the control cluster never leaves the screen.
++      assert.ok(
++        await page.locator('#find').isVisible(),
++        `the centre shows at every width (${tag})`,
++      );
+       const actions = await page.locator('.sk-app-actions').boundingBox();
+       assert.ok(actions.x + actions.width <= width + 0.5, `actions on screen at ${tag}`);
+       const side = await page.locator('.sk-app-sidebar').boundingBox();
+diff --git a/test/application-shell.test.js b/test/application-shell.test.js
+index 7c2678a..b2af486 100644
+--- a/test/application-shell.test.js
++++ b/test/application-shell.test.js
+@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
+ import { createElement as h } from 'react';
+ import { renderToStaticMarkup } from 'react-dom/server';
+ import { readFileSync } from 'node:fs';
+-import { SiteMasthead, SiteFooter } from '@bitbaum/sitekit/react';
++import { SiteMasthead, SiteFooter, SiteTabBar } from '@bitbaum/sitekit/react';
+ const chrome = { name: 'Example', tagline: 'Investigate', footerNote: 'Source evidence.' };
+ 
+ test('application shell composes brand/account slots, skip target and accessible mobile navigation', () => {
+@@ -368,3 +368,23 @@ test('footer columns: one row up to five, then two balanced rows; a wide group t
+   assert.equal(cols([group('a'), group('b'), group('c'), group('d'), group('lang', true)]), '4');
+   assert.equal(cols([group('a'), group('lang', true)]), '1');
+ });
++
++test('the tab bar takes a host class, data attributes and one extra cell', () => {
++  const html = renderToStaticMarkup(
++    h(SiteTabBar, {
++      currentPath: '/',
++      items: [1, 2, 3, 4, 5].map((n) => ({ path: '/' + n, label: 'T' + n, icon: 'x' })),
++      className: 'ui-mobile-nav',
++      navProps: { 'data-fc-place': 'tab' },
++      extra: h('button', { className: 'sk-tab' }, 'More'),
++    }),
++  );
++  assert.ok(html.includes('class="sk-tabbar ui-mobile-nav"'));
++  assert.ok(html.includes('data-fc-place="tab"'));
++  assert.equal(
++    (html.match(/class="sk-tab"/g) || []).length,
++    5,
++    'four pages and the extra: five cells',
++  );
++  assert.ok(html.includes('>More</button>'));
++});
+-- 
+2.43.0
+

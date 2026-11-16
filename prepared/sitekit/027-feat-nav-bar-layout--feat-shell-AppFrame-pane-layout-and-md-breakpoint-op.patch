@@ -1,0 +1,422 @@
+From 187f1adce4705e89763d44f2e72f721b9fff11d2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 09:22:19 +0000
+Subject: [PATCH 13/14] feat(shell): AppFrame pane layout and md breakpoint;
+ optional brand; tab bar extra cell
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                        |   2 +
+ README.md                           |   4 +
+ src/react/AppFrame.tsx              | 113 ++++++++++++++++++----------
+ src/react/SiteTabBar.tsx            |  10 ++-
+ styles.css                          |  72 ++++++++++++++++++
+ test/app-frame-pane-browser.test.js |  92 ++++++++++++++++++++++
+ 6 files changed, 254 insertions(+), 39 deletions(-)
+ create mode 100644 test/app-frame-pane-browser.test.js
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 52ebe7b..1922431 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,8 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- `AppFrame` `layout="pane"`: the frame is the viewport's height, the sidebar a full-height column, the header on the page column, and the page scrolls in its own pane (chat- and terminal-shaped apps). `sidebarFrom="md"` makes the sidebar a column from 768px. `brand` is optional (a sidebar that carries the brand). `SiteTabBar` `extra`: one more cell that is not a page (a "More" button).
++
+ - Footer: up to five groups share one row; more fold into two balanced rows (eight make two rows of four), and a `wide` group no longer reserves an empty column. (Eight groups made eight 70px columns, and a German word ran past the screen.)
+ 
+ - Sheet mode phone menu: the account actions first, then one fold per group (the one holding the current page open). A group can be `menuOnly` (phone menu, not the bar) and can list different pages there (`menuItems`).
+diff --git a/README.md b/README.md
+index 0a33db6..5ce43f7 100644
+--- a/README.md
++++ b/README.md
+@@ -190,6 +190,10 @@ host passes `sidebarOpen` and `sidebarCollapsed` and renders its own toggle in
+ - Below `lg` the sidebar is a drawer and the header slides away on scroll-down
+   (`hideHeaderBelow`, default 1024; 0 turns it off). From `lg` the sidebar is a
+   column (`--sk-app-sidebar-w`) or a rail (`--sk-app-rail-w`).
++- `layout="pane"`: the frame is the viewport's height; the sidebar is a
++  full-height column and the header sits on the page column, while the page
++  scrolls in its own pane (a chat or a terminal fills exactly what is left).
++  `sidebarFrom="md"` makes the sidebar a column from 768px.
+ - `.sk-app-sticky` pins a bar just under the header and follows it up when it hides.
+ - A tab bar on phones: `sidebarAboveTabBar` ends the drawer on top of it
+   (`--sk-tabbar-clearance`).
+diff --git a/src/react/AppFrame.tsx b/src/react/AppFrame.tsx
+index 5652874..41208f5 100644
+--- a/src/react/AppFrame.tsx
++++ b/src/react/AppFrame.tsx
+@@ -18,7 +18,8 @@ import { DefaultLink, type LinkLike } from './link.js';
+ export interface AppFrameProps {
+   /** First control in the header: the sidebar toggle or the visitor menu button. */
+   leading?: ReactNode;
+-  brand: ReactNode;
++  /** The brand, linked to `brandHref`. Omit it where the sidebar carries the brand. */
++  brand?: ReactNode;
+   brandHref?: string;
+   Link?: LinkLike;
+   /** Links beside the brand (a visitor's site navigation). The host decides at which widths. */
+@@ -40,7 +41,16 @@ export interface AppFrameProps {
+   sidebarAboveTabBar?: boolean;
+   /** Rendered over the page while the drawer is open (a button the host owns). */
+   scrim?: ReactNode;
+-  /** Header slides away on scroll-down below this viewport width in px. 0 disables. */
++  /**
++   * `document` (default): the document scrolls under a fixed header that spans
++   * the screen. `pane`: the frame is the viewport's height, the sidebar is a
++   * full-height column, and the header sits on top of the page column while
++   * the page scrolls in its own pane (chat- and terminal-shaped apps).
++   */
++  layout?: 'document' | 'pane';
++  /** Where the sidebar becomes a column: `lg` (default, 1024px) or `md` (768px). */
++  sidebarFrom?: 'md' | 'lg';
++  /** Header slides away on scroll-down below this viewport width in px. 0 disables. Document layout only. */
+   hideHeaderBelow?: number;
+   headerClassName?: string;
+   mainId?: string;
+@@ -76,6 +86,8 @@ export function AppFrame({
+   sidebarCollapsed = false,
+   sidebarAboveTabBar = false,
+   scrim,
++  layout = 'document',
++  sidebarFrom = 'lg',
+   hideHeaderBelow = 1024,
+   headerClassName,
+   mainId = 'main-content',
+@@ -90,51 +102,76 @@ export function AppFrame({
+   children,
+ }: AppFrameProps) {
+   const hasSidebar = sidebar !== undefined && sidebar !== null && sidebar !== false;
++  const pane = layout === 'pane';
++  const header = (
++    <header className={['sk-app-header', headerClassName].filter(Boolean).join(' ')}>
++      <div className="sk-app-row">
++        {leading && <div className="sk-app-leading">{leading}</div>}
++        {brand && (
++          <Link href={brandHref} className="sk-brand sk-app-brand">
++            {brand}
++          </Link>
++        )}
++        {nav && <div className="sk-app-nav">{nav}</div>}
++        {center && <div className="sk-app-center">{center}</div>}
++        {actions && <div className="sk-app-actions">{actions}</div>}
++      </div>
++      {banner && <div className="sk-app-banner">{banner}</div>}
++    </header>
++  );
++  const aside = hasSidebar && (
++    <aside
++      className="sk-app-sidebar"
++      aria-label={sidebarLabel}
++      data-open={sidebarOpen ? 'true' : 'false'}
++      data-above-tabbar={sidebarAboveTabBar ? 'true' : undefined}
++      {...sidebarProps}
++    >
++      {sidebar}
++    </aside>
++  );
++  const main = (
++    <main
++      {...mainProps}
++      id={mainId}
++      className={['sk-app-main', mainClassName].filter(Boolean).join(' ')}
++    >
++      {children}
++    </main>
++  );
+   return (
+     <div
+-      className={['sk-app', className].filter(Boolean).join(' ')}
++      className={['sk-app', pane && 'sk-app--pane', className].filter(Boolean).join(' ')}
+       data-sk-sidebar={hasSidebar ? (sidebarCollapsed ? 'rail' : 'full') : 'none'}
++      data-sk-from={sidebarFrom}
+     >
+       {skipLabel && (
+         <a className="sk-skip" href={'#' + mainId}>
+           {skipLabel}
+         </a>
+       )}
+-      {hideHeaderBelow > 0 && <AppFrameBehavior hideBelow={hideHeaderBelow} />}
+-      <header className={['sk-app-header', headerClassName].filter(Boolean).join(' ')}>
+-        <div className="sk-app-row">
+-          {leading && <div className="sk-app-leading">{leading}</div>}
+-          <Link href={brandHref} className="sk-brand sk-app-brand">
+-            {brand}
+-          </Link>
+-          {nav && <div className="sk-app-nav">{nav}</div>}
+-          {center && <div className="sk-app-center">{center}</div>}
+-          {actions && <div className="sk-app-actions">{actions}</div>}
+-        </div>
+-        {banner && <div className="sk-app-banner">{banner}</div>}
+-      </header>
+-      <div className={['sk-app-body', bodyClassName].filter(Boolean).join(' ')}>
+-        {hasSidebar && (
+-          <aside
+-            className="sk-app-sidebar"
+-            aria-label={sidebarLabel}
+-            data-open={sidebarOpen ? 'true' : 'false'}
+-            data-above-tabbar={sidebarAboveTabBar ? 'true' : undefined}
+-            {...sidebarProps}
+-          >
+-            {sidebar}
+-          </aside>
+-        )}
+-        {hasSidebar && sidebarOpen && scrim}
+-        <main
+-          {...mainProps}
+-          id={mainId}
+-          className={['sk-app-main', mainClassName].filter(Boolean).join(' ')}
+-        >
+-          {children}
+-        </main>
+-      </div>
+-      {footer}
++      {pane ? (
++        <>
++          {aside}
++          {hasSidebar && sidebarOpen && scrim}
++          <div className={['sk-app-column', bodyClassName].filter(Boolean).join(' ')}>
++            {header}
++            {main}
++            {footer}
++          </div>
++        </>
++      ) : (
++        <>
++          {hideHeaderBelow > 0 && <AppFrameBehavior hideBelow={hideHeaderBelow} />}
++          {header}
++          <div className={['sk-app-body', bodyClassName].filter(Boolean).join(' ')}>
++            {aside}
++            {hasSidebar && sidebarOpen && scrim}
++            {main}
++          </div>
++          {footer}
++        </>
++      )}
+       {after}
+     </div>
+   );
+diff --git a/src/react/SiteTabBar.tsx b/src/react/SiteTabBar.tsx
+index 5ed2bd0..5d99f50 100644
+--- a/src/react/SiteTabBar.tsx
++++ b/src/react/SiteTabBar.tsx
+@@ -26,6 +26,12 @@ interface Props {
+   label?: string;
+   /** End links with a slash ('/work/'), as on SiteMasthead. Default false. */
+   trailingSlash?: boolean;
++  /**
++   * One more cell after the destinations: a control that is not a page (a
++   * "More" button opening the rest). Give it `className="sk-tab"` to share the
++   * cells' shape. It counts toward the five.
++   */
++  extra?: ReactNode;
+ }
+ 
+ const isCurrent = (path: string, current: string) => {
+@@ -40,13 +46,14 @@ export function SiteTabBar({
+   Link = DefaultLink,
+   label = 'Main',
+   trailingSlash = false,
++  extra,
+ }: Props) {
+   if (items.length === 0) return null;
+   return (
+     <>
+       <div className="sk-tabbar-spacer" aria-hidden="true" />
+       <nav className="sk-tabbar" aria-label={label}>
+-        {items.slice(0, 5).map((item) => {
++        {items.slice(0, extra ? 4 : 5).map((item) => {
+           const current = isCurrent(item.path, currentPath);
+           return (
+             <Link
+@@ -62,6 +69,7 @@ export function SiteTabBar({
+             </Link>
+           );
+         })}
++        {extra}
+       </nav>
+     </>
+   );
+diff --git a/styles.css b/styles.css
+index e56a5e0..ab9bdf6 100644
+--- a/styles.css
++++ b/styles.css
+@@ -1033,3 +1033,75 @@ html[data-sk-header-hidden='true'] .sk-app-sticky {
+     border-bottom: 1px solid var(--sk-line, #d6d6d6);
+   }
+ }
++
++/* AppFrame sidebarFrom="md": the sidebar is a column from 768px, not 1024px. */
++@media (min-width: 768px) and (max-width: 1023px) {
++  .sk-app[data-sk-from='md'] .sk-app-sidebar {
++    transform: none;
++    visibility: visible;
++  }
++  .sk-app[data-sk-from='md'][data-sk-sidebar='full'] .sk-app-main {
++    margin-inline-start: var(--sk-app-sidebar-w);
++  }
++  .sk-app[data-sk-from='md'][data-sk-sidebar='rail'] .sk-app-main {
++    margin-inline-start: var(--sk-app-rail-w);
++  }
++  .sk-app[data-sk-from='md'][data-sk-sidebar='rail'] .sk-app-sidebar {
++    width: var(--sk-app-rail-w);
++  }
++}
++
++/* AppFrame layout="pane": the frame is the viewport's height; the sidebar is a
++   full-height column; the header sits on the page column and the page scrolls
++   in its own pane, so a chat or a terminal can fill exactly what is left. */
++.sk-app--pane {
++  flex-direction: row;
++  height: 100dvh;
++  min-height: 0;
++  overflow: hidden;
++}
++.sk-app-column {
++  display: flex;
++  flex-direction: column;
++  flex: 1 1 0;
++  min-width: 0;
++  min-height: 0;
++}
++.sk-app--pane .sk-app-header {
++  position: relative;
++  inset: auto;
++  transform: none;
++  flex: none;
++}
++.sk-app.sk-app--pane[data-sk-sidebar] .sk-app-main {
++  flex: 1 1 0;
++  min-height: 0;
++  overflow-y: auto;
++  margin-inline-start: 0;
++}
++.sk-app--pane .sk-app-sidebar {
++  top: 0;
++}
++@media (min-width: 1024px) {
++  .sk-app--pane .sk-app-sidebar {
++    position: relative;
++    flex: none;
++    height: 100%;
++  }
++}
++@media (min-width: 768px) {
++  .sk-app--pane[data-sk-from='md'] .sk-app-sidebar {
++    position: relative;
++    flex: none;
++    height: 100%;
++    transform: none;
++    visibility: visible;
++  }
++}
++/* A non-link cell (SiteTabBar `extra`): the same shape as the links. */
++button.sk-tab {
++  border: 0;
++  background: none;
++  font-family: inherit;
++  cursor: pointer;
++}
+diff --git a/test/app-frame-pane-browser.test.js b/test/app-frame-pane-browser.test.js
+new file mode 100644
+index 0000000..bb91164
+--- /dev/null
++++ b/test/app-frame-pane-browser.test.js
+@@ -0,0 +1,92 @@
++/* global document */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { build } from 'esbuild';
++import { chromium } from 'playwright';
++
++// AppFrame layout="pane" sidebarFrom="md": the frame is the viewport, the page
++// scrolls in its own pane (not the document), the sidebar is a full-height
++// column from 768px and gone below it, the header sits on the page column.
++test('pane layout: column, own scroll, sidebar from md', async () => {
++  const bundle = await build({
++    stdin: {
++      contents: `import React from 'react';
++import { createRoot } from 'react-dom/client';
++import { AppFrame, SiteTabBar } from '@bitbaum/sitekit/react';
++createRoot(document.getElementById('root')).render(React.createElement(AppFrame, {
++  layout: 'pane', sidebarFrom: 'md', skipLabel: null,
++  actions: React.createElement('button', { style: { width: 44, height: 44 } }, 'Me'),
++  center: React.createElement('input', { id: 'find' }),
++  sidebar: React.createElement('nav', { id: 'side' }, 'Loki'),
++  footer: React.createElement('footer', { id: 'foot', style: { height: 30 } }, 'local'),
++  after: React.createElement(SiteTabBar, { currentPath: '/', items: [{ path: '/', label: 'Home', icon: '⌂' }],
++    extra: React.createElement('button', { className: 'sk-tab', id: 'more' }, 'More') }),
++}, React.createElement('div', { id: 'page', style: { height: 3000 } }, 'page')));`,
++      resolveDir: process.cwd(),
++      loader: 'jsx',
++    },
++    bundle: true,
++    write: false,
++    format: 'iife',
++    define: { 'process.env.NODE_ENV': '"production"' },
++  });
++  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
++  const browser = await chromium.launch({
++    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
++    args: ['--no-sandbox'],
++  });
++  try {
++    const page = await browser.newPage();
++    const errors = [];
++    page.on('pageerror', (e) => errors.push(e.message));
++    for (const width of [320, 390, 834, 1280]) {
++      await page.setViewportSize({ width, height: 800 });
++      await page.setContent('<style>body{margin:0}</style><div id="root"></div>');
++      await page.addStyleTag({ content: css });
++      await page.addScriptTag({ content: bundle.outputFiles[0].text });
++      await page.locator('.sk-app-header').waitFor();
++      const doc = await page.evaluate(() => [
++        document.documentElement.scrollWidth,
++        document.documentElement.scrollHeight,
++      ]);
++      assert.ok(doc[0] <= width, `no sideways scroll at ${width}`);
++      assert.ok(doc[1] <= 800, `the document does not scroll at ${width} (${doc[1]})`);
++      const main = page.locator('.sk-app-main');
++      assert.ok(
++        await main.evaluate((el) => el.scrollHeight > el.clientHeight),
++        `the page scrolls in its own pane at ${width}`,
++      );
++      const side = await page.locator('.sk-app-sidebar').boundingBox();
++      const header = await page.locator('.sk-app-header').boundingBox();
++      const foot = await page.locator('#foot').boundingBox();
++      if (width >= 768) {
++        assert.equal(side.x, 0);
++        assert.equal(side.y, 0);
++        assert.equal(side.height, 800, `full-height sidebar at ${width}`);
++        assert.equal(header.x, side.width, `header on the page column at ${width}`);
++        assert.equal(header.y, 0);
++      } else {
++        assert.ok(side.x + side.width <= 0.5, `no sidebar on a phone at ${width}`);
++        assert.equal(header.x, 0);
++        assert.equal(header.width, width);
++      }
++      assert.ok(Math.abs(foot.y + foot.height - 800) < 1, `footer at the bottom at ${width}`);
++      // Scrolling the pane keeps the header where it is.
++      await main.evaluate((el) => el.scrollTo(0, 600));
++      assert.equal((await page.locator('.sk-app-header').boundingBox()).y, 0);
++      if (width < 768) {
++        const more = await page.locator('#more').boundingBox();
++        const home = await page.locator('.sk-tab').first().boundingBox();
++        assert.equal(
++          Math.round(more.height),
++          Math.round(home.height),
++          'More is a cell like the others',
++        );
++      }
++    }
++    assert.deepEqual(errors, []);
++  } finally {
++    await browser.close();
++  }
++});
+-- 
+2.43.0
+

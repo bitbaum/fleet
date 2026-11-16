@@ -1,7 +1,7 @@
 From 69beabbad8509e94119a2fb8fa5e5d53aa025d12 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 15 Nov 2026 23:14:55 +0000
-Subject: [PATCH 2/2] feat(footer): the footer is sitekit's SiteFooter
+Subject: [PATCH 2/3] feat(footer): the footer is sitekit's SiteFooter
 
 site-footer.tsx renders @bitbaum/sitekit's SiteFooter: the pitch row stacked
 above the groups, "For organisations" as a door in the intro, the pages in

@@ -1,7 +1,7 @@
 From c088c3b66c014cf615ab79846de675dde589d8d9 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 07:55:58 +0000
-Subject: [PATCH 09/12] docs(changelog): one Unreleased section
+Subject: [PATCH 09/14] docs(changelog): one Unreleased section
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ

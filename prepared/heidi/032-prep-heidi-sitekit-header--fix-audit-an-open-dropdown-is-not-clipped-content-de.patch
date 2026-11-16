@@ -1,0 +1,83 @@
+From 1c32a55519073cd2761de917d879607d3e21f977 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 09:28:02 +0000
+Subject: [PATCH 3/3] fix(audit): an open dropdown is not clipped content;
+ declare @bitbaum/sitekit
+
+The responsive audit's CLIP check counted an open header dropdown as text cut
+off inside its button: the panel is absolutely positioned, wider than the
+button by design, and drawn whole (the OVER check catches one that leaves the
+screen). Only content in an element's own flow counts now, its own text
+measured as drawn. de and ru at every width: 396 renders, 0 findings.
+
+The header and footer import @bitbaum/sitekit; the manifest now says so
+(0.8.0, the release with the bar layout and the footer fields).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ package.json                 |  1 +
+ scripts/audit/responsive.mjs | 31 ++++++++++++++++++++++++++++++-
+ 2 files changed, 31 insertions(+), 1 deletion(-)
+
+diff --git a/package.json b/package.json
+index c66097c..3d42105 100644
+--- a/package.json
++++ b/package.json
+@@ -30,6 +30,7 @@
+     "@bitbaum/mail-kit": "0.4.0",
+     "@bitbaum/paykit": "^0.3.0",
+     "@bitbaum/searchkit": "^0.2.3",
++    "@bitbaum/sitekit": "^0.8.0",
+     "@bitbaum/speechkit": "^1.0.1",
+     "@bitbaum/threadkit": "^0.1.2",
+     "@bitbaum/whenkit": "^0.3.3",
+diff --git a/scripts/audit/responsive.mjs b/scripts/audit/responsive.mjs
+index 120b55f..ad0bc4f 100644
+--- a/scripts/audit/responsive.mjs
++++ b/scripts/audit/responsive.mjs
+@@ -175,11 +175,40 @@ function findOverflow(viewport) {
+     if (el.scrollWidth > el.clientWidth + 1) {
+       const overflowX = getComputedStyle(el).overflowX;
+       // A real scroller is a deliberate choice; `visible` and `clip` are not.
+-      if (overflowX === "visible" || overflowX === "clip") clipped.push(describe(el, box));
++      // An open dropdown is not clipped content: its panel is absolutely
++      // positioned, wider than its button by design, and drawn whole (OVER
++      // above catches one that leaves the screen). Only content in the
++      // element's own flow counts.
++      if ((overflowX === "visible" || overflowX === "clip") && flowRight(el) > box.right + 1) {
++        clipped.push(describe(el, box));
++      }
+     }
+   }
+   return { over, clipped, doc: document.documentElement.scrollWidth };
+ 
++  /** The right edge of the element's in-flow content: positioned layers left out. */
++  function flowRight(root) {
++    let right = -Infinity;
++    const walk = (node) => {
++      // Its own text, measured as drawn.
++      for (const text of node.childNodes) {
++        if (text.nodeType !== Node.TEXT_NODE || !text.textContent.trim()) continue;
++        const range = document.createRange();
++        range.selectNodeContents(text);
++        for (const r of range.getClientRects()) right = Math.max(right, r.right);
++      }
++      for (const child of node.children) {
++        const position = getComputedStyle(child).position;
++        if (position === "absolute" || position === "fixed") continue;
++        if (typeof child.checkVisibility === "function" && !child.checkVisibility()) continue;
++        right = Math.max(right, child.getBoundingClientRect().right);
++        walk(child);
++      }
++    };
++    walk(root);
++    return right;
++  }
++
+   /**
+    * Is this element simply further along inside something that scrolls?
+    *
+-- 
+2.43.0
+

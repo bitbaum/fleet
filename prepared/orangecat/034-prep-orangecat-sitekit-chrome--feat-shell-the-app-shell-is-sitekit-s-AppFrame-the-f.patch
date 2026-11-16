@@ -1,7 +1,7 @@
 From c2102aee19e2740167e7c8d6435cac47a531c357 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 08:42:59 +0000
-Subject: [PATCH 2/2] feat(shell): the app shell is sitekit's AppFrame; the
+Subject: [PATCH 2/3] feat(shell): the app shell is sitekit's AppFrame; the
  footer is SiteFooter
 
 OrangeCat's header, sidebar frame and footer were its own. They are
