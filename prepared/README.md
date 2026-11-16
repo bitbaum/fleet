@@ -7,16 +7,17 @@ Patches per repository, named NNN-<branch>--<subject>. Each patch applies with
   the patch it stacks on) to a fresh branch from main, push, open a PR.
 * Everything at once: apply a repository's patches in file-name order.
 
-Stacks inside fleet (the later one edits what the earlier one edits):
-  prep/daily-package-train  ->  prep/fleet-app-token
-  prep/sweep-lockfile-freshness  ->  prep/sweep-roles
-and in loki:
-  prep/deploy-gate-oidc  ->  prep/without-github
-Everything else is independent.
+Each commit appears once, in shipping order (the file-name number). A branch
+stacked on another holds only its own commits, so apply a repository's patches
+in file-name order.
 
 Release order across repositories:
-  1. sitekit feat/nav-bar-layout (2 patches) and chatkit fix/broken-words-skip-hidden: merge, release.
-  2. heidi prep/heidi-sitekit-header (2 patches): bump to those releases, merge.
-  3. fleet prep/experience-audit-kebab-chrome LAST (heidi and Solon set localChrome to match it).
-  4. loki and solon patches are independent.
+  1. chatkit fix/broken-words-skip-hidden and sitekit feat/nav-bar-layout
+     (AppFrame, sheet panels, over-photo, footer fields): merge, release
+     chatkit, and sitekit as 0.8.0. Every app below declares sitekit ^0.8.0
+     and needs its lockfile refreshed once that is published.
+  2. fleet: all patches (the audit ones last: heidi, Solon, OrangeCat and Loki
+     set ceilings that match the fixed audit).
+  3. Apps, independent of each other: heidi, Solon, OrangeCat (shell, then
+     text boxes), Loki (shell, text fields, deploy and mirror work), kivvi.
 Context and decisions: the plan page "The bitbaum Plan".
