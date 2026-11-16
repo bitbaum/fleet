@@ -1,0 +1,51 @@
+From 97f1cd14bac41b9d519ad4a1ba978dc97937051e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:14:59 +0000
+Subject: [PATCH] chore(plan): pin the experience ceiling at zero; the
+ sidebar's exception is on its file
+
+The shell block already records why the workspace sidebar (sections, rail,
+flyouts) is not sitekit's masthead. The audit could not read that, so the
+file now carries the exemption with the same reason, and every count is
+pinned at zero so a new local header, composer or bare text box fails CI.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ components/shell/Sidebar.tsx |  1 +
+ package-plan.json            | 10 ++++++++++
+ 2 files changed, 11 insertions(+)
+
+diff --git a/components/shell/Sidebar.tsx b/components/shell/Sidebar.tsx
+index b6391e5..940c2ac 100644
+--- a/components/shell/Sidebar.tsx
++++ b/components/shell/Sidebar.tsx
+@@ -1,4 +1,5 @@
+ 'use client';
++// experience-exempt: the research and map workspace sidebar (sections, rail, flyouts) is the exception recorded in package-plan.json (shell); sitekit's AppFrame has no flyout rail yet.
+ 
+ /**
+  * The left panel, in two shapes from one list (config/site-nav.ts).
+diff --git a/package-plan.json b/package-plan.json
+index 5a38783..35f619f 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -235,5 +235,15 @@
+   },
+   "productOwned": {
+     "domain": "Research tools, evidence/citations, supply-chain graphs and narrative answers remain Substrata domain behavior."
++  },
++  "experience": {
++    "ceiling": {
++      "bareTextareas": 0,
++      "localChrome": 0,
++      "localComposers": 0,
++      "localComments": 0,
++      "localArticleEditors": 0,
++      "mutedChats": 0
++    }
+   }
+ }
+-- 
+2.43.0
+
