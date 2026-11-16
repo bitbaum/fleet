@@ -31,6 +31,15 @@ jobs:
     # ~24 sites x ~3 pages x 3 widths with a 4s settle each.
     timeout-minutes: 45
     steps:
+      # A short-lived GitHub App token when the app is configured
+      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
+      - id: fleet-token
+        if: ${{ vars.FLEET_APP_ID != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.FLEET_APP_ID }}
+          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
+          owner: bitbaum
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
@@ -55,7 +64,7 @@ jobs:
       - name: Sweep the fleet
         env:
           PLAYWRIGHT_FROM: ${{ runner.temp }}/pw
-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
           SITES: ${{ inputs.sites }}
         run: |
           set -uo pipefail

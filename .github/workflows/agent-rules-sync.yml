@@ -42,6 +42,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # A short-lived GitHub App token when the app is configured
+      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
+      - id: fleet-token
+        if: ${{ vars.FLEET_APP_ID != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.FLEET_APP_ID }}
+          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
+          owner: bitbaum
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -53,7 +62,7 @@ jobs:
           node scripts/packages/test-sync-agent-rules.mjs
       - name: Does any repo's agent-file set drift from the one shape?
         env:
-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
         run: node scripts/ci/agent-files-audit.mjs --check
 
   sync:
@@ -61,13 +70,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # A short-lived GitHub App token when the app is configured
+      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
+      - id: fleet-token
+        if: ${{ vars.FLEET_APP_ID != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.FLEET_APP_ID }}
+          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
+          owner: bitbaum
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Offer every repo the current block
         env:
-          GH_TOKEN: ${{ secrets.FLEET_PAT }}
+          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT }}
         run: |
           set -euo pipefail
           if [ -z "${GH_TOKEN}" ]; then

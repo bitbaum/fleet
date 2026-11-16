@@ -35,6 +35,15 @@ jobs:
     # free; it is a backstop against a hang, not a performance target.
     timeout-minutes: 30
     steps:
+      # A short-lived GitHub App token when the app is configured
+      # (vars.FLEET_APP_ID, secrets.FLEET_APP_PRIVATE_KEY); FLEET_PAT otherwise.
+      - id: fleet-token
+        if: ${{ vars.FLEET_APP_ID != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.FLEET_APP_ID }}
+          private-key: ${{ secrets.FLEET_APP_PRIVATE_KEY }}
+          owner: bitbaum
       - uses: actions/checkout@v7
 
       - name: Audit the fleet
@@ -45,7 +54,7 @@ jobs:
           # That is a real gap, stated rather than hidden: the script prints
           # how many repos it inspected, so a drop is visible. Set a
           # FLEET_READ_TOKEN secret with `repo` scope to cover all 34.
-          GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.fleet-token.outputs.token || secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
         run: |
           set -uo pipefail
           flag=--warn-only
