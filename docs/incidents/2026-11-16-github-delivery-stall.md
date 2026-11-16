@@ -38,6 +38,30 @@ correction remains in [Loki PR #1740](https://github.com/bitbaum/loki/pull/1740)
 No GitHub-wide outage, leaked credential, expired fleet token, or specific
 cause of the missing PR events has been established by this investigation.
 
+## Browser follow-up: check account status before implementing recovery
+
+A subsequent browser investigation found that the Bitbaum organization page
+and Loki Actions page return genuine GitHub 404 pages to a signed-out browser,
+while the authenticated API still identifies Loki and Fleet as public,
+non-disabled repositories. A control public repository loaded normally.
+Cached search results are not evidence that those pages remain visible today.
+This adds an account/organization availability problem to the investigation;
+it is not adequately explained by a test failure in the map PR.
+
+[GitHub's account-controlled Actions disablement documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
+explains that some disabled states require GitHub Support review and are not
+repaired by changing repository settings. The observed combination warrants
+checking organization restrictions before building more retry automation.
+The current integration cannot read organization Actions settings or billing;
+no specific enforcement flag or billing lock has been confirmed.
+
+GitHub's public incident history describes earlier November Actions outages,
+and its troubleshooting documentation describes abnormal stuck runs. Those
+are useful diagnoses to check, not proof that an earlier outage caused this
+organization's current failure. Private account notices are not copied into
+this public record. First resolve the account-status question; the Fleet
+hardening below remains a subsequent resilience proposal.
+
 ## The repair belongs in Fleet
 
 The shared merge policy is `scripts/ci/auto-merge-sweep.sh`, called through
