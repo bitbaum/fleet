@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { receiptMatches, workspaceSourceArtifact, workspaceSourcePath } from "./release-receipt-contract.mjs";
 import { everyRunForSha, runsForShaPath } from "./runs-for-sha.mjs";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 const policy = JSON.parse(
@@ -681,7 +682,7 @@ export function deployedCanaryCommit({ tip, deploys }) {
     : { commit: tip, deploy: deploys?.[0] };
 }
 
-async function readCanaryEvidence(canary, config, requiredChecks) {
+async function readCanaryEvidenceUncached(canary, config, requiredChecks) {
   const branch = api(`repos/${canary}`).default_branch;
   const tip = api(`repos/${canary}/commits/${branch}`).sha;
   const { commit, deploy } = deployedCanaryCommit({
@@ -705,6 +706,31 @@ async function readCanaryEvidence(canary, config, requiredChecks) {
       content(canary, "pnpm-lock.yaml", commit) ??
       content(canary, "package-lock.json", commit),
   });
+}
+
+/**
+ * The canary's evidence is the same for every PR a sweep looks at, but each PR
+ * is a fresh process, so the in-process caches below never hit: a sweep over a
+ * dozen held PRs re-read the canary a dozen times (~25 s each, 2026-11-16).
+ * When ROLLOUT_EVIDENCE_CACHE_DIR is set — the sweep sets it to a directory of
+ * its own, deleted with the runner — a SUCCESSFUL read is shared for
+ * ROLLOUT_EVIDENCE_TTL_SECONDS (default 120). Failures are never stored, so
+ * "could not read" still holds the PR, and nothing outlives one sweep.
+ */
+async function readCanaryEvidence(canary, config, requiredChecks) {
+  const dir = process.env.ROLLOUT_EVIDENCE_CACHE_DIR;
+  if (!dir) return readCanaryEvidenceUncached(canary, config, requiredChecks);
+  const ttl = (Number(process.env.ROLLOUT_EVIDENCE_TTL_SECONDS) || 120) * 1000;
+  const file = join(dir, createHash("sha256").update(canaryEvidenceKey(canary, config, requiredChecks)).digest("hex") + ".json");
+  try {
+    if (Date.now() - statSync(file).mtimeMs < ttl) return JSON.parse(readFileSync(file, "utf8"));
+  } catch { /* no entry, or unreadable: read it fresh */ }
+  const result = await readCanaryEvidenceUncached(canary, config, requiredChecks);
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify(result));
+  } catch { /* a cache that cannot be written is only slower */ }
+  return result;
 }
 
 /**

@@ -77,6 +77,9 @@
 set -euo pipefail
 
 SWEEP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# One sweep, one canary read: the rollout gate shares its evidence across the PRs
+# of this run through this directory (see package-rollout-gate.mjs).
+export ROLLOUT_EVIDENCE_CACHE_DIR="${ROLLOUT_EVIDENCE_CACHE_DIR:-$(mktemp -d)}"
 
 REPO="${GH_REPO:?GH_REPO must be set}"
 BASE_BRANCH="${BASE_BRANCH:-main}"
