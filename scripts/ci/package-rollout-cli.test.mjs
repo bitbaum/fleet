@@ -78,7 +78,7 @@ if(process.argv.includes('Accept: application/vnd.github.raw')&&result&&typeof r
  return new Response(process.env.FIXTURE_RECEIPT,{status:Number(process.env.FIXTURE_STATUS??200),headers:{'content-type':'application/json'}});
 };`,
       );
-      const run = (value, status = 200, localBad = false) =>
+      const run = (value, status = 200, localBad = false, cacheDir = "") =>
         spawnSync(
           process.execPath,
           [
@@ -98,6 +98,9 @@ if(process.argv.includes('Accept: application/vnd.github.raw')&&result&&typeof r
               FIXTURE_RECEIPT: JSON.stringify(value),
               FIXTURE_STATUS: String(status),
               FIXTURE_LOCAL_BAD: localBad ? "1" : "",
+              // Off unless a test asks: these fixtures change a commit's contents
+              // between runs, which a real commit never does.
+              ROLLOUT_EVIDENCE_CACHE_DIR: cacheDir,
             },
           },
         );
@@ -118,6 +121,20 @@ if(process.argv.includes('Accept: application/vnd.github.raw')&&result&&typeof r
       assert.equal(run(receipt, 503).status, 2);
       if (pkg === "@bitbaum/writingkit")
         assert.equal(run(receipt, 200, true).status, 2);
+
+      // The per-sweep evidence cache shares the by-commit reads between PRs, but
+      // the served receipt is live: a canary that goes stale or unreachable
+      // between two PRs of one sweep must hold the second.
+      const shared = mkdtempSync(join(tmpdir(), "rollout-cache-"));
+      try {
+        assert.equal(run(receipt, 200, false, shared).status, 0, "first PR passes and fills the cache");
+        const stale = run({ ...receipt, commit: "d".repeat(40) }, 200, false, shared);
+        assert.equal(stale.status, 1, "a receipt that went stale is not answered from the cache");
+        assert.equal(run(receipt, 503, false, shared).status, 2, "an unreachable receipt is not answered from the cache");
+        assert.equal(run(receipt, 200, false, shared).status, 0, "and it recovers when the canary does");
+      } finally {
+        rmSync(shared, { recursive: true, force: true });
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

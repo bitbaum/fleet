@@ -32,8 +32,8 @@
  *   node scripts/ci/sweep-wake.mjs --go    # dispatch
  *
  * Env: OWNER (default bitbaum), WAKE_SKIP (space-separated owner/repo to leave
- * alone), WAKE_COOLDOWN_MINUTES (default 0: do not wake a repo whose last sweep
- * ended less than this long ago), GH_TOKEN (needs actions: write across the org
+ * alone), WAKE_COOLDOWN_MINUTES (default 0: do not wake a repo whose last
+ * SUCCESSFUL sweep ended less than this long ago), GH_TOKEN (needs actions: write across the org
  * — FLEET_PAT).
  *
  * WHY A COOLDOWN
@@ -129,15 +129,26 @@ function candidateRepos(owner) {
   return [...byRepo.values()];
 }
 
+/**
+ * Pure: when the newest SUCCESSFUL sweep ended. Only a sweep that ran to a
+ * verdict starts a cooldown. A failed or cancelled one found nothing out, and
+ * delaying the retry of a sweep that never judged the queue would turn a missed
+ * canary wake into a long wait.
+ */
+export function lastSuccessfulSweepEnd(runs) {
+  const ended = runs.filter((r) => r.status === "completed" && r.conclusion === "success").map((r) => r.updated_at).sort();
+  return ended.length ? ended[ended.length - 1] : null;
+}
+
 const run = promisify(execFile);
 
 async function sweepActive(owner, name) {
   try {
     const { stdout } = await run("gh", ["api", `repos/${owner}/${name}/actions/workflows/${SWEEP_WORKFLOW}/runs?per_page=5`, "--jq",
-      "[.workflow_runs[] | {status, updated_at}]"], { encoding: "utf8", timeout: 60000 });
+      "[.workflow_runs[] | {status, conclusion, updated_at}]"], { encoding: "utf8", timeout: 60000 });
     const runs = JSON.parse(stdout);
-    const done = runs.filter((r) => r.status === "completed").map((r) => r.updated_at).sort();
-    return { active: runs.some((r) => r.status !== "completed"), lastEndedAt: done.length ? done[done.length - 1] : null };
+    const done = lastSuccessfulSweepEnd(runs);
+    return { active: runs.some((r) => r.status !== "completed"), lastEndedAt: done };
   } catch {
     return { active: true, lastEndedAt: null }; // no such workflow, or unreadable: nothing to dispatch
   }

@@ -20,7 +20,13 @@ import { execFileSync } from "node:child_process";
 /** Runs per day one workflow+trigger may fire in one repo before it is a finding. */
 export const DEFAULT_CEILING = 60;
 /** Workflows that legitimately run per merge or per push get more room. */
-export const CEILINGS = { "CI|pull_request": 200, "CI|push": 120, "Deploy|workflow_run": 120 };
+export const CEILINGS = {
+  "CI|pull_request": 200, "CI|push": 120, "Deploy|workflow_run": 120,
+  // The sweep that merged nothing ran ~58 times a day by dispatch in loki when this
+  // was found, so a flat 60 would have missed it. A dispatched sweep is a wake
+  // (hourly-ish by design); one per CI completion is bounded by CI itself.
+  "Auto-merge|workflow_dispatch": 30, "Auto-merge|workflow_run": 80,
+};
 
 /** Pure: runs → findings. `hours` is the window the runs cover. */
 export function findRunaways(runs, hours = 24, ceilings = CEILINGS, fallback = DEFAULT_CEILING) {
@@ -48,6 +54,7 @@ function main() {
   const repos = JSON.parse(gh(["api", `orgs/${owner}/repos?per_page=100&type=all`, "--paginate", "--jq", "[.[] | select(.archived|not) | .name]"]
   ).replace(/\]\s*\[/g, ",")); // --paginate prints one array per page
   let bad = 0;
+  const unreadable = [];
   for (const name of repos) {
     const runs = [];
     try {
@@ -56,14 +63,16 @@ function main() {
         runs.push(...batch);
         if (batch.length < 100) break;
       }
-    } catch { continue; } // no Actions, or unreadable: not a finding
+    } catch { unreadable.push(name); continue; }
     for (const f of findRunaways(runs, hours)) {
       bad++;
       console.log(`RUNAWAY ${owner}/${name}: ${f.key.replace("|", " on ")} ran ${f.runs}× in ${hours}h (${f.perDay}/day, ceiling ${f.ceiling})`);
     }
   }
-  console.log(bad ? `${bad} runaway workflow(s)` : "no runaway workflows");
-  process.exit(bad ? 1 : 0);
+  // A repo the token cannot read is a gap in the audit, not a clean bill.
+  if (unreadable.length) console.log(`COULD NOT READ ${unreadable.length} repo(s) — not audited: ${unreadable.join(", ")}`);
+  console.log(bad ? `${bad} runaway workflow(s)` : unreadable.length ? "no runaway found in the repos that could be read" : "no runaway workflows");
+  process.exit(bad || unreadable.length ? 1 : 0);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main();

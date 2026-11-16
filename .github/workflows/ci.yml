@@ -223,6 +223,12 @@ jobs:
       - name: The sweep wake wakes what has work and leaves the rest
         run: node scripts/ci/test-sweep-wake.mjs
 
+      - name: The rollout gate's per-sweep evidence cache never serves a failure or a stale tip
+        run: node scripts/ci/test-rollout-evidence-cache.mjs
+
+      - name: The runaway-workflow audit flags the loop it was written for
+        run: node scripts/ci/test-actions-waste-audit.mjs
+
       - name: Authenticated product integration checks
         run: node --test scripts/test/auth-integration.test.mjs
 

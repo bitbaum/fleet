@@ -4,7 +4,7 @@
  * decision that presses it is pure and pinned in both directions: it must wake a
  * repo that has work waiting, and it must leave alone everything that does not.
  */
-import { chooseWakeTargets, touchesDependencies, MAX_WAKES } from "./sweep-wake.mjs";
+import { chooseWakeTargets, touchesDependencies, lastSuccessfulSweepEnd, MAX_WAKES } from "./sweep-wake.mjs";
 
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log(`  ✓ ${m}`); };
@@ -26,6 +26,12 @@ is(names(chooseWakeTargets({ owner: "o", repos: [ended(10)], cooldownMinutes: 50
 is(names(chooseWakeTargets({ owner: "o", repos: [ended(60)], cooldownMinutes: 50, now: NOW })), ["o/a"], "a repo last swept outside the cooldown is woken");
 is(names(chooseWakeTargets({ owner: "o", repos: [ended(1)], now: NOW })), ["o/a"], "no cooldown configured (the canary path) wakes regardless");
 is(names(chooseWakeTargets({ owner: "o", repos: [repo("a", 1)], cooldownMinutes: 50, now: NOW })), ["o/a"], "a repo never swept is woken");
+
+const run = (conclusion, updated_at, status = "completed") => ({ status, conclusion, updated_at });
+is(lastSuccessfulSweepEnd([run("failure", "2026-11-16T11:55:00Z"), run("success", "2026-11-16T10:00:00Z")]), "2026-11-16T10:00:00Z", "a failed sweep does not start a cooldown");
+is(lastSuccessfulSweepEnd([run("cancelled", "2026-11-16T11:55:00Z")]), null, "a cancelled sweep does not either");
+is(lastSuccessfulSweepEnd([run(null, "2026-11-16T11:55:00Z", "in_progress")]), null, "nor does one still running");
+is(lastSuccessfulSweepEnd([run("success", "2026-11-16T09:00:00Z"), run("success", "2026-11-16T11:00:00Z")]), "2026-11-16T11:00:00Z", "the newest success wins");
 
 const many = Array.from({ length: MAX_WAKES + 1 }, (_, i) => repo(`r${i}`, 1));
 const capped = chooseWakeTargets({ owner: "o", repos: many });

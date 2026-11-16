@@ -682,7 +682,26 @@ export function deployedCanaryCommit({ tip, deploys }) {
     : { commit: tip, deploy: deploys?.[0] };
 }
 
-async function readCanaryEvidenceUncached(canary, config, requiredChecks) {
+/**
+ * Read-through cache on disk. Pure of the gate: `read` is injected so the
+ * behaviour is testable. A SUCCESSFUL result is reused until `ttlMs` has passed;
+ * a throw is never stored (so "could not read" still holds the PR), and a cache
+ * that cannot be read or written is only slower, never wrong.
+ */
+export async function readThroughCache({ dir, key, ttlMs, read, now = Date.now }) {
+  const file = join(dir, createHash("sha256").update(key).digest("hex") + ".json");
+  try {
+    if (now() - statSync(file).mtimeMs < ttlMs) return JSON.parse(readFileSync(file, "utf8"));
+  } catch { /* no entry, or unreadable: read it fresh */ }
+  const result = await read();
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify(result));
+  } catch { /* see above */ }
+  return result;
+}
+
+async function readCanaryEvidence(canary, config, requiredChecks) {
   const branch = api(`repos/${canary}`).default_branch;
   const tip = api(`repos/${canary}/commits/${branch}`).sha;
   const { commit, deploy } = deployedCanaryCommit({
@@ -691,46 +710,37 @@ async function readCanaryEvidenceUncached(canary, config, requiredChecks) {
       `repos/${canary}/actions/workflows/${encodeURIComponent(policy.deploymentWorkflows?.[canary] ?? "deploy.yml")}/runs?branch=${branch}&per_page=10`,
     ).workflow_runs,
   });
-  return canaryDeploymentEvidence({
-    canary,
-    tip: commit,
+  // The expensive reads — dependency manifests, lockfile, green workflows — are
+  // functions of the commit alone, so a sweep over many PRs may share them. The
+  // LIVE evidence (which commit is deployed, whether that deploy is green, and
+  // the served receipt) is read fresh for every PR and never cached.
+  const byCommit = () => ({
     dependencies: canaryDepsAt(canary, commit, config),
     receiptDependencies: receiptDepsAt(canary, commit, config),
-    receiptProject: config.receiptProject ?? ".",
-    receiptProjects: config.receiptProjects,
-    deploy,
     checks: canaryTipChecks(canary, commit, requiredChecks),
-    requiredChecks,
-    receiptUrl: policy.deploymentReceipts?.[canary],
     lock:
       content(canary, "pnpm-lock.yaml", commit) ??
       content(canary, "package-lock.json", commit),
   });
-}
-
-/**
- * The canary's evidence is the same for every PR a sweep looks at, but each PR
- * is a fresh process, so the in-process caches below never hit: a sweep over a
- * dozen held PRs re-read the canary a dozen times (~25 s each, 2026-11-16).
- * When ROLLOUT_EVIDENCE_CACHE_DIR is set — the sweep sets it to a directory of
- * its own, deleted with the runner — a SUCCESSFUL read is shared for
- * ROLLOUT_EVIDENCE_TTL_SECONDS (default 120). Failures are never stored, so
- * "could not read" still holds the PR, and nothing outlives one sweep.
- */
-async function readCanaryEvidence(canary, config, requiredChecks) {
   const dir = process.env.ROLLOUT_EVIDENCE_CACHE_DIR;
-  if (!dir) return readCanaryEvidenceUncached(canary, config, requiredChecks);
-  const ttl = (Number(process.env.ROLLOUT_EVIDENCE_TTL_SECONDS) || 120) * 1000;
-  const file = join(dir, createHash("sha256").update(canaryEvidenceKey(canary, config, requiredChecks)).digest("hex") + ".json");
-  try {
-    if (Date.now() - statSync(file).mtimeMs < ttl) return JSON.parse(readFileSync(file, "utf8"));
-  } catch { /* no entry, or unreadable: read it fresh */ }
-  const result = await readCanaryEvidenceUncached(canary, config, requiredChecks);
-  try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, JSON.stringify(result));
-  } catch { /* a cache that cannot be written is only slower */ }
-  return result;
+  const fixed = dir
+    ? await readThroughCache({
+        dir,
+        key: canaryEvidenceKey(canary, config, requiredChecks) + commit,
+        ttlMs: (Number(process.env.ROLLOUT_EVIDENCE_TTL_SECONDS) || 300) * 1000,
+        read: byCommit,
+      })
+    : byCommit();
+  return canaryDeploymentEvidence({
+    canary,
+    tip: commit,
+    ...fixed,
+    receiptProject: config.receiptProject ?? ".",
+    receiptProjects: config.receiptProjects,
+    deploy,
+    requiredChecks,
+    receiptUrl: policy.deploymentReceipts?.[canary],
+  });
 }
 
 /**
