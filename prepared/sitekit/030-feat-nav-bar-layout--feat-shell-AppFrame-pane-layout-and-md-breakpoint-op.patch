@@ -1,7 +1,7 @@
 From 187f1adce4705e89763d44f2e72f721b9fff11d2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 09:22:19 +0000
-Subject: [PATCH 13/14] feat(shell): AppFrame pane layout and md breakpoint;
+Subject: [PATCH 13/15] feat(shell): AppFrame pane layout and md breakpoint;
  optional brand; tab bar extra cell
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

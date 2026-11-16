@@ -1,0 +1,104 @@
+From 9423fd75f1ada849348896c7beb1d8d62d160e88 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:34:27 +0000
+Subject: [PATCH 15/15] AppFrame publishes the header offset for a host's own
+ sticky strip
+
+--sk-app-header-offset is the header's height while shown and 0px while
+hidden on scroll. Needed by evig's sub-nav; covered in the real-browser test.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ CHANGELOG.md                   |  2 ++
+ src/react/AppFrameBehavior.tsx | 16 +++++++++++++++-
+ test/app-frame-browser.test.js |  9 +++++++++
+ 3 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index a7011ca..fc38edb 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -7,6 +7,8 @@ Application adoption and deployment evidence are tracked separately.
+ 
+ ## Unreleased
+ 
++- `AppFrame` publishes `--sk-app-header-offset` on `<html>`: the header's height while it shows, `0px` while it is hidden on scroll, so a host's own sticky strip can follow it.
++
+ - `AppFrame` `layout="pane"`: the frame is the viewport's height, the sidebar a full-height column, the header on the page column, and the page scrolls in its own pane (chat- and terminal-shaped apps). `sidebarFrom="md"` makes the sidebar a column from 768px. `brand` is optional (a sidebar that carries the brand). `SiteTabBar` `extra`: one more cell that is not a page (a "More" button); `className` and `navProps` for the host's look and data attributes. `AppFrame` `sidebarClassName`; its `center` shows at every width (the host hides what it shows only on some), centred and at most 28rem unless `--sk-app-center-margin` / `--sk-app-center-max` say otherwise.
+ 
+ - Footer: up to five groups share one row; more fold into two balanced rows (eight make two rows of four), and a `wide` group no longer reserves an empty column. (Eight groups made eight 70px columns, and a German word ran past the screen.)
+diff --git a/src/react/AppFrameBehavior.tsx b/src/react/AppFrameBehavior.tsx
+index 6de83b3..b490199 100644
+--- a/src/react/AppFrameBehavior.tsx
++++ b/src/react/AppFrameBehavior.tsx
+@@ -8,6 +8,9 @@
+  *    away on scroll-down and returns on scroll-up. It publishes its state on
+  *    <html data-sk-header-hidden> so anything pinned beneath it
+  *    (`.sk-app-sticky`) can move up instead of leaving an empty band.
++ *  - Header offset: `--sk-app-header-offset` on <html> is the header's height
++ *    while it shows and 0px while it is hidden, for a host's own sticky strip
++ *    that must follow the header (`top: var(--sk-app-header-offset)`).
+  *  - Banner height: the banner lives inside the header; its measured height is
+  *    published as --sk-app-banner-h on <html>, so the page below clears both.
+  */
+@@ -25,9 +28,16 @@ export function AppFrameBehavior({
+     const root = document.documentElement;
+     let lastY = window.scrollY;
+     let frame = 0;
++    const publishOffset = () => {
++      const header = document.querySelector('.sk-app-header');
++      const hidden = root.dataset.skHeaderHidden === 'true';
++      const height = header?.getBoundingClientRect().height ?? 0;
++      root.style.setProperty('--sk-app-header-offset', (hidden ? 0 : height) + 'px');
++    };
+     const set = (hidden: boolean) => {
+       const next = hidden ? 'true' : 'false';
+       if (root.dataset.skHeaderHidden !== next) root.dataset.skHeaderHidden = next;
++      publishOffset();
+     };
+     set(false);
+     const onScroll = () => {
+@@ -54,7 +64,10 @@ export function AppFrameBehavior({
+       );
+     };
+     if (typeof ResizeObserver !== 'undefined') {
+-      observer = new ResizeObserver(bannerHeight);
++      observer = new ResizeObserver(() => {
++        bannerHeight();
++        publishOffset();
++      });
+       const header = document.querySelector('.sk-app-header');
+       if (header) observer.observe(header);
+     }
+@@ -67,6 +80,7 @@ export function AppFrameBehavior({
+       observer?.disconnect();
+       delete root.dataset.skHeaderHidden;
+       root.style.removeProperty('--sk-app-banner-h');
++      root.style.removeProperty('--sk-app-header-offset');
+     };
+   }, [hideBelow, bannerSelector]);
+   return null;
+diff --git a/test/app-frame-browser.test.js b/test/app-frame-browser.test.js
+index 752beee..6aad6a3 100644
+--- a/test/app-frame-browser.test.js
++++ b/test/app-frame-browser.test.js
+@@ -118,6 +118,15 @@ test('app frame: geometry at every width', async () => {
+       await page.waitForTimeout(350);
+       const hidden = (await page.locator('.sk-app-header').boundingBox()).y < 0;
+       assert.equal(hidden, width < 1024, `header hides on scroll-down only below lg at ${tag}`);
++      // A host's own sticky strip follows the header through --sk-app-header-offset.
++      const offset = await page.evaluate(() =>
++        document.documentElement.style.getPropertyValue('--sk-app-header-offset'),
++      );
++      assert.equal(
++        offset,
++        hidden ? '0px' : (await page.locator('.sk-app-header').boundingBox()).height + 'px',
++        `header offset follows the header at ${tag}`,
++      );
+       await page.evaluate(() => window.scrollTo(0, 300));
+       await page.waitForTimeout(350);
+       assert.equal(
+-- 
+2.43.0
+

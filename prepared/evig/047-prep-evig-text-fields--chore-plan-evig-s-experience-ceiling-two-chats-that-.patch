@@ -1,8 +1,8 @@
 From e342702e643672c47e10e1c61bc889edae30ba9c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 11:08:07 +0000
-Subject: [PATCH] chore(plan): evig's experience ceiling, two chats that say
- why they take no files, the shell gap named
+Subject: [PATCH 1/2] chore(plan): evig's experience ceiling, two chats that
+ say why they take no files, the shell gap named
 
 evig's 95 'bare' text boxes were the audit not recognising ui/textarea.tsx,
 which is chatkit's DictationField (fixed in fleet). The two Hirn chats that

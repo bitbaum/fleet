@@ -1,7 +1,7 @@
 From d9981c72bf42b7627491ea5953ebb21b91742dd7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 15 Nov 2026 22:07:09 +0000
-Subject: [PATCH 01/14] feat(nav): groups in the bar on a wide screen;
+Subject: [PATCH 01/15] feat(nav): groups in the bar on a wide screen;
  sections; host brand slots
 
 navLayout="bar" puts the plain navItems and each group in the bar above

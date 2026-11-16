@@ -1,7 +1,7 @@
 From 13b887355bca1162d0831afe976d456effc099c0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 09:25:54 +0000
-Subject: [PATCH 14/14] feat(shell): tab bar class and attributes; sidebar
+Subject: [PATCH 14/15] feat(shell): tab bar class and attributes; sidebar
  class; centre slot shown at every width
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

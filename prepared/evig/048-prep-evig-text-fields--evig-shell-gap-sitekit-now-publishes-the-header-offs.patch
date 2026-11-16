@@ -1,0 +1,30 @@
+From 870b324f328dde5e6d8f1e00649f474a83303e6d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 11:34:41 +0000
+Subject: [PATCH 2/2] evig shell gap: sitekit now publishes the header offset;
+ what remains is the move
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ package-plan.json | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/package-plan.json b/package-plan.json
+index 6bc8465..bdb2c19 100644
+--- a/package-plan.json
++++ b/package-plan.json
+@@ -19,8 +19,8 @@
+       "bindings": [],
+       "gap": {
+         "owner": "fleet-remediation",
+-        "reason": "Header.tsx, MegaMenuContent.tsx, Footer.tsx, BottomNav.tsx and navigation.tsx render locally. The header hides on scroll and publishes --header-offset so sub-navigation bars slide up into the freed space; it carries an account menu, a command palette, a language switcher, a theme toggle and a contact action, with controls that appear only from xl; its menus are sectioned, i18n'd, multi-column and carry badges and icons. sitekit's masthead (bar layout, sheet panels, sections, menu-only groups) covers the menus; it has no hide-on-scroll for a document masthead that publishes an offset, and BottomNav has no extra-slot form that matches the admin shell.",
+-        "replacementCondition": "sitekit's masthead gains the same hide-on-scroll and published offset that AppFrame has (or evig's sub-navigation moves to AppFrame's .sk-app-sticky); then Header, MegaMenuContent and navigation.tsx become SiteMasthead with navLayout=bar and navPanel=sheet, Footer becomes SiteFooter, BottomNav becomes SiteTabBar, the responsive checks pass at 320 and 390px in every locale, and localChrome returns to 0."
++        "reason": "Header.tsx, MegaMenuContent.tsx, Footer.tsx, BottomNav.tsx and navigation.tsx render locally. The header hides on scroll and publishes --header-offset so sub-navigation bars slide up into the freed space; it carries an account menu, a command palette, a language switcher, a theme toggle and a contact action, with controls that appear only from xl; its menus are sectioned, i18n'd, multi-column and carry badges and icons. sitekit's masthead (bar layout, sheet panels, sections, menu-only groups) covers the menus; AppFrame now hides on scroll at any width (hideHeaderBelow) and publishes --sk-app-header-offset (sitekit commit 9423fd7, unreleased), so the remaining work is the move itself: the sectioned, translated, multi-column menus mapped to navGroups, UserMenu, command palette, language and theme into actions, and BottomNav has no extra-slot form that matches the admin shell.",
++        "replacementCondition": "evig's header moves onto AppFrame with hideHeaderBelow set above any width and its sub-navigation reading --sk-app-header-offset in place of --header-offset; then Header, MegaMenuContent and navigation.tsx become SiteMasthead with navLayout=bar and navPanel=sheet, Footer becomes SiteFooter, BottomNav becomes SiteTabBar, the responsive checks pass at 320 and 390px in every locale, and localChrome returns to 0."
+       }
+     }
+   },
+-- 
+2.43.0
+
