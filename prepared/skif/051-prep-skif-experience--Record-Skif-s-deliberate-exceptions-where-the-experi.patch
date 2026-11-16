@@ -1,7 +1,7 @@
 From 671c4e43d33028d4bbc3a4b8bc323e70dbea2c42 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 11:21:30 +0000
-Subject: [PATCH] Record Skif's deliberate exceptions where the experience
+Subject: [PATCH 1/2] Record Skif's deliberate exceptions where the experience
  audit reads them
 
 Mic off (privacy), read-only report box and local header each carry an
