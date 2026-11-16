@@ -1,0 +1,126 @@
+From b5fbde56f25535deadd2177918850b86fdca0e34 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 10:38:56 +0000
+Subject: [PATCH] feat(audit): a Textarea from the app's own wrapper of the
+ package's field is not bare
+
+The experience audit read each file's own imports, so an app that wrapped
+chatkit's DictationField once (ui/Textarea.tsx) and used it in forty files
+was counted as forty bare text boxes. It now finds a Textarea.tsx / .jsx that
+imports chatkit or writingkit and treats `<Textarea` imported from a path
+ending in /Textarea as the package's. A raw <textarea is never excused, a
+wrapper that is not the package's is itself bare (and so are its users), and
+a Textarea from another library is not the wrapper.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ scripts/ci/experience-audit.mjs      | 35 ++++++++++++++++++++++++----
+ scripts/ci/experience-audit.test.mjs | 28 ++++++++++++++++++++++
+ 2 files changed, 59 insertions(+), 4 deletions(-)
+
+diff --git a/scripts/ci/experience-audit.mjs b/scripts/ci/experience-audit.mjs
+index 69e1de6..ef3d4e0 100644
+--- a/scripts/ci/experience-audit.mjs
++++ b/scripts/ci/experience-audit.mjs
+@@ -117,7 +117,16 @@ function* walk(dir, root = dir) {
+ export const pascalName = (file) =>
+   file.replace(/^[^.]+/, (stem) => stem.split(/[-_]/).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(''));
+ 
+-export function classify(path, source) {
++/**
++ * App text-box components that are the package's underneath: a file named
++ * Textarea.tsx (or .jsx) that imports chatkit or writingkit. A file using
++ * `<Textarea` from such a wrapper has the microphone, so it is not a bare box;
++ * the wrapper is judged on its own imports.
++ */
++const WRAPPER_FILE = /^(Textarea)\.(tsx|jsx)$/;
++
++/** What this file counts as, if anything. Pure on (path, source, wrapped). */
++export function classify(path, source, wrapped = new Set()) {
+   const name = pascalName(basename(path));
+   const firstLines = source.split('\n', 3).join('\n');
+   if (EXEMPT.test(firstLines.replace(/^\s*['"]use (client|server)['"];?\s*\n/, ''))) return [];
+@@ -125,7 +134,13 @@ export function classify(path, source) {
+   const chatkit = imports(source, '@bitbaum/chatkit');
+   const sitekit = imports(source, '@bitbaum/sitekit');
+   const writingkit = imports(source, '@bitbaum/writingkit');
+-  if (/<(textarea|Textarea)\b/.test(source) && !chatkit && !writingkit) kinds.push('bareTextareas');
++  // `<Textarea` imported from the app's own wrapper of the package's field is
++  // the package's; a raw `<textarea`, or a Textarea from anywhere else, is not.
++  const usesWrapper = [...wrapped].some((name) =>
++    new RegExp(`import\\s+(?:${name}|\\{[^}]*\\b${name}\\b[^}]*\\})[^;]*from\\s+['"][^'"]*/${name}['"]`).test(source),
++  );
++  const rawBox = /<textarea\b/.test(source) || (/<Textarea\b/.test(source) && !usesWrapper);
++  if (rawBox && !chatkit && !writingkit) kinds.push('bareTextareas');
+   if (CHROME.test(name) && !sitekit) kinds.push('localChrome');
+   if (COMPOSER.test(name) && !chatkit) kinds.push('localComposers');
+   if (COMMENTS.test(name) && !chatkit) kinds.push('localComments');
+@@ -143,14 +158,26 @@ export function classify(path, source) {
+ export function measure(dir) {
+   const counts = Object.fromEntries(KINDS.map((k) => [k, 0]));
+   const files = Object.fromEntries(KINDS.map((k) => [k, []]));
+-  for (const path of walk(dir)) {
++  const paths = [...walk(dir)];
++  const wrapped = new Set();
++  for (const path of paths) {
++    const match = WRAPPER_FILE.exec(basename(path));
++    if (!match) continue;
++    try {
++      const source = readFileSync(join(dir, path), 'utf8');
++      if (imports(source, '@bitbaum/chatkit') || imports(source, '@bitbaum/writingkit')) wrapped.add(match[1]);
++    } catch {
++      /* unreadable: not a wrapper */
++    }
++  }
++  for (const path of paths) {
+     let source;
+     try {
+       source = readFileSync(join(dir, path), 'utf8');
+     } catch {
+       continue;
+     }
+-    for (const kind of classify(path, source)) {
++    for (const kind of classify(path, source, wrapped)) {
+       counts[kind] += 1;
+       files[kind].push(path);
+     }
+diff --git a/scripts/ci/experience-audit.test.mjs b/scripts/ci/experience-audit.test.mjs
+index 8a52e43..0e843d7 100644
+--- a/scripts/ci/experience-audit.test.mjs
++++ b/scripts/ci/experience-audit.test.mjs
+@@ -116,3 +116,31 @@ test('kebab-case and lowercase file names count the same as PascalCase', () => {
+   // A name that only contains a chrome word is not chrome.
+   assert.deepEqual(classify('src/components/section-nav.tsx', plain), []);
+ });
++
++test('a Textarea imported from the app’s own wrapper of the package’s field is not bare', () => {
++  const user = "import { Textarea } from '@/components/ui/Textarea';\nexport const A = () => <Textarea rows={3} />;\n";
++  const wrapped = new Set(['Textarea']);
++  assert.deepEqual(classify('src/A.tsx', user, wrapped), []);
++  // Without a wrapper that is the package's, the same file is a bare box.
++  assert.deepEqual(classify('src/A.tsx', user), ['bareTextareas']);
++  // A raw <textarea is never excused by the wrapper existing.
++  assert.deepEqual(classify('src/B.tsx', 'export const B = () => <textarea />;', wrapped), ['bareTextareas']);
++  // A Textarea from somewhere else is not the wrapper.
++  const other = "import { Textarea } from 'some-lib';\nexport const C = () => <Textarea />;\n";
++  assert.deepEqual(classify('src/C.tsx', other, wrapped), ['bareTextareas']);
++});
++
++test('measure finds the wrapper by what it imports', () => {
++  const dir = mkdtempSync(join(tmpdir(), 'exp-'));
++  try {
++    mkdirSync(join(dir, 'src/ui'), { recursive: true });
++    writeFileSync(join(dir, 'src/ui/Textarea.tsx'), "import { DictationField } from '@bitbaum/chatkit/react';\nexport const Textarea = () => <DictationField />;\n");
++    writeFileSync(join(dir, 'src/A.tsx'), "import { Textarea } from './ui/Textarea';\nexport const A = () => <Textarea />;\n");
++    assert.equal(measure(dir).counts.bareTextareas, 0);
++    // A wrapper that is NOT the package's is itself a bare box, and so is its user.
++    writeFileSync(join(dir, 'src/ui/Textarea.tsx'), 'export const Textarea = (p) => <textarea {...p} />;\n');
++    assert.equal(measure(dir).counts.bareTextareas, 2);
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
+-- 
+2.43.0
+

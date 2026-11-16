@@ -1,8 +1,8 @@
 From 0187b20acf35d4cf13ead784c9f7f80c63eeaae7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 07:55:49 +0000
-Subject: [PATCH 2/2] feat(shell): the header and footer are sitekit's masthead
- and footer
+Subject: [PATCH] feat(shell): the header and footer are sitekit's masthead and
+ footer
 
 navigation.tsx is @bitbaum/sitekit's SiteMasthead (bar layout, sheet panels):
 each section opens a full-width sheet with its name and line, a curated few

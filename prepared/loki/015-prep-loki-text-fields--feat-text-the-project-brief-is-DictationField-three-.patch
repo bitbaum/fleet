@@ -1,8 +1,8 @@
 From b3cc9071603dbaac66dadcef324a070b7e48ed0a Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Mon, 16 Nov 2026 10:09:15 +0000
-Subject: [PATCH 2/2] feat(text): the project brief is DictationField; three
- chats say why they take no files
+Subject: [PATCH] feat(text): the project brief is DictationField; three chats
+ say why they take no files
 
 - ProjectBriefFill: the brief box is chatkit's DictationField with Loki's
   voice. Its own Speak button (useVoiceInput) is gone; the package's
