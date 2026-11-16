@@ -88,6 +88,10 @@ by the map correction.
 
 ## Programme carried forward
 
+For the subsequent GitHub investigation, evidence and proposed repairs, read
+[the 2026-11-16 delivery incident](../incidents/2026-11-16-github-delivery-stall.md).
+The dispatch blocker persisted on recheck; recommendations are not implemented.
+
 Two workstreams remain in scope:
 
 1. Trustworthy execution: honest capped outcomes; runner-captured verification;
