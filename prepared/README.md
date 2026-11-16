@@ -10,6 +10,8 @@ Patches per repository, named NNN-<branch>--<subject>. Each patch applies with
 Stacks inside fleet (the later one edits what the earlier one edits):
   prep/daily-package-train  ->  prep/fleet-app-token
   prep/sweep-lockfile-freshness  ->  prep/sweep-roles
+and in loki:
+  prep/deploy-gate-oidc  ->  prep/without-github
 Everything else is independent.
 
 Release order across repositories:

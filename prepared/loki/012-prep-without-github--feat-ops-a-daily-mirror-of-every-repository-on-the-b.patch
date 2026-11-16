@@ -1,0 +1,326 @@
+From 292dc6e8a06ad41f5547c635bd5c83d9ca3dd009 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 16 Nov 2026 06:06:28 +0000
+Subject: [PATCH] feat(ops): a daily mirror of every repository on the box, and
+ the runbook for working without GitHub
+
+On 2026-11-15 GitHub hid the bitbaum organisation without warning. A deploy
+needs only a checkout (deploy.sh builds from one), but the only copy of most
+repositories outside a laptop was GitHub. mirror-repos.sh keeps a bare mirror
+of every non-archived repository in /opt/mirror, prunes what GitHub deleted,
+optionally pushes each to a second remote, records the last clean run
+(--check for a monitor) and alerts when a repository fails to update.
+install-repo-mirror.sh sets up the daily timer. docs/infrastructure/
+without-github.md says what keeps working, what stops, and how to ship by hand.
+Tested against local bare repositories (test-mirror-repos.sh, in test:ops).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019MDtmsUci3JMszzVB3ZhZZ
+---
+ docs/infrastructure/without-github.md  | 69 +++++++++++++++++++++
+ package.json                           |  2 +-
+ scripts/hetzner/install-repo-mirror.sh | 48 +++++++++++++++
+ scripts/hetzner/mirror-repos.sh        | 84 ++++++++++++++++++++++++++
+ scripts/hetzner/test-mirror-repos.sh   | 55 +++++++++++++++++
+ 5 files changed, 257 insertions(+), 1 deletion(-)
+ create mode 100644 docs/infrastructure/without-github.md
+ create mode 100755 scripts/hetzner/install-repo-mirror.sh
+ create mode 100755 scripts/hetzner/mirror-repos.sh
+ create mode 100755 scripts/hetzner/test-mirror-repos.sh
+
+diff --git a/docs/infrastructure/without-github.md b/docs/infrastructure/without-github.md
+new file mode 100644
+index 0000000..041cec8
+--- /dev/null
++++ b/docs/infrastructure/without-github.md
+@@ -0,0 +1,69 @@
++# Working without GitHub
++
++On 2026-11-15 GitHub hid the bitbaum organisation. There was no warning: the
++organisation page answered 403, Actions stopped everywhere, and no pull request
++could merge. This page is what keeps work moving the next time, and what is
++still missing. The facts here come from the scripts they name; where something
++is a decision rather than a fact, it says so.
++
++## What keeps working
++
++- **The live sites.** Every app is served from the box (`scripts/hetzner/apps.conf`),
++  not from GitHub. They stayed up throughout.
++- **Installing released packages.** Consumers install `@bitbaum/*` from npm
++  (`SHARED.md`, "A new package gets its own repo by declaration"), so a
++  hidden organisation does not stop an install of a version that is already
++  published.
++- **Deploying by hand.** `scripts/hetzner/deploy.sh <app>` builds from a local
++  checkout and rsyncs to the box; it does not call GitHub. The checkout it uses
++  is the `repo_path` column of `apps.conf`, or `REPO_OVERRIDE`.
++
++## What stops
++
++Actions (CI, the merge sweep, the deploy workflow), merging, releases and npm
++publishing (they run in Actions), the fleet's audits, and anything that signs in
++through GitHub. Dependabot and the package-update PRs stop with them.
++
++## The copy that makes the rest possible
++
++`scripts/hetzner/mirror-repos.sh` keeps a bare mirror of every non-archived
++repository in `/opt/mirror` on the box, daily (`install-repo-mirror.sh` sets up
++the timer; `test-mirror-repos.sh` covers the logic). It prunes what GitHub
++deleted, records the time of the last clean run, and alerts when a repository
++fails to update. `mirror-repos.sh --check 36` exits non-zero when the last clean
++run is more than 36 hours old; run it from any monitor.
++
++Setup, once, as the owner:
++
++1. `bash scripts/hetzner/install-repo-mirror.sh`
++2. Put a read-only GitHub token in `/etc/mirror.env` as `GH_TOKEN=...` so
++   private repositories mirror too (without it they are reported as failed, the
++   public ones still mirror).
++3. Optional, recommended: a second place for the copies. Set
++   `MIRROR_PUSH_BASE=...` in `/etc/mirror.env` to a host that is not the box and
++   not GitHub; every mirror is then pushed there after it updates.
++
++## Shipping by hand while GitHub is unavailable
++
++1. Make a checkout from the mirror: `git clone /opt/mirror/<repo>.git <repo_path>`
++   at the `repo_path` that `apps.conf` names for the app.
++2. Make the change and commit it there.
++3. `bash scripts/hetzner/deploy.sh <app>` from the Loki checkout on the box.
++   It builds, rsyncs, swaps the release and health-checks, and rolls back on
++   failure, as the workflow does.
++4. When GitHub returns, push the commits to the repository; the merge sweep and
++   CI treat them as any other push.
++
++Packages cannot be released this way: a release is published to npm from
++Actions through Trusted Publishing (`SHARED.md`). Until GitHub returns, an
++app can pin the last published version it already has.
++
++## Decisions still to take
++
++- **A second forge.** Forgejo on a host that is not the box can hold the pushed
++  mirror and, with its Actions-compatible runner, run the workflows that matter
++  (deploy, the merge sweep) if GitHub is gone for longer than days. This is a
++  decision, not something built: it costs a host, and the workflows that call
++  other repositories' reusable workflows would need their references moved.
++- **Who else can reach GitHub support.** The organisation had one owner account.
++  A second owner means the person who is not locked out can open the ticket.
+diff --git a/package.json b/package.json
+index a918a37..a1b35dc 100644
+--- a/package.json
++++ b/package.json
+@@ -29,7 +29,7 @@
+     "test:home": "bash scripts/test-home.sh",
+     "test:mailgate": "pnpm -C mailgate type-check && pnpm -C mailgate test",
+     "check:accounts-db": "bash scripts/hetzner/check-accounts-db.sh",
+-    "test:ops": "bash scripts/hetzner/test-accounts-db.sh && bash scripts/hetzner/test-host-alerts.sh && bash scripts/hetzner/test-watchdog-check.sh && bash scripts/hetzner/test-security-check.sh && bash scripts/hetzner/test-disk-gc.sh && bash scripts/hetzner/test-agent-work-watch.sh && bash scripts/hetzner/test-ai-provider-check.sh && bash scripts/hetzner/test-api-key-check.sh && bash scripts/hetzner/test-fleet-env.sh && bash scripts/hetzner/test-orangecat-passkeys.sh && bash scripts/hetzner/test-delete-synthetic-user.sh && bash scripts/hetzner/test-fleet-env-merge.sh && bash scripts/hetzner/test-builder-auth-check.sh && bash scripts/hetzner/test-cron-runner.sh && bash scripts/hetzner/test-ci-gate.sh && bash scripts/hetzner/test-apply-schema.sh && bash scripts/hetzner/test-drain-and-restart-runner.sh && bash scripts/hetzner/test-demo-instance.sh && bash scripts/hetzner/test-uptime-sweep.sh && bash scripts/hetzner/test-launch-template.sh && bash scripts/hetzner/test-site-template.sh && bash scripts/hetzner/test-port-alloc.sh && bash scripts/hetzner/test-unit-template.sh && bash scripts/hetzner/test-register-reality.sh && bash scripts/hetzner/test-register-site.sh && bash scripts/hetzner/test-custom-domain.sh && bash scripts/hetzner/test-sleep-when-idle.sh && bash scripts/hetzner/test-retire-site.sh && bash scripts/hetzner/test-no-retired-name.sh && bash scripts/hetzner/test-preview-host.sh && bash scripts/hetzner/test-stage-release-receipt.sh && bash scripts/hetzner/test-load-build-env.sh && bash scripts/hetzner/test-receipt-visibility.sh && bash scripts/hetzner/test-app-secrets.sh && bash scripts/hetzner/test-box-env-keys.sh && bash scripts/hetzner/test-provision-db.sh && bash scripts/hetzner/test-register-drift.sh && bash scripts/hetzner/test-accountkit-switch.sh && bash scripts/hetzner/test-drop-db.sh && bash scripts/hetzner/test-box-register-follow.sh && bash scripts/hetzner/test-git-fixtures-isolated.sh && bash scripts/hetzner/test-sealed-builds-memory.sh && node --test scripts/hetzner/deploy-gate/verify.test.mjs",
++    "test:ops": "bash scripts/hetzner/test-accounts-db.sh && bash scripts/hetzner/test-host-alerts.sh && bash scripts/hetzner/test-watchdog-check.sh && bash scripts/hetzner/test-security-check.sh && bash scripts/hetzner/test-disk-gc.sh && bash scripts/hetzner/test-agent-work-watch.sh && bash scripts/hetzner/test-ai-provider-check.sh && bash scripts/hetzner/test-api-key-check.sh && bash scripts/hetzner/test-fleet-env.sh && bash scripts/hetzner/test-orangecat-passkeys.sh && bash scripts/hetzner/test-delete-synthetic-user.sh && bash scripts/hetzner/test-fleet-env-merge.sh && bash scripts/hetzner/test-builder-auth-check.sh && bash scripts/hetzner/test-cron-runner.sh && bash scripts/hetzner/test-ci-gate.sh && bash scripts/hetzner/test-apply-schema.sh && bash scripts/hetzner/test-drain-and-restart-runner.sh && bash scripts/hetzner/test-demo-instance.sh && bash scripts/hetzner/test-uptime-sweep.sh && bash scripts/hetzner/test-launch-template.sh && bash scripts/hetzner/test-site-template.sh && bash scripts/hetzner/test-port-alloc.sh && bash scripts/hetzner/test-unit-template.sh && bash scripts/hetzner/test-register-reality.sh && bash scripts/hetzner/test-register-site.sh && bash scripts/hetzner/test-custom-domain.sh && bash scripts/hetzner/test-sleep-when-idle.sh && bash scripts/hetzner/test-retire-site.sh && bash scripts/hetzner/test-no-retired-name.sh && bash scripts/hetzner/test-preview-host.sh && bash scripts/hetzner/test-stage-release-receipt.sh && bash scripts/hetzner/test-load-build-env.sh && bash scripts/hetzner/test-receipt-visibility.sh && bash scripts/hetzner/test-app-secrets.sh && bash scripts/hetzner/test-box-env-keys.sh && bash scripts/hetzner/test-provision-db.sh && bash scripts/hetzner/test-register-drift.sh && bash scripts/hetzner/test-accountkit-switch.sh && bash scripts/hetzner/test-drop-db.sh && bash scripts/hetzner/test-box-register-follow.sh && bash scripts/hetzner/test-git-fixtures-isolated.sh && bash scripts/hetzner/test-sealed-builds-memory.sh && node --test scripts/hetzner/deploy-gate/verify.test.mjs && bash scripts/hetzner/test-mirror-repos.sh",
+     "test:executor": "npx tsx scripts/test/executor.ts",
+     "test:sandbox-executor": "npx tsx scripts/test/sandbox-executor.ts",
+     "test:control-presenter": "npx tsx scripts/test/control-presenter.ts",
+diff --git a/scripts/hetzner/install-repo-mirror.sh b/scripts/hetzner/install-repo-mirror.sh
+new file mode 100755
+index 0000000..d765b18
+--- /dev/null
++++ b/scripts/hetzner/install-repo-mirror.sh
+@@ -0,0 +1,48 @@
++#!/usr/bin/env bash
++# Install the daily repository mirror on the box (see mirror-repos.sh for why).
++#
++#   install-repo-mirror.sh
++#
++# Writes a systemd service and timer that run mirror-repos.sh from the box's own
++# Loki checkout once a day. A read-only GitHub token for private repositories
++# goes in /etc/mirror.env as `GH_TOKEN=...` (root-readable only); it is NOT
++# written by this script and is never stored in a mirror's git config. Without
++# it, public repositories still mirror and private ones are reported as failed.
++# A second remote for the copies is set the same way: MIRROR_PUSH_BASE=... in
++# /etc/mirror.env.
++#
++# Idempotent: re-run any time. The mirror logic is covered by
++# scripts/hetzner/test-mirror-repos.sh (npm run test:ops).
++set -euo pipefail
++source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
++ssh -o BatchMode=yes "$BOX" 'sudo bash -s' <<'REMOTE'
++set -euo pipefail
++mkdir -p /opt/mirror
++touch /etc/mirror.env && chmod 600 /etc/mirror.env
++cat > /etc/systemd/system/repo-mirror.service <<'SVC'
++[Unit]
++Description=Mirror every bitbaum repository to the box (GitHub is not the only copy)
++After=network-online.target
++[Service]
++Type=oneshot
++EnvironmentFile=-/etc/mirror.env
++Environment=MIRROR_DIR=/opt/mirror
++ExecStart=/home/ubuntu/dev/loki/scripts/hetzner/mirror-repos.sh
++SVC
++cat > /etc/systemd/system/repo-mirror.timer <<'TIMER'
++[Unit]
++Description=Mirror the repositories daily
++[Timer]
++OnBootSec=15min
++OnCalendar=*-*-* 03:20:00
++RandomizedDelaySec=20min
++Persistent=true
++Unit=repo-mirror.service
++[Install]
++WantedBy=timers.target
++TIMER
++systemctl daemon-reload
++systemctl enable --now repo-mirror.timer >/dev/null 2>&1 || true
++echo "[repo-mirror] installed; timer active"
++REMOTE
++echo "[repo-mirror] installed on $BOX"
+diff --git a/scripts/hetzner/mirror-repos.sh b/scripts/hetzner/mirror-repos.sh
+new file mode 100755
+index 0000000..be4b4dc
+--- /dev/null
++++ b/scripts/hetzner/mirror-repos.sh
+@@ -0,0 +1,84 @@
++#!/usr/bin/env bash
++#
++# Keep a complete copy of every repository on the box, and optionally push it to
++# a second place, so GitHub is one place the code lives and not the only one.
++#
++# Why: on 2026-11-15 GitHub hid the bitbaum organisation. No warning. Actions
++# stopped, pull requests could not merge, and the only copy of most repositories
++# outside a laptop was GitHub itself. A deploy needs only a checkout (deploy.sh
++# builds from one and rsyncs), so a current copy on the box is what turns a
++# hidden organisation from "we cannot ship" into "we ship by hand".
++#
++#   mirror-repos.sh                    # ORG, MIRROR_DIR, MIRROR_BASE from the environment
++#
++#   ORG              GitHub owner                     (default: bitbaum)
++#   MIRROR_DIR       where bare mirrors live          (default: /opt/mirror)
++#   MIRROR_BASE      where to read from               (default: https://github.com)
++#   MIRROR_REPOS     space-separated names; unset = every non-archived repo of
++#                    $ORG, read with GH_TOKEN
++#   GH_TOKEN         read access to private repos (passed per command, never
++#                    stored in a mirror's config)
++#   MIRROR_PUSH_BASE optional second remote base (e.g. a Forgejo on another
++#                    host); each mirror is pushed with --mirror after updating
++#
++# Idempotent and safe to run often: a clone the first time, `remote update
++# --prune` after. A failure for one repository never stops the others; the exit
++# status says whether any failed. $MIRROR_DIR/.last-success holds the time of the
++# last fully clean run, for the freshness check (see --check).
++#
++#   mirror-repos.sh --check [max-age-hours]   # exit 1 if the last clean run is older
++set -uo pipefail
++ORG="${ORG:-bitbaum}"; MIRROR_DIR="${MIRROR_DIR:-/opt/mirror}"
++MIRROR_BASE="${MIRROR_BASE:-https://github.com}"; PUSH_BASE="${MIRROR_PUSH_BASE:-}"
++[ -f "${MON:-/opt/monitoring}/lib-alert.sh" ] && . "${MON:-/opt/monitoring}/lib-alert.sh"
++say_alert() { command -v alert >/dev/null 2>&1 && alert "$@" || true; }
++
++if [ "${1:-}" = "--check" ]; then
++  max="${2:-36}"; f="$MIRROR_DIR/.last-success"
++  [ -f "$f" ] || { echo "no clean mirror run recorded in $MIRROR_DIR"; exit 1; }
++  age=$(( ( $(date +%s) - $(stat -c %Y "$f") ) / 3600 ))
++  [ "$age" -le "$max" ] || { echo "last clean mirror run was ${age}h ago (limit ${max}h)"; exit 1; }
++  echo "mirror is fresh: last clean run ${age}h ago"; exit 0
++fi
++
++mkdir -p "$MIRROR_DIR"
++exec 9>"$MIRROR_DIR/.lock"
++flock -n 9 || { echo "another mirror run is in progress"; exit 0; }
++
++auth=()
++[ -n "${GH_TOKEN:-}" ] && auth=(-c "http.${MIRROR_BASE}/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)")
++
++if [ -n "${MIRROR_REPOS:-}" ]; then repos="$MIRROR_REPOS"
++else
++  repos=$(gh api -X GET "orgs/$ORG/repos" -f per_page=100 --paginate --jq '.[] | select(.archived|not) | .name' 2>/dev/null) \
++    || { echo "could not list $ORG's repositories"; say_alert "🪞" "MIRROR: could not list $ORG's repositories on GitHub — is the organisation reachable?"; exit 1; }
++fi
++
++new=0; updated=0; failed=(); pushed=0; pushfail=()
++for repo in $repos; do
++  dir="$MIRROR_DIR/$repo.git"
++  if [ -d "$dir" ]; then
++    before=$(git --git-dir="$dir" for-each-ref --format='%(objectname)' | sort | md5sum)
++    if git "${auth[@]}" --git-dir="$dir" remote update --prune >/dev/null 2>&1; then
++      after=$(git --git-dir="$dir" for-each-ref --format='%(objectname)' | sort | md5sum)
++      [ "$before" = "$after" ] || updated=$((updated + 1))
++    else failed+=("$repo"); continue; fi
++  else
++    if git "${auth[@]}" clone -q --mirror "$MIRROR_BASE/$ORG/$repo" "$dir.tmp" >/dev/null 2>&1; then
++      mv "$dir.tmp" "$dir"; new=$((new + 1))
++    else rm -rf "$dir.tmp"; failed+=("$repo"); continue; fi
++  fi
++  if [ -n "$PUSH_BASE" ]; then
++    if git --git-dir="$dir" push -q --mirror "$PUSH_BASE/$repo.git" >/dev/null 2>&1; then pushed=$((pushed + 1))
++    else pushfail+=("$repo"); fi
++  fi
++done
++
++echo "mirror: ${new} new, ${updated} updated, ${#failed[@]} failed${PUSH_BASE:+, ${pushed} pushed to the second remote (${#pushfail[@]} failed)}"
++[ "${#failed[@]}" -eq 0 ] || echo "  failed to fetch: ${failed[*]}"
++[ "${#pushfail[@]}" -eq 0 ] || echo "  failed to push: ${pushfail[*]}"
++if [ "${#failed[@]}" -eq 0 ] && [ "${#pushfail[@]}" -eq 0 ]; then
++  touch "$MIRROR_DIR/.last-success"; exit 0
++fi
++say_alert "🪞" "MIRROR: ${#failed[@]} repos did not update from GitHub (${failed[*]:0:5}), ${#pushfail[@]} did not reach the second remote. The copy on the box is the way out if GitHub is unavailable."
++exit 1
+diff --git a/scripts/hetzner/test-mirror-repos.sh b/scripts/hetzner/test-mirror-repos.sh
+new file mode 100755
+index 0000000..2181b20
+--- /dev/null
++++ b/scripts/hetzner/test-mirror-repos.sh
+@@ -0,0 +1,55 @@
++#!/usr/bin/env bash
++# mirror-repos.sh against local bare repositories: no network, no GitHub.
++set -euo pipefail
++HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
++W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
++pass=0; fail=0
++ok() { pass=$((pass + 1)); printf '  ✓ %s\n' "$1"; }
++bad() { fail=$((fail + 1)); printf '  ✗ %s\n' "$1"; }
++export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
++mkdir -p "$W/remote/acme"
++for r in alpha beta; do
++  git init -q --bare -b main "$W/remote/acme/$r"
++  git clone -q "$W/remote/acme/$r" "$W/seed-$r" 2>/dev/null
++  ( cd "$W/seed-$r" && echo one > f.txt && git add -A && git commit -qm "$r one" && git push -q origin HEAD:main )
++done
++run() { ORG=acme MIRROR_DIR="$W/mirror" MIRROR_BASE="file://$W/remote" MON="$W/nomon" "$@" bash "$HERE/mirror-repos.sh"; }
++
++echo "mirror-repos"
++out=$(MIRROR_REPOS="alpha beta" run env)
++grep -q '2 new, 0 updated, 0 failed' <<<"$out" && [ -d "$W/mirror/alpha.git" ] && [ -f "$W/mirror/.last-success" ] \
++  && ok "first run mirrors every repository and records a clean run" || bad "first run: $out"
++
++git clone -q "$W/mirror/alpha.git" "$W/from-mirror" 2>/dev/null && [ "$(cat "$W/from-mirror/f.txt")" = one ] \
++  && ok "a checkout can be made from the mirror alone (the way out when GitHub is gone)" || bad "cannot clone from the mirror"
++
++( cd "$W/seed-alpha" && echo two > f.txt && git commit -qam "alpha two" && git push -q origin HEAD:main && git push -q origin HEAD:refs/heads/feature )
++out=$(MIRROR_REPOS="alpha beta" run env)
++grep -q '0 new, 1 updated, 0 failed' <<<"$out" && [ "$(git --git-dir="$W/mirror/alpha.git" log -1 --format=%s main)" = "alpha two" ] \
++  && ok "a second run fetches only what changed" || bad "second run: $out"
++
++( cd "$W/seed-alpha" && git push -q origin --delete feature )
++MIRROR_REPOS="alpha" run env >/dev/null
++! git --git-dir="$W/mirror/alpha.git" rev-parse -q --verify refs/heads/feature >/dev/null \
++  && ok "a branch deleted upstream is pruned from the mirror" || bad "a deleted branch is still mirrored"
++
++if out=$(MIRROR_REPOS="alpha ghost beta" run env 2>&1); then bad "a missing repository should make the run fail"
++else
++  grep -q '1 failed' <<<"$out" && grep -q 'failed to fetch: ghost' <<<"$out" && [ -d "$W/mirror/beta.git" ] \
++    && ok "one repository failing is reported and the others still run" || bad "failure run: $out"
++fi
++rm -f "$W/mirror/.last-success"
++if MIRROR_REPOS="alpha ghost" run env >/dev/null 2>&1; then :; fi
++[ ! -f "$W/mirror/.last-success" ] && ok "a run with a failure does not refresh the freshness marker" || bad "marker refreshed on a failed run"
++
++git init -q --bare -b main "$W/second/alpha.git"; git init -q --bare -b main "$W/second/beta.git"
++out=$(MIRROR_REPOS="alpha beta" run env MIRROR_PUSH_BASE="file://$W/second")
++grep -q '2 pushed to the second remote (0 failed)' <<<"$out" && [ "$(git --git-dir="$W/second/alpha.git" log -1 --format=%s main)" = "alpha two" ] \
++  && ok "with a second remote set, every mirror is pushed there too" || bad "push run: $out"
++
++MIRROR_REPOS="alpha beta" run env >/dev/null
++MIRROR_DIR="$W/mirror" MON="$W/nomon" bash "$HERE/mirror-repos.sh" --check 36 >/dev/null && ok "--check passes right after a clean run" || bad "--check failed on a fresh mirror"
++touch -d '3 days ago' "$W/mirror/.last-success"
++if MIRROR_DIR="$W/mirror" MON="$W/nomon" bash "$HERE/mirror-repos.sh" --check 36 >/dev/null; then bad "--check passed on a stale mirror"
++else ok "--check fails when the last clean run is older than the limit"; fi
++echo; echo "passed $pass, failed $fail"; [ "$fail" -eq 0 ]
+-- 
+2.43.0
+
