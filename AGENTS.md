@@ -103,6 +103,19 @@ Gitea, not Forgejo — that choice is settled, do not re-propose it.
   anonymous visitors. Name a repo exactly and an authenticated client still
   reaches it. Gitea exists so that flag cannot stop work or deploys.
 
+- **GitHub Actions has run nothing in bitbaum since 2026-11-15 ~19:52 UTC**
+  (dispatch returns HTTP 500). CI, the auto-merge sweep and every Deploy
+  stopped with it. `gh pr list` (GraphQL) also returns empty for the org —
+  read PRs over REST (`gh api repos/bitbaum/<r>/pulls`).
+- **Deploys now run on Gitea Actions**: `bitbaum/forge-ops` on Gitea, the
+  ONLY repo there with Actions on (the 73 mirrors have it off, so their
+  GitHub workflows never run on the forge). Its deploy reconciler runs every
+  10 min: any `apps.conf` app whose default branch is ahead of the box gets
+  the repo's own `verify`, then loki's unchanged `deploy.sh`. Runner:
+  `gitea-runner` (host mode, capacity 1) on the Nürnberg box. A commit that
+  fails is not retried until a new one lands (`~runner/failed/<app>`).
+  orangecat and loki deploy through their own pipelines and are not covered.
+
 A decision that lives only in a chat is lost to the next session. This one
 was lost twice before it was written here.
 
