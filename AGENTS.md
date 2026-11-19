@@ -115,6 +115,13 @@ Gitea, not Forgejo — that choice is settled, do not re-propose it.
   `gitea-runner` (host mode, capacity 1) on the Nürnberg box. A commit that
   fails is not retried until a new one lands (`~runner/failed/<app>`).
   orangecat and loki deploy through their own pipelines and are not covered.
+- **Merges run on Gitea too**: forge-ops' merge bridge (:05/:25/:45) applies
+  the auto-merge sweep's policy, runs the repo's `verify` on GitHub's merge
+  ref, posts the `forge/verify` status and squash-merges one PR per repo per
+  run. Branch protection on orangecat, loki, heidi and causius requires only
+  `forge/verify` now; the previous checks are in forge-ops
+  `protection-backup.json` — restore them if GitHub Actions comes back. A repo
+  without a `verify` script (fleet, bitbaum) cannot be gated and is not merged.
 
 A decision that lives only in a chat is lost to the next session. This one
 was lost twice before it was written here.
