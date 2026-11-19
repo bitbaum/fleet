@@ -35,7 +35,7 @@ into this file.
   art direction, built on the tokens, then screenshotted with its `look.mjs`
   and fixed until it holds up. A visual pull request carries its screenshots.
 - **Finished work ships by itself.** Open a non-draft pull request; the fleet
-  auto-merge sweep is the only merge path. Never merge by hand, through the
+  forge merge check (`forge/verify`) is the only merge path. Never merge by hand, through the
   merge API, with `--auto` or with an admin bypass, and never force-push a
   shared branch.
 - **Nothing made up.** A fact on a page or in a doc needs a source that was
