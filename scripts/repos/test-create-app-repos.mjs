@@ -58,12 +58,11 @@ eq(createArgs(decl), ['repo', 'create', 'bitbaum/signin', '--public', '--descrip
 eq(createArgs({ ...decl, visibility: 'private' })[3], '--private', 'a private declaration creates a private repo');
 
 console.log('seed');
-eq(seedFiles(), ['.github/workflows/auto-merge.yml'], 'main is seeded with the auto-merge caller, and only that');
-const caller = readFileSync(new URL('../../templates/app-repo/.github/workflows/auto-merge.yml', import.meta.url), 'utf8');
-/uses: bitbaum\/fleet\/\.github\/workflows\/auto-merge-sweep\.yml@main/.test(caller) ? ok('the seeded caller calls the fleet sweep') : no('the seeded caller calls the fleet sweep');
-!/deploy_workflow/.test(caller) ? ok('the seed names no deploy workflow a new repo does not have') : no('the seed names no deploy workflow a new repo does not have');
-const put = seedArgs('signin', '.github/workflows/auto-merge.yml', 'x');
-eq(put.slice(0, 4), ['api', '--method', 'PUT', 'repos/bitbaum/signin/contents/.github/workflows/auto-merge.yml'], 'a seed file is committed through the contents API');
+eq(seedFiles(), ['README.md'], 'main is seeded with a README, and only that');
+const seeded = readFileSync(new URL('../../templates/app-repo/README.md', import.meta.url), 'utf8');
+!/auto-merge|sweep\.yml|schedule:/.test(seeded.replace(/No timer or sweep workflow[\s\S]*$/, '')) ? ok('the seed carries no merge sweep or timer') : no('the seed carries no merge sweep or timer');
+const put = seedArgs('signin', 'README.md', 'x');
+eq(put.slice(0, 4), ['api', '--method', 'PUT', 'repos/bitbaum/signin/contents/README.md'], 'a seed file is committed through the contents API');
 eq(put.at(-1), 'content=' + Buffer.from('x').toString('base64'), 'its content is sent base64-encoded');
 
 console.log(`\n${pass} passed, ${fail} failed`);
