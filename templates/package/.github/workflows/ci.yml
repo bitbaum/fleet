@@ -5,8 +5,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   # Re-arm strand: a GITHUB_TOKEN merge starts no workflow on its own, so the
