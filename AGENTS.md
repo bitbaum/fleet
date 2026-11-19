@@ -89,6 +89,23 @@ Memory is read from the session's working directory
 invisible from every other. A fleet-wide lesson written into a project silo is
 lost. That is the same bug as a private copy: put it where the readers are.
 
+## Where the code lives
+
+**Gitea is the primary git remote; GitHub is a mirror** (decided 2026-11-17).
+Gitea, not Forgejo — that choice is settled, do not re-propose it.
+
+- Address: `https://git.orangecat.ch`, org `bitbaum`, every repo mirrored.
+- Box: its own Hetzner server `gitea` in Nürnberg, `188.245.155.231`
+  (ssh `root@`). **Never put git hosting on the Falkenstein app box
+  `bitbaum` (167.233.22.31)** — it is overloaded. A `bitbaum-forge` container
+  there (`/opt/bitbaum-forge`) is a stale 2026-11-17 prototype, not the forge.
+- GitHub flagged the `bitbaum` org in 2026-11: it is invisible to search and
+  anonymous visitors. Name a repo exactly and an authenticated client still
+  reaches it. Gitea exists so that flag cannot stop work or deploys.
+
+A decision that lives only in a chat is lost to the next session. This one
+was lost twice before it was written here.
+
 ## Producers
 
 - Serve (port, process, host): `loki/scripts/hetzner/apps.conf`.
