@@ -487,10 +487,18 @@ Do not manually merge around a hold. See `docs/package-rollouts.md` for exact
 artifact evidence, observation, blocked versions and recovery. Fix the upstream
 package with a regression test and check the affected consumer journey.
 
-For every pull request, use the Fleet auto-merge sweep as the merge authority.
-Do not use GitHub's direct merge API, its built-in `--auto` merge, or a manual
-merge click: those paths can bypass the sweep's docs, CI-freshness and package
-rollout gates when repository branch protection is absent. A green workflow is
-necessary but is not by itself authorization to merge. If the sweep or a
-required check is unavailable, leave the pull request open and record the
-blocker.
+For every pull request, the forge merge check is the merge authority (commit
+status `forge/verify`, run from bitbaum/forge-ops on Gitea since GitHub Actions
+stopped for the org on 2026-11-15). It verifies the PR on its merge result,
+refuses a PR that adds a timer, a merge sweep or a second check on push (say
+why with `schedule-ok: <reason>` in the PR description if a timer does real
+work), and squash-merges. Open the PR and leave it: do not merge by hand, by
+the merge API or by `gh pr merge --auto`. If the check reports a failure, fix
+the branch; if it cannot run, leave the PR open and record the blocker.
+
+The rule it enforces, and the reason it exists: one check per change, before
+it merges; one deploy per merge; nothing wakes up on a timer to look around.
+The hourly auto-merge sweeps, wake chains and checks-run-twice took GitHub runs
+from ~100 to ~2,100 a day (Aug–Nov 2026) and are removed, not just disabled.
+Still to move into the merge check (they ran inside the sweep): the docs-truth,
+CI-freshness and package-rollout gates.

@@ -113,7 +113,6 @@ export const REQUIRED_TEMPLATE_FILES = [
   'AGENTS.md',
   'CLAUDE.md',
   '.github/dependabot.yml',
-  '.github/workflows/auto-merge.yml',
   '.github/workflows/ci.yml',
   '.github/workflows/publish.yml',
   '.github/workflows/release.yml',
