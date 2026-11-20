@@ -169,3 +169,33 @@ test("additional integration classes cannot hide missing runtime bindings", asyn
   assert.deepEqual(seen,[["bitbaum/primary",null],["bitbaum/embedded",55]]);
   assert.equal(findings.length,2);assert.ok(findings.some(f=>f.includes("embedded")));
 });
+
+test("a legacy unscoped entry is satisfied by its configured @bitbaum twin", async () => {
+  const entry = { canary: "bitbaum/kivvi", bootstrapPr: 141 };
+  const scopedEvidence = {
+    manifest: { dependencies: { "@bitbaum/bip-kit": "^0.10.0" } },
+    plan: {
+      blocks: {
+        changelog: {
+          package: "@bitbaum/bip-kit",
+          bindings: [{ file: "changelog.tsx", symbols: ["parseBlocks"] }],
+        },
+      },
+    },
+    readSource: async () =>
+      "import { parseBlocks } from '@bitbaum/bip-kit'; parseBlocks(md);",
+  };
+  assert.deepEqual(
+    await auditCanaries(
+      { packages: { "bip-kit": entry, "@bitbaum/bip-kit": entry } },
+      async () => scopedEvidence,
+    ),
+    [],
+  );
+  // Without a configured twin the scoped declaration proves nothing about the
+  // legacy name, so the finding stays.
+  assert.deepEqual(
+    await auditCanaries({ packages: { "bip-kit": entry } }, async () => scopedEvidence),
+    ["bip-kit: bitbaum/kivvi does not declare this package"],
+  );
+});
