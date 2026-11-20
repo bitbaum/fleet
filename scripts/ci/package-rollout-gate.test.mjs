@@ -16,6 +16,13 @@ import {
   isDocsOnlyChange,
   deployedCanaryCommit,
 } from "./package-rollout-gate.mjs";
+import { readFileSync } from "node:fs";
+// The name a git spec resolves to is whatever the package register says the
+// repo publishes. Read it, never restate it: ai-forms moved to @bitbaum/ai-forms
+// and a literal here held every register refresh (fleet#513) for five days.
+const registeredName = (repo) =>
+  JSON.parse(readFileSync(new URL("../../registers/packages.json", import.meta.url), "utf8"))
+    .packages.find((entry) => entry.repo === `https://github.com/${repo}`)?.name;
 const name = "@bitbaum/sitekit",
   now = Date.parse("2026-10-24T12:00:00Z");
 test("only consumer behavior files require browser candidate proof", () => {
@@ -45,7 +52,10 @@ test("only consumer behavior files require browser candidate proof", () => {
 });
 test("aliases cannot escape first-party artifact checks", () => {
   assert.equal(dependencyIdentity("sitekit", "npm:@bitbaum/sitekit@^0.4.2"), name);
-  assert.equal(dependencyIdentity("@fleet/ai-forms", "github:bitbaum/ai-forms#v0.1.3"), "ai-forms");
+  assert.equal(
+    dependencyIdentity("@fleet/ai-forms", "github:bitbaum/ai-forms#v0.1.3"),
+    registeredName("bitbaum/ai-forms"),
+  );
   assert.deepEqual(lockedDependencies({ dependencies: { sitekit: "npm:@bitbaum/sitekit@^0.4.2" } },
     "importers:\n  .:\n    dependencies:\n      sitekit:\n        specifier: npm:@bitbaum/sitekit@^0.4.2\n        version: '@bitbaum/sitekit@0.4.2(react@19)'\n"), { [name]: "0.4.2" });
   assert.throws(() => lockedDependencies({ dependencies: { sitekit: "npm:@bitbaum/sitekit@^0.4.2" } }, "importers:\n  .:\n"), /Missing locked artifact/);
