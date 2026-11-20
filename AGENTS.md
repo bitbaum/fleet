@@ -306,6 +306,12 @@ same size. Everything on a screen is there because the person came for it.**
 - **Phone first.** 390px wide with no sideways scroll, every target 44px, the
   committing action reachable without scrolling past what the person came for.
 
+Consistency is these rules; beauty is the `bitbaum-design` skill that ships
+in `@bitbaum/design-tokens` (`skills/bitbaum-design`): pick one art direction
+before the code, and screenshot the result with its `look.mjs` (390px and
+1440px, light and dark), score it against its rubric and fix the weakest row
+before anything below.
+
 Before a screen ships, in this order, every time: look at it at 390px; put it
 beside its siblings and compare frame, button variant and row anatomy; read
 every label aloud; count the primary buttons (one); run the repo's design

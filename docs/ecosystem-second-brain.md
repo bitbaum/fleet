@@ -1,7 +1,7 @@
 # A visual second brain across the ecosystem
 
 Status: the owner approved starting the working map in Loki on 2026-11-15.
-The first authenticated implementation is tracked by the
+The owner rejected the first deployed interface as confusing, overly technical and disconnected from the research and roadmap. The corrective implementation and its acceptance evidence are tracked by the
 [continuation record](continuity/ecosystem-second-brain.md). The broader lenses
 and public/investor projection below remain an implementation sequence, not a
 claim that every source and view is already built.
@@ -45,7 +45,7 @@ record rendered twice; it need not be implemented and stored twice.
 
 ## Placement recommendation
 
-Status: recommendation awaiting the owner's decision, not a shipped architecture.
+Status: accepted for the private builder view on 2026-11-15. The first interface shipped, was rejected in the owner walkthrough, and is being corrected. Public/investor projection and broader source adapters remain subsequent work.
 Build the first authenticated working map in Loki as connected views of projects,
 memory and work. Preserve the existing owners of source records. Expose public
 or purpose-specific projections through Bitbaum and OrangeCat, rather than moving
