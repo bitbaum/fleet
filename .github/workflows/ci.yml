@@ -127,6 +127,13 @@ jobs:
       - name: The stranded-work guard can go red, and stays quiet when it should
         run: bash scripts/fleet/test-stranded-work.sh
 
+      # Laptop = GitHub = Gitea = box. The failure that matters is a layer it
+      # could not read being reported as fine or as gone: its first real run
+      # called six healthy repos "gone" because GitHub throttled a burst. So
+      # "unreadable" is pinned as its own verdict, distinct from both.
+      - name: The drift check sees every layer, and never mistakes a failed read for an answer
+        run: bash scripts/fleet/test-drift.sh
+
       # This one DELETES CHECKOUTS, so its only interesting failure is a false
       # positive. Every refusal in the predicate is a case that would otherwise
       # have destroyed the single existing copy of some work, and each is pinned
