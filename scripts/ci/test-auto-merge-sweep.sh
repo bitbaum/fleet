@@ -185,12 +185,13 @@ reruns() { grep -c '^run rerun' "$GH_LOG" 2>/dev/null; }
 
 echo "auto-merge sweep — base branch guard"
 
-# Fleet calls the script directly rather than through the reusable workflow.
-# Its production caller must supply the write identity the script requires.
-if grep -Fq 'MERGE_TOKEN: ${{ secrets.FLEET_PAT }}' "$HERE/../../.github/workflows/auto-merge.yml"; then
-  ok 'Fleet production caller supplies the shared write token'
+# Fleet no longer runs a sweep of its own (fleet#570, 2026-11-19): the forge
+# merge check (forge/verify) merges fleet's PRs, by its `verify`. A caller
+# coming back would bring the timer runs that went ~100 -> ~2,100/day with it.
+if [ ! -e "$HERE/../../.github/workflows/auto-merge.yml" ]; then
+  ok 'Fleet ships no auto-merge sweep caller (the forge merge check merges it)'
 else
-  no 'Fleet production caller supplies the shared write token'
+  no 'Fleet ships no auto-merge sweep caller (the forge merge check merges it)'
 fi
 
 # 1. A cancelled base run is NOT a verdict about the code. Treating it as one
@@ -380,14 +381,8 @@ rearms() { grep -c '^workflow run ci.yml' "$GH_LOG" 2>/dev/null; }
 package_rearms() { grep -c '^workflow run internal-currency.yml' "$GH_LOG" 2>/dev/null; }
 inventory_rearms() { grep -c '^workflow run shared-inventory.yml' "$GH_LOG" 2>/dev/null; }
 
-# The sweep's caller must re-arm both consumers when the registry changes:
-# GITHUB_TOKEN merges do not emit the push events they normally rely on.
-if grep -Fq 'REARM_IF_FILES: registers/packages.json .github/workflows/internal-currency.yml .github/workflows/shared-inventory.yml .github/workflows/auto-merge.yml' .github/workflows/auto-merge.yml \
-  && grep -Fq 'REARM_IF_WORKFLOWS: internal-currency.yml shared-inventory.yml' .github/workflows/auto-merge.yml; then
-  ok 'registry merge re-arm config includes currency and shared inventory'
-else
-  no 'registry merge re-arm config includes currency and shared inventory'
-fi
+# The registry re-arm config lived in fleet's own sweep caller, removed in
+# fleet#570; the sweep's re-arm BEHAVIOUR is still tested below.
 
 # 12. A base run still in progress is not a verdict either way — defer, and do
 #     NOT re-run it (re-running an in-flight run would cancel it).

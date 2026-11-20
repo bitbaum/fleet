@@ -100,7 +100,7 @@ else
   bad "CI/CD hygiene findings:"
   printf '%s\n' "$hyg" | sed 's/^/      /'
 fi
-for wf in ci auto-merge deploy live-check codeql secret-scan dependency-audit; do
+for wf in ci deploy live-check codeql secret-scan dependency-audit; do
   if python3 -c "import yaml,sys; d=yaml.safe_load(open(sys.argv[1])); assert d.get('name') and (d.get('on') or d.get(True))" \
        "$APP/.github/workflows/$wf.yml" 2>/dev/null; then
     ok "$wf.yml parses and has a name and a trigger"
@@ -156,7 +156,7 @@ grep -q '@bitbaum/chatkit/react' "$APP/components/chat/SharedChat.tsx" && grep -
 grep -q '@bitbaum/accountkit' "$APP/AGENTS.md" && grep -q '@bitbaum/chatkit' "$APP/AGENTS.md" && grep -q '@bitbaum/ai-kit' "$APP/AGENTS.md" \
   && ok "agent rules route shared auth, chat and model fixes to their owning packages" \
   || bad "agent rules omit shared-package ownership instructions"
-grep -q 'auto-merge sweep' "$APP/AGENTS.md" && grep -q -- '--auto' "$APP/AGENTS.md" \
+grep -q 'forge/verify' "$APP/AGENTS.md" && grep -q -- '--auto' "$APP/AGENTS.md" \
   && ok "agent rules prohibit merge paths that bypass Fleet policy" \
   || bad "agent rules omit the central merge-policy requirement"
 grep -q 'localePrefix: "always"' "$APP/i18n/routing.ts" && ok 'next-intl localePrefix: "always"' || bad "localePrefix is not always"
