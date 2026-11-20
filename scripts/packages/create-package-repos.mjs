@@ -89,12 +89,17 @@ export function render(text, decl) {
 const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', ...opts });
 
-function repoExists(name) {
+export function repoExists(name, execute = run) {
   try {
-    run('gh', ['api', `repos/${ORG}/${name}`, '--silent']);
+    // stderr is captured, not inherited: the 404 that means "missing" is only
+    // on stderr, and an inherited stream leaves error.stderr empty, so every
+    // missing repo read as "could not determine" (bitbaum/signin, 2026-10-30).
+    execute('gh', ['api', `repos/${ORG}/${name}`, '--silent'], { stdio: ['ignore', 'pipe', 'pipe'] });
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    const detail = `${error.stderr ?? ''}\n${error.message ?? ''}`;
+    if (/\bHTTP 404\b|"status"\s*:\s*"?404\b/i.test(detail)) return false;
+    throw new Error(`could not determine whether ${ORG}/${name} exists: ${detail.trim()}`);
   }
 }
 
@@ -105,8 +110,9 @@ function repoExists(name) {
  * Loki — so both scripts refuse to run from such a template.
  */
 export const REQUIRED_TEMPLATE_FILES = [
+  'AGENTS.md',
+  'CLAUDE.md',
   '.github/dependabot.yml',
-  '.github/workflows/auto-merge.yml',
   '.github/workflows/ci.yml',
   '.github/workflows/publish.yml',
   '.github/workflows/release.yml',
@@ -166,6 +172,12 @@ function seed(decl, work) {
   // A lockfile of its own, then the package's own gate. Nothing is created
   // from a tree that does not pass.
   run('pnpm', ['install', '--no-frozen-lockfile'], { cwd: pkgDir, stdio: 'inherit' });
+  // A package whose verify drives a browser (chartkit's label audit, chatkit's
+  // layout checks) needs Chromium on the runner; pnpm install does not fetch
+  // it. The template CI does the same, keyed on the same devDependency.
+  if (pkg.devDependencies?.playwright) {
+    run('pnpm', ['exec', 'playwright', 'install', '--with-deps', 'chromium'], { cwd: pkgDir, stdio: 'inherit' });
+  }
   run('pnpm', ['run', 'verify'], { cwd: pkgDir, stdio: 'inherit' });
   return { pkgDir, pkg, sha };
 }
@@ -192,9 +204,9 @@ function publish(decl, { pkgDir, pkg, sha }) {
   // Merge settings the auto-merge sweep relies on. Best effort: a token that
   // may create a repo but not edit its settings must not undo the creation.
   try {
-    run('gh', ['repo', 'edit', `${ORG}/${decl.name}`, '--enable-squash-merge', '--delete-branch-on-merge']);
+    run('gh', ['repo', 'edit', `${ORG}/${decl.name}`, '--enable-squash-merge', '--delete-branch-on-merge', '--enable-auto-merge']);
   } catch {
-    console.log(`  ! could not set merge settings on ${ORG}/${decl.name}; set squash merge + delete branch on merge`);
+    console.log(`  ! could not set merge settings on ${ORG}/${decl.name}; set squash merge, auto-merge and delete branch on merge`);
   }
 }
 

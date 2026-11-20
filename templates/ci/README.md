@@ -8,9 +8,18 @@ floor, every agent in the fleet — and every human contributor on day one — g
 the same guarantees no matter which repo they land in. A good check trapped in
 one repo helps one repo; the same check in the template helps all of them.
 
+## The rule (2026-11-19)
+
+One check per change, before it merges; one deploy per merge (`push` to
+main); nothing on a timer that wakes up to look around. There is no
+`auto-merge.yml` any more: the forge merge check (`forge/verify`) verifies each
+PR on its merge result and merges it, and it refuses a PR that adds a timer, a
+sweep or a second check on push unless the PR text says `schedule-ok: <why>`.
+
 ## What the floor guarantees
 
-Every repo's `main` is protected by, at minimum, on every push and PR:
+Every repo's `main` is protected by, at minimum, on every PR — once, before it
+merges (not again on push to main):
 
 1. **Lint** — catches the undefined-identifier / dead-code class before merge.
 2. **Typecheck** (`tsc --noEmit`) — the compiler is the first line of defence.

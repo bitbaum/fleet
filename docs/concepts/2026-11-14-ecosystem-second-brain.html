@@ -1,0 +1,713 @@
+<div id="ecosystem-concept">
+  <style>
+    #ecosystem-concept {
+      --ec-bg: light-dark(#f5f4f0, #171817);
+      --ec-panel: light-dark(#fff, #222421);
+      --ec-ink: light-dark(#20261f, #eef1e9);
+      --ec-muted: light-dark(#626b60, #b0baaa);
+      --ec-line: light-dark(#d9ddd4, #454e41);
+      --ec-active: light-dark(#263f2c, #d0e5ce);
+      --ec-on-active: light-dark(#fff, #172719);
+      color-scheme: light dark;
+      background: var(--ec-bg);
+      color: var(--ec-ink);
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+      border-radius: 18px;
+      overflow: hidden;
+    }
+    #ecosystem-concept * {
+      box-sizing: border-box;
+    }
+    #ecosystem-concept .ec-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 24px 26px 16px;
+      flex-wrap: wrap;
+    }
+    #ecosystem-concept .ec-name {
+      font-size: 24px;
+      font-weight: 500;
+      letter-spacing: -0.04em;
+      margin: 0;
+    }
+    #ecosystem-concept .ec-small {
+      font-size: 12px;
+      color: var(--ec-muted);
+    }
+    #ecosystem-concept .ec-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 0 26px 20px;
+      border-bottom: 1px solid var(--ec-line);
+    }
+    #ecosystem-concept button {
+      font: inherit;
+      cursor: pointer;
+    }
+    #ecosystem-concept .ec-tab {
+      border: 0;
+      background: transparent;
+      color: var(--ec-muted);
+      padding: 9px 14px;
+      border-radius: 9px;
+      min-height: 44px;
+    }
+    #ecosystem-concept .ec-tab[aria-selected="true"] {
+      background: var(--ec-active);
+      color: var(--ec-on-active);
+    }
+    #ecosystem-concept .ec-map-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 270px;
+    }
+    #ecosystem-concept .ec-network {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-areas: "oc loki solon" "caus client diplo";
+      gap: 100px 22px;
+      padding: 46px 26px 50px;
+      align-items: center;
+      min-height: 410px;
+      isolation: isolate;
+    }
+    #ecosystem-concept .ec-node {
+      position: relative;
+      z-index: 1;
+      border: 1px solid var(--ec-line);
+      border-radius: 13px;
+      background: var(--ec-panel);
+      color: var(--ec-ink);
+      padding: 18px 12px;
+      text-align: left;
+      min-height: 100px;
+      box-shadow: 0 3px 12px light-dark(#263f2c07, #00000020);
+      width: 100%;
+      min-width: 0;
+    }
+    #ecosystem-concept .ec-node strong {
+      font-size: 15px;
+      font-weight: 500;
+      display: block;
+      overflow-wrap: anywhere;
+    }
+    #ecosystem-concept .ec-node span {
+      font-size: 12px;
+      color: var(--ec-muted);
+      display: block;
+      margin-top: 5px;
+    }
+    #ecosystem-concept .ec-node[aria-pressed="true"] {
+      border: 2px solid var(--ec-active);
+      padding: 17px 11px;
+    }
+    #ecosystem-concept .ec-node[data-concept="true"] {
+      border-style: dashed;
+    }
+    #ecosystem-concept .ec-lines {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      overflow: visible;
+      pointer-events: none;
+    }
+    #ecosystem-concept .ec-lines path {
+      stroke: var(--ec-line);
+      stroke-width: 1.5;
+      fill: none;
+    }
+    #ecosystem-concept .ec-lines path.ec-planned {
+      stroke-dasharray: 4 5;
+    }
+    #ecosystem-concept .ec-lines text {
+      fill: var(--ec-muted);
+      font:
+        11px system-ui,
+        sans-serif;
+      paint-order: stroke;
+      stroke: var(--ec-bg);
+      stroke-width: 5px;
+      stroke-linejoin: round;
+    }
+    #ecosystem-concept .ec-inspector {
+      border-left: 1px solid var(--ec-line);
+      padding: 26px 22px;
+      background: var(--ec-panel);
+      min-width: 0;
+    }
+    #ecosystem-concept .ec-inspector h2 {
+      font-size: 21px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      margin: 8px 0;
+    }
+    #ecosystem-concept .ec-inspector p {
+      margin: 0 0 22px;
+      color: var(--ec-muted);
+    }
+    #ecosystem-concept .ec-relation {
+      padding: 12px 0;
+      border-top: 1px solid var(--ec-line);
+    }
+    #ecosystem-concept .ec-relation a {
+      color: var(--ec-ink);
+      text-decoration: none;
+      display: block;
+      font-weight: 500;
+    }
+    #ecosystem-concept .ec-relation a:hover {
+      text-decoration: underline;
+    }
+    #ecosystem-concept .ec-relation small {
+      font-size: 12px;
+      color: var(--ec-muted);
+      display: block;
+      margin-top: 4px;
+    }
+    #ecosystem-concept .ec-source {
+      display: inline-block;
+      margin-top: 18px;
+      color: var(--ec-ink);
+      text-underline-offset: 4px;
+    }
+    #ecosystem-concept .ec-footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 26px;
+      border-top: 1px solid var(--ec-line);
+      font-size: 12px;
+      color: var(--ec-muted);
+    }
+    #ecosystem-concept .ec-work {
+      padding: 26px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 270px;
+      gap: 28px;
+    }
+    #ecosystem-concept .ec-work h2 {
+      font-size: 22px;
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      margin: 0 0 18px;
+    }
+    #ecosystem-concept .ec-work h3 {
+      font-size: 15px;
+      font-weight: 500;
+      margin: 0 0 8px;
+    }
+    #ecosystem-concept .ec-work p {
+      margin: 0 0 16px;
+      color: var(--ec-muted);
+    }
+    #ecosystem-concept .ec-work-item {
+      padding: 18px 0;
+      border-top: 1px solid var(--ec-line);
+    }
+    #ecosystem-concept .ec-work-item a {
+      color: var(--ec-ink);
+      text-underline-offset: 4px;
+    }
+    #ecosystem-concept .ec-checkpoint {
+      background: var(--ec-panel);
+      border: 1px solid var(--ec-line);
+      padding: 20px;
+      border-radius: 13px;
+      align-self: start;
+    }
+    #ecosystem-concept .ec-checkpoint ul {
+      padding-left: 18px;
+      margin: 0;
+      color: var(--ec-muted);
+    }
+    #ecosystem-concept .ec-checkpoint li {
+      margin-bottom: 10px;
+    }
+    #ecosystem-concept [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 760px) {
+      #ecosystem-concept .ec-map-layout,
+      #ecosystem-concept .ec-work {
+        grid-template-columns: 1fr;
+      }
+      #ecosystem-concept .ec-inspector {
+        border-left: 0;
+        border-top: 1px solid var(--ec-line);
+      }
+      #ecosystem-concept .ec-network {
+        min-height: 350px;
+        gap: 78px 16px;
+      }
+    }
+    @media (max-width: 480px) {
+      #ecosystem-concept .ec-header {
+        padding: 20px 16px 12px;
+      }
+      #ecosystem-concept .ec-tabs {
+        padding: 0 16px 16px;
+      }
+      #ecosystem-concept .ec-network {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-areas: "oc loki" "solon caus" "diplo client";
+        gap: 55px 18px;
+        padding: 26px 16px;
+        min-height: 440px;
+      }
+      #ecosystem-concept .ec-work {
+        padding: 22px 16px;
+      }
+      #ecosystem-concept .ec-footer {
+        padding: 14px 16px;
+      }
+    }
+  </style>
+  <header class="ec-header">
+    <div>
+      <h1 class="ec-name">Your world</h1>
+      <div class="ec-small">
+        A connected view of projects, knowledge and work
+      </div>
+    </div>
+    <span class="ec-small">Interface concept · public source examples</span>
+  </header>
+  <nav class="ec-tabs" role="tablist" aria-label="Workspace views">
+    <button
+      class="ec-tab"
+      role="tab"
+      type="button"
+      id="ec-map-tab"
+      aria-selected="true"
+      aria-controls="ec-map"
+    >
+      Ecosystem</button
+    ><button
+      class="ec-tab"
+      role="tab"
+      type="button"
+      id="ec-work-tab"
+      aria-selected="false"
+      aria-controls="ec-work"
+    >
+      Continue development
+    </button>
+  </nav>
+  <section role="tabpanel" id="ec-map" aria-labelledby="ec-map-tab">
+    <div class="ec-map-layout">
+      <div
+        class="ec-network"
+        aria-label="Select a product to explore its connections"
+      >
+        <svg class="ec-lines" aria-hidden="true"></svg>
+        <button
+          type="button"
+          class="ec-node"
+          data-node="orangecat"
+          style="grid-area: oc"
+          aria-pressed="false"
+        >
+          <strong>OrangeCat</strong><span>Economy</span>
+        </button>
+        <button
+          type="button"
+          class="ec-node"
+          data-node="loki"
+          style="grid-area: loki"
+          aria-pressed="true"
+        >
+          <strong>Loki</strong><span>Execution</span>
+        </button>
+        <button
+          type="button"
+          class="ec-node"
+          data-node="solon"
+          style="grid-area: solon"
+          aria-pressed="false"
+        >
+          <strong>Solon</strong><span>Governance</span>
+        </button>
+        <button
+          type="button"
+          class="ec-node"
+          data-node="causius"
+          style="grid-area: caus"
+          aria-pressed="false"
+        >
+          <strong>Causius</strong><span>Legal work</span>
+        </button>
+        <button
+          type="button"
+          class="ec-node"
+          data-node="diplodoctor"
+          style="grid-area: diplo"
+          aria-pressed="false"
+        >
+          <strong>Diplodoctor</strong><span>Health records</span>
+        </button>
+        <button
+          type="button"
+          class="ec-node"
+          data-node="clients"
+          data-concept="true"
+          style="grid-area: client"
+          aria-pressed="false"
+        >
+          <strong>Client work</strong><span>Proposed grouping</span>
+        </button>
+      </div>
+      <aside class="ec-inspector" aria-live="polite">
+        <div class="ec-small" id="ec-type">Execution</div>
+        <h2 id="ec-title">Loki</h2>
+        <p id="ec-description">Projects, agents and ongoing work.</p>
+        <div id="ec-relations"></div>
+        <a
+          class="ec-source"
+          id="ec-source"
+          target="_blank"
+          rel="noopener noreferrer"
+          href="https://loki.orangecat.ch/api/fleet/register"
+          >Open source records ↗</a
+        >
+      </aside>
+    </div>
+    <footer class="ec-footer">
+      <span>Select a product · connections shown for your selection</span
+      ><span>Solid: registered or documented · dashed: intended</span>
+    </footer>
+  </section>
+  <section role="tabpanel" id="ec-work" aria-labelledby="ec-work-tab" hidden>
+    <div class="ec-work">
+      <div>
+        <h2>Pick up where we left off.</h2>
+        <div class="ec-work-item">
+          <div class="ec-small">MERGED · LOKI</div>
+          <h3>Outcome evaluation foundation</h3>
+          <p>
+            Development cases and an evidence ledger. Agent comparisons have not
+            run.
+          </p>
+          <a
+            href="https://github.com/bitbaum/loki/pull/1721"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Read the completed change ↗</a
+          >
+        </div>
+        <div class="ec-work-item">
+          <div class="ec-small">PLANNED · LOKI</div>
+          <h3>Honest completion and repeated-gap handling</h3>
+          <p>
+            Separate stopped work from achieved goals. Define repeated-gap
+            escalation and reset rules.
+          </p>
+        </div>
+        <div class="ec-work-item">
+          <div class="ec-small">PROPOSED · ECOSYSTEM</div>
+          <h3>One relationship model, several useful views</h3>
+          <p>Map, work, calendar and decisions read the same scoped records.</p>
+        </div>
+      </div>
+      <aside class="ec-checkpoint">
+        <h3>The next agent receives</h3>
+        <ul>
+          <li>The objective and accepted decisions</li>
+          <li>The active owner, branch and pull request</li>
+          <li>Changed files and check evidence</li>
+          <li>Open questions and remaining work</li>
+          <li>One concrete next action</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+  <script>
+    (() => {
+      const root = document.getElementById("ecosystem-concept");
+      const register = "https://loki.orangecat.ch/api/fleet/register";
+      const source = (repo) =>
+        "https://github.com/bitbaum/" + repo + "/blob/main/README.md";
+      const data = {
+        orangecat: {
+          name: "OrangeCat",
+          type: "Economy",
+          description: "Entities, payments and public participation.",
+          links: [
+            [
+              "loki",
+              "Public project profile",
+              "Registered in the fleet register",
+              register,
+              false,
+            ],
+            [
+              "diplodoctor",
+              "Public project profile",
+              "Registered in the fleet register",
+              register,
+              false,
+            ],
+            [
+              "solon",
+              "Governance record",
+              "Organization registered for OrangeCat",
+              register,
+              false,
+            ],
+          ],
+        },
+        loki: {
+          name: "Loki",
+          type: "Execution",
+          description: "Projects, agents and ongoing work.",
+          links: [
+            [
+              "orangecat",
+              "Public project profile",
+              "Registered in the fleet register",
+              register,
+              false,
+            ],
+            [
+              "causius",
+              "Builds and ships",
+              "Documented by Causius",
+              source("causius"),
+              false,
+            ],
+            [
+              "diplodoctor",
+              "Builds and ships",
+              "Documented by Diplodoctor",
+              source("diplodoctor"),
+              false,
+            ],
+            [
+              "solon",
+              "Builds and ships",
+              "Documented by Solon",
+              source("solon"),
+              false,
+            ],
+          ],
+        },
+        solon: {
+          name: "Solon",
+          type: "Governance",
+          description: "Decisions, voting and a reviewable record.",
+          links: [
+            [
+              "orangecat",
+              "Governance connection",
+              "Organization registered for OrangeCat",
+              register,
+              false,
+            ],
+            [
+              "causius",
+              "Intended governance link",
+              "No organization registered in the checked snapshot",
+              register,
+              true,
+            ],
+            [
+              "diplodoctor",
+              "Intended governance link",
+              "No organization registered in the checked snapshot",
+              register,
+              true,
+            ],
+          ],
+        },
+        causius: {
+          name: "Causius",
+          type: "Domain product",
+          description: "Legal work, with its own case boundaries.",
+          links: [
+            [
+              "loki",
+              "Built and shipped through",
+              "Documented by Causius",
+              source("causius"),
+              false,
+            ],
+            [
+              "orangecat",
+              "Intended economic connection",
+              "Public project profile not registered in the snapshot",
+              register,
+              true,
+            ],
+            [
+              "solon",
+              "Intended governance connection",
+              "Organization not registered in the snapshot",
+              register,
+              true,
+            ],
+          ],
+        },
+        diplodoctor: {
+          name: "Diplodoctor",
+          type: "Domain product",
+          description: "Health records and the people chosen to help.",
+          links: [
+            [
+              "loki",
+              "Built and shipped through",
+              "Documented by Diplodoctor",
+              source("diplodoctor"),
+              false,
+            ],
+            [
+              "orangecat",
+              "Public project profile",
+              "Registered in the fleet register",
+              register,
+              false,
+            ],
+            [
+              "solon",
+              "Intended governance connection",
+              "Organization not registered in the snapshot",
+              register,
+              true,
+            ],
+          ],
+        },
+        clients: {
+          name: "Client work",
+          type: "Proposed grouping",
+          description:
+            "Distinct client projects, grouped without changing their ownership.",
+          links: [],
+        },
+      };
+      let selected = "loki",
+        mode = "map";
+      function draw() {
+        const area = root.querySelector(".ec-network"),
+          svg = root.querySelector(".ec-lines");
+        if (mode !== "map") return;
+        const bounds = area.getBoundingClientRect();
+        svg.setAttribute(
+          "viewBox",
+          "0 0 " + bounds.width + " " + bounds.height,
+        );
+        svg.replaceChildren();
+        const a = root.querySelector('[data-node="' + selected + '"]');
+        const ar = a.getBoundingClientRect();
+        for (const [id, , , , planned] of data[selected].links) {
+          const b = root.querySelector('[data-node="' + id + '"]');
+          if (!b) continue;
+          const br = b.getBoundingClientRect();
+          const x1 = ar.x + ar.width / 2 - bounds.x,
+            y1 = ar.y + ar.height / 2 - bounds.y,
+            x2 = br.x + br.width / 2 - bounds.x,
+            y2 = br.y + br.height / 2 - bounds.y;
+          const p = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "path",
+          );
+          p.setAttribute(
+            "d",
+            "M " +
+              x1 +
+              " " +
+              y1 +
+              " Q " +
+              (x1 + x2) / 2 +
+              " " +
+              ((y1 + y2) / 2 - 25) +
+              " " +
+              x2 +
+              " " +
+              y2,
+          );
+          if (planned) p.setAttribute("class", "ec-planned");
+          svg.append(p);
+        }
+      }
+      function save() {
+        try {
+          window.openai
+            ?.setWidgetState?.({
+              modelContent: { selectedProject: selected, view: mode },
+              privateContent: null,
+            })
+            ?.catch(() => {});
+        } catch {}
+      }
+      function render() {
+        root.querySelector("#ec-map").hidden = mode !== "map";
+        root.querySelector("#ec-work").hidden = mode !== "work";
+        root
+          .querySelector("#ec-map-tab")
+          .setAttribute("aria-selected", String(mode === "map"));
+        root
+          .querySelector("#ec-work-tab")
+          .setAttribute("aria-selected", String(mode === "work"));
+        const item = data[selected];
+        root.querySelector("#ec-type").textContent = item.type;
+        root.querySelector("#ec-title").textContent = item.name;
+        root.querySelector("#ec-description").textContent = item.description;
+        root
+          .querySelectorAll("[data-node]")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.node === selected)),
+          );
+        const list = root.querySelector("#ec-relations");
+        list.replaceChildren();
+        for (const [id, label, status, url] of item.links) {
+          const row = document.createElement("div");
+          row.className = "ec-relation";
+          const a = document.createElement("a");
+          a.textContent = label + " → " + data[id].name;
+          a.href = url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          const small = document.createElement("small");
+          small.textContent = status;
+          row.append(a, small);
+          list.append(row);
+        }
+        requestAnimationFrame(draw);
+      }
+      root.querySelectorAll("[data-node]").forEach((b) =>
+        b.addEventListener("click", () => {
+          selected = b.dataset.node;
+          render();
+          save();
+        }),
+      );
+      root.querySelector("#ec-map-tab").addEventListener("click", () => {
+        mode = "map";
+        render();
+        save();
+      });
+      root.querySelector("#ec-work-tab").addEventListener("click", () => {
+        mode = "work";
+        render();
+        save();
+      });
+      const saved = window.openai?.widgetState?.modelContent;
+      if (saved && Object.hasOwn(data, saved.selectedProject))
+        selected = saved.selectedProject;
+      if (saved?.view === "work") mode = "work";
+      window.addEventListener("openai:set_globals", (event) => {
+        const s = event.detail?.globals?.widgetState?.modelContent;
+        if (s && Object.hasOwn(data, s.selectedProject))
+          selected = s.selectedProject;
+        if (s?.view === "map" || s?.view === "work") mode = s.view;
+        render();
+      });
+      new ResizeObserver(draw).observe(root);
+      render();
+    })();
+  </script>
+</div>

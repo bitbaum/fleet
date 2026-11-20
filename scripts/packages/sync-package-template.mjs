@@ -31,7 +31,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +40,16 @@ import { parseDeclarations, templateFiles } from './create-package-repos.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ORG = 'bitbaum';
 export const SYNC_BRANCH = 'fleet/template-sync';
+
+/** Newly extracted packages and established kits both need release plumbing. */
+export function syncDeclarations(declarations, registry) {
+  const entries = new Map(declarations.map((entry) => [entry.name, entry]));
+  for (const entry of registry.packages ?? []) {
+    const match = /^https:\/\/github\.com\/bitbaum\/([a-z0-9-]+)$/.exec(entry.repo ?? '');
+    if (match && !entries.has(match[1])) entries.set(match[1], { name: match[1] });
+  }
+  return [...entries.values()];
+}
 
 /** The template files a repo does not have. `repoPaths` = every path on its default branch. */
 export function missingTemplateFiles(files, repoPaths) {
@@ -136,9 +146,24 @@ function pushBranch(name, defaultBranch, missing, pr) {
   git('push', '-q', '--force', 'origin', `HEAD:refs/heads/${SYNC_BRANCH}`);
 }
 
+/** Update only the PR fields we own; avoid gh pr edit's unrelated org/project queries. */
+export function updatePullRequest(runGh, name, number, pull) {
+  const directory = mkdtempSync(join(tmpdir(), "fleet-pull-update-"));
+  const payload = join(directory, "pull.json");
+  try {
+    writeFileSync(payload, JSON.stringify({ title: pull.title, body: pull.body }), { mode: 0o600 });
+    return runGh("api", "--method", "PATCH", `repos/${ORG}/${name}/pulls/${number}`, "--input", payload);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
-  const declarations = parseDeclarations(readFileSync(join(ROOT, 'registers', 'package-repos.json'), 'utf8'));
+  const declarations = syncDeclarations(
+    parseDeclarations(readFileSync(join(ROOT, 'registers', 'package-repos.json'), 'utf8')),
+    JSON.parse(readFileSync(join(ROOT, 'registers', 'packages.json'), 'utf8')),
+  );
   let changed = 0;
   for (const decl of declarations) {
     const info = repoInfo(decl.name);
@@ -174,7 +199,7 @@ async function main() {
       const url = gh('pr', 'create', '--repo', `${ORG}/${decl.name}`, '--base', info.default_branch, '--head', SYNC_BRANCH, '--title', pr.title, '--body', pr.body).trim();
       console.log(`→ ${ORG}/${decl.name}: opened ${url} adding ${what}`);
     } else {
-      gh('pr', 'edit', String(pull.number), '--repo', `${ORG}/${decl.name}`, '--title', pr.title, '--body', pr.body);
+      updatePullRequest(gh, decl.name, pull.number, pr);
       console.log(`→ ${ORG}/${decl.name}: updated ${pull.html_url} to add ${what}`);
     }
     changed++;

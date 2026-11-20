@@ -35,16 +35,23 @@
 name: Internal package currency
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - registers/packages.json
+      - .github/workflows/internal-currency.yml
   schedule:
     # Weekly, and deliberately not on the hour — a cron at :00 competes with
     # everything else in the org for the same scheduler slot. See
     # deploy-reconciler.yml for why nothing here may DEPEND on this firing;
     # workflow_dispatch is the reliable trigger and the box can tick it.
-    - cron: '41 7 * * 2'
+    - cron: "41 */6 * * *"
+  repository_dispatch:
+    types: [shared-package-release]
   workflow_dispatch:
     inputs:
       go:
-        description: 'Actually open the pull requests (false = print the plan only).'
+        description: "Actually open the pull requests (false = print the plan only)."
         type: boolean
         default: true
 
@@ -72,28 +79,34 @@ jobs:
       # The deciding half is pure and network-free, so it is proved before it
       # is trusted — same practice as every other audit in this directory.
       - name: Self-test the reconciler first
-        run: node scripts/ci/test-currency-reconciler.mjs
+        run: |
+          node scripts/ci/test-currency-reconciler.mjs
+          node --test scripts/ci/currency-branch-policy.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
 
       - name: What is behind?
         id: plan
         env:
-          # The default token reads public repos only. A private repo would
-          # land in UNCHECKED — named, never counted as current.
+          # Only explicitly public repositories may enter this public matrix.
+          # Private consumers need automation in their own private context.
           GH_TOKEN: ${{ secrets.FLEET_PAT || secrets.GITHUB_TOKEN }}
         run: |
-          set -uo pipefail
-          {
-            echo '## Internal package currency'
-            echo
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          node scripts/ci/currency-reconciler.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-
-          matrix=$(node scripts/ci/currency-reconciler.mjs --json)
+          set -euo pipefail
+          matrix_file="$RUNNER_TEMP/internal-package-plan.json"
+          # One scan, one set of release targets. Repeating the network census
+          # for the summary doubles API work and can choose different targets.
+          node scripts/ci/currency-reconciler.mjs --json > "$matrix_file"
+          node -e '
+            const fs = require("node:fs");
+            const plan = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            console.log("## Internal package currency\n");
+            console.log(`${plan.length} repositories have planned updates. Unchecked evidence is reported in the job log.\n`);
+            for (const entry of plan) {
+              if (entry.deferredBumps?.length) console.log(`  Deferred ${entry.deferredBumps.length} ordinary updates until this representative is current.`);
+              console.log(`- ${entry.repo}: ${entry.bumps.map(b => `${b.name} → ${b.latest}`).join(", ")}`);
+            }
+          ' "$matrix_file" >> "$GITHUB_STEP_SUMMARY"
+          matrix="$(cat "$matrix_file")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          # An empty plan must not start a matrix job with nothing in it — and
-          # over the cap the script emits [] deliberately, which lands here too.
           if [ "$matrix" = "[]" ]; then
             echo "any=false" >> "$GITHUB_OUTPUT"
           else
@@ -102,15 +115,21 @@ jobs:
 
   bump:
     needs: plan
-    if: ${{ needs.plan.outputs.any == 'true' && inputs.go != false }}
+    # `inputs` only exists for workflow_dispatch; comparing its absent value
+    # with `false` also suppresses schedule and repository_dispatch runs.
+    # Keep the manual dry-run switch, and allow every automatic trigger to act.
+    if: ${{ needs.plan.outputs.any == 'true' && (github.event_name != 'workflow_dispatch' || inputs.go == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # One repo failing to bump must not stop the others. A repo whose install
     # is broken today is exactly the repo that has been stranded longest.
-    continue-on-error: true
+    # fail-fast:false keeps sibling jobs running; real failures still fail this run.
     strategy:
       fail-fast: false
-      max-parallel: 3
+      # Each matrix item performs a cross-repository checkout and push. Keep
+      # one at a time to avoid secondary API/rate-limit bursts on large plans;
+      # a failed checkout happens before edits and must fail visibly for retry.
+      max-parallel: 1
       matrix:
         target: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
@@ -125,10 +144,27 @@ jobs:
           token: ${{ secrets.FLEET_PAT }}
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+
+      - name: Select the updated projects' declared package manager
+        id: pm
+        env:
+          BUMPS: ${{ toJSON(matrix.target.bumps) }}
+        run: |
+          set -euo pipefail
+          tooling="$RUNNER_TEMP/fleet-currency-tooling"
+          git clone --quiet --depth 1 https://github.com/bitbaum/fleet.git "$tooling"
+          node "$tooling/scripts/ci/currency-toolchain.mjs" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@v6
+        if: steps.pm.outputs.needed == 'true'
+        with:
+          package_json_file: ${{ steps.pm.outputs.manifest }}
+      - name: Keep the pnpm store outside installed tool dependencies
+        if: steps.pm.outputs.needed == 'true'
+        run: pnpm config set store-dir "$RUNNER_TEMP/fleet-pnpm-store" --global
 
       - name: Raise the floor and let pnpm write the lockfile
         env:
@@ -143,10 +179,31 @@ jobs:
           echo "$BUMPS" | node -e '
             const fs = require("node:fs");
             const bumps = JSON.parse(fs.readFileSync(0, "utf8"));
+            const head = require("node:child_process").execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+            // The branch moving since the plan is not a reason to stop: the plan
+            // runs once for every repository and the bumps follow three at a
+            // time, so a busy repository (orangecat merges every few minutes)
+            // lost this race on every run and was never bumped (nine of thirty
+            // on 2026-11-13). What must not have changed is the declaration
+            // being raised, and that is checked line by line below
+            // ("Stale declaration"); pnpm then resolves against the tree as it
+            // is now.
+            if (bumps.some(b => b.sourceSha !== head))
+              console.log("main moved since planning; each declaration is checked against the plan");
             for (const b of bumps) {
               const pkg = JSON.parse(fs.readFileSync(b.path, "utf8"));
-              for (const field of ["dependencies", "devDependencies"]) {
-                if (pkg[field]?.[b.name]) pkg[field][b.name] = b.to;
+              for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
+                if (pkg[field]?.[b.name]) {
+                  // Already at the target: another run (a release is announced
+                  // twice, once by CI and once by the tag workflow) or a person
+                  // got there first. Nothing to raise; not a failure.
+                  if (pkg[field][b.name] === b.to) {
+                    console.log(`${b.path}: ${b.name} already ${b.to}`);
+                    continue;
+                  }
+                  if (pkg[field][b.name] !== b.from) throw new Error(`Stale declaration: ${b.path}: ${b.name}`);
+                  pkg[field][b.name] = b.to;
+                }
               }
               fs.writeFileSync(b.path, JSON.stringify(pkg, null, 2) + "\n");
               console.log(`${b.path}: ${b.name} ${b.from} -> ${b.to}`);
@@ -166,19 +223,44 @@ jobs:
               let dir = path.dirname(bump.path);
               for (;;) {
                 if (fs.existsSync(path.join(dir, "pnpm-lock.yaml"))) {
-                  roots.add(dir);
+                  roots.add(`pnpm:${dir}`);
+                  break;
+                }
+                if (fs.existsSync(path.join(dir, "package-lock.json"))) {
+                  roots.add(`npm:${dir}`);
                   break;
                 }
                 const parent = path.dirname(dir);
-                if (parent === dir) throw new Error(`No pnpm lockfile for ${bump.path}`);
+                if (parent === dir) throw new Error(`No supported lockfile for ${bump.path}`);
                 dir = parent;
               }
             }
             for (const dir of [...roots].sort()) console.log(dir);
           ')
           for root in "${INSTALL_ROOTS[@]}"; do
-            echo "Regenerating pnpm lockfile in $root"
-            (cd "$root" && pnpm install --no-frozen-lockfile)
+            manager="${root%%:*}"
+            project_dir="${root#*:}"
+            echo "Regenerating $manager lockfile in $project_dir"
+            if [ "$manager" = "npm" ]; then
+              (cd "$project_dir" && npm install)
+            else
+              (cd "$project_dir" && pnpm install --no-frozen-lockfile)
+            fi
+          done
+
+          # pnpm may rewrite a workspace catalog entry with single quotes even
+          # when the consumer's formatter requires double quotes. Run that
+          # project's already-installed Prettier on the workspace config so a
+          # mechanical package bump does not produce a style-only red PR.
+          for root in "${INSTALL_ROOTS[@]}"; do
+            manager="${root%%:*}"
+            project_dir="${root#*:}"
+            workspace_file="$project_dir/pnpm-workspace.yaml"
+            prettier="$project_dir/node_modules/.bin/prettier"
+            if [ "$manager" = "pnpm" ] && [ -f "$workspace_file" ] && [ -x "$prettier" ]; then
+              echo "Formatting generated workspace config with $prettier"
+              "$prettier" --write "$workspace_file"
+            fi
           done
 
       - name: Open or update the pull request
@@ -192,6 +274,19 @@ jobs:
           if [ -z "$(git status --porcelain)" ]; then
             echo "Nothing changed after install — already current in the lockfile. Skipping."
             exit 0
+          fi
+
+          # Capture the lease before inspecting commits: a repair arriving
+          # during inspection must cause the eventual push to fail safely.
+          remote_oid="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
+          open_pr="$(gh pr list --repo "bitbaum/$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$open_pr" ]; then
+            gh api "repos/bitbaum/$REPO/pulls/$open_pr/commits" --paginate --slurp \
+              | jq 'add' > "$RUNNER_TEMP/currency-commits.json"
+            if ! node "$RUNNER_TEMP/fleet-currency-tooling/scripts/ci/currency-branch-policy.mjs" < "$RUNNER_TEMP/currency-commits.json"; then
+              echo "::warning::Preserving repairs on bitbaum/$REPO PR #$open_pr; refresh after this PR merges."
+              exit 0
+            fi
           fi
 
           git config user.name  "fleet-reconciler"
@@ -232,7 +327,6 @@ jobs:
           # push HEAD to the explicit remote ref. A lease tied to the live
           # remote SHA protects concurrent writers without requiring a local
           # branch named fleet/internal-currency.
-          remote_oid="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
           # pnpm install above produced the package-manager lockfile. Skip
           # the workstation-only Husky pre-push preview here: target CI runs
           # the required checks on this PR, and Loki's mtime guard falsely

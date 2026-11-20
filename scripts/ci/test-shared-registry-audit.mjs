@@ -17,6 +17,8 @@ import {
   installFor, specifiersFor, buildPackagesJson, publishedNpmVersions,
   unreleasable, repoSlug,
 } from "./shared-registry-audit.mjs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 let pass = 0, fail = 0;
 const ok = (m) => { pass++; console.log(`  ✓ ${m}`); };
@@ -27,6 +29,23 @@ const eq = (got, want, m) => {
 };
 
 console.log("test-shared-registry-audit");
+
+// Install instructions are generated. Curated package descriptions must link
+// to the producer instead of copying commands that become stale on release.
+{
+  const packages = JSON.parse(
+    readFileSync(join(process.cwd(), "registers/packages.json"), "utf8"),
+  ).packages;
+  const shared = readFileSync(join(process.cwd(), "SHARED.md"), "utf8");
+  for (const { slug } of packages) {
+    const row = shared.split("\n").find((line) => line.startsWith(`| [\`${slug}\`]`));
+    const install = row?.split("|")[2] ?? "";
+    if (install.includes("(registers/packages.json)") && !install.includes("pnpm add"))
+      ok(`${slug} install guidance points to the generated release record`);
+    else
+      bad(`${slug} install guidance must link to the generated release record`);
+  }
+}
 
 // ── unreleasable: an npm package with no tag-driven release ──────────────────
 {

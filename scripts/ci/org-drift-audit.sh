@@ -146,7 +146,35 @@ in_baseline() {
   return 1
 }
 
-# gh_list_repos — list repos in the org
+# gh_read <gh arguments...> — a bounded retry for an idempotent GitHub read
+#
+# Secondary API limits arrive as HTTP 403, but ordinary permission 403s are
+# permanent. Retry only recognized transient responses and preserve the final
+# diagnostic so the caller can distinguish unavailable evidence from absence.
+GH_READ_FAILURE=''
+gh_read() {
+  local output status attempt
+  for attempt in 1 2 3; do
+    if output="$(gh "$@" 2>&1)"; then
+      GH_READ_FAILURE=''
+      printf '%s' "$output"
+      return 0
+    else
+      status=$?
+    fi
+    GH_READ_FAILURE="$output"
+    [[ "$output" == *'(HTTP 404)'* ]] && return 4
+    if [[ "$output" =~ HTTP\ (429|5[0-9][0-9]) || "$output" =~ (secondary\ rate\ limit|rate\ limit\ exceeded|abuse\ detection|temporarily\ rate\ limited|timed\ out|ECONNRESET) ]]; then
+      [ "$attempt" -lt 3 ] || return "$status"
+      sleep "$((attempt * 10))"
+      continue
+    fi
+    return "$status"
+  done
+  return 1
+}
+
+# gh_list_repos — list names, visibility and default branches in one query
 #
 # `--no-archived` is load-bearing, not tidiness. Archiving is how this fleet
 # retires a repo, and six of the seven org sweeps already skip archived ones —
@@ -157,21 +185,58 @@ in_baseline() {
 # scaffolds appeared in two days, and a sweep whose findings are mostly noise
 # gets muted along with everything true inside it.
 gh_list_repos() {
-  gh repo list "$ORG" --limit 1000 --no-archived --json name --jq '.[].name' 2>/dev/null || {
-    echo "gh repo list failed" >&2
+  local rows
+  rows="$(gh_read repo list "$ORG" --limit 1000 --no-archived --json name,isPrivate,defaultBranchRef --jq '.[] | [.name, (.defaultBranchRef.name // ""), (.isPrivate | tostring)] | @tsv')" || {
+    echo "gh repo list failed: $GH_READ_FAILURE" >&2
     return 1
   }
+  [ -n "$rows" ] || { echo "gh repo list returned no repositories" >&2; return 1; }
+  printf '%s\n' "$rows"
 }
 
 # gh_default_branch <repo> — get default branch name
 gh_default_branch() {
-  gh api "repos/$ORG/$1" --jq '.default_branch' 2>/dev/null || echo "main"
+  local branch
+  branch="$(gh_read api "repos/$ORG/$1" --jq '.default_branch')" || return 2
+  [[ -n "$branch" && "$branch" != null ]] || return 2
+  printf '%s\n' "$branch"
 }
 
 # gh_check_file <repo> <path> <branch> — fetch and check one file
 gh_check_file() {
   local repo="$1" path="$2" branch="$3"
-  gh api "repos/$ORG/$repo/contents/$path?ref=$branch" --jq '.content' 2>/dev/null | base64 -d 2>/dev/null || true
+  local private="${4:-true}" content response status body encoded_branch encoded_path response_file
+  GH_READ_FAILURE=''
+  if [[ "$private" == false ]]; then
+    encoded_branch="${branch//\//%2F}"
+    encoded_path="${path// /%20}"
+    response="$(curl --fail --silent --show-error --location --retry 3 --retry-delay 1 --max-time 20 \
+      --write-out $'\n%{http_code}' "https://raw.githubusercontent.com/$ORG/$repo/$encoded_branch/$encoded_path" 2>/dev/null)" || status=$?
+    status="${status:-0}"
+    local http_code="${response##*$'\n'}"
+    body="${response%$'\n'*}"
+    [[ "$http_code" == 404 ]] && return 4
+    [[ "$status" == 0 && "$http_code" == 200 ]] || return 2
+    printf '%s' "$body"
+    return 0
+  fi
+  # Do not put gh_read in command substitution: that runs in a subshell, so
+  # GH_READ_FAILURE (the diagnostic for a permission, quota, or transport
+  # failure) disappears exactly when the caller needs it. Redirecting to a
+  # temporary file keeps the retry helper in this shell and preserves the
+  # fail-closed distinction between absent docs and unreadable evidence.
+  response_file="$(mktemp)"
+  if gh_read api "repos/$ORG/$repo/contents/$path?ref=$branch" --jq '.content' > "$response_file"; then
+    content="$(cat "$response_file")"
+    rm -f "$response_file"
+    :
+  else
+    status=$?
+    rm -f "$response_file"
+    [[ "$status" == 4 ]] && return 4
+    return 2
+  fi
+  printf '%s' "$content" | base64 -d 2>/dev/null
 }
 
 # repo_ref <dir> — audit the shared default branch, not a local feature branch
@@ -183,11 +248,17 @@ repo_ref() {
 
 # fetch_apps_conf — retrieve the current apps.conf from loki
 fetch_apps_conf() {
-  if ! command -v gh >/dev/null 2>&1; then
-    echo "# apps.conf unavailable: gh not found" >&2
+  if ! command -v curl >/dev/null 2>&1; then
+    echo "# apps.conf unavailable: curl not found" >&2
     return 1
   fi
-  gh api repos/bitbaum/loki/contents/scripts/hetzner/apps.conf --jq '.content' 2>/dev/null | base64 -d 2>/dev/null || {
+  # This public source is read by every Fleet CI run. Pulling its raw bytes
+  # avoids consuming GitHub's secondary API quota alongside the 61-repo
+  # currency census; retries are bounded and the caller still fails closed.
+  curl --fail --silent --show-error --location \
+    --retry 3 --retry-all-errors --retry-delay 1 --retry-max-time 30 \
+    --connect-timeout 10 --max-time 30 \
+    https://raw.githubusercontent.com/bitbaum/loki/main/scripts/hetzner/apps.conf || {
     echo "# apps.conf unavailable: fetch failed" >&2
     return 1
   }
@@ -233,11 +304,28 @@ PATTERN="$( { forbidden_patterns; retired_patterns; } | paste -sd'|' - )"
 new_hits=(); seen_keys=(); scanned_repos=()
 declare -A doors=()
 
+# The local pre-push helper may run outside any Fleet checkout. That is an
+# explicit skip, not a remote coverage claim, and must need no network.
+if [[ "$USE_LOCAL" == 1 ]]; then
+  local_root="${DEV_ROOT:-$HOME/dev}"
+  local_checkout=false
+  for gitdir in "$local_root"/*/.git; do
+    if [[ -d "$gitdir" ]]; then local_checkout=true; break; fi
+  done
+  if [[ "$local_checkout" == false ]]; then
+    echo "⊘ org-drift audit SKIPPED — no fleet checkout under $local_root."
+    exit 0
+  fi
+fi
+
 # Fetch apps.conf and parse door mappings
 if APPS_CONF="$(fetch_apps_conf)"; then
   while IFS='|' read -r domain repo; do
     doors["$domain"]="$repo"
   done < <(echo "$APPS_CONF" | parse_apps_conf_doors)
+else
+  echo "Org drift evidence incomplete: canonical door register unavailable." >&2
+  exit 2
 fi
 
 # Scan via GitHub API (default) or local checkouts (USE_LOCAL=1)
@@ -294,18 +382,43 @@ else
     exit 2
   fi
 
-  mapfile -t repos < <(gh_list_repos)
-  for repo in "${repos[@]}"; do
+  if ! repo_list="$(gh_list_repos)"; then
+    echo "Org drift evidence incomplete: repository census unavailable." >&2
+    exit 2
+  fi
+  mapfile -t repo_rows <<< "$repo_list"
+  for row in "${repo_rows[@]}"; do
+    IFS=$'\t' read -r repo branch private <<< "$row"
     [ -n "$repo" ] || continue
     scanned_repos+=("$repo")
-    branch="$(gh_default_branch "$repo")"
+    if [[ -z "$branch" || "$branch" == null || ( "$private" != true && "$private" != false ) ]]; then
+      echo "Org drift evidence incomplete: default branch unavailable for $repo." >&2
+      exit 2
+    fi
     
     # Root agent files, plus the two docs that have repeatedly restated a
     # retired auth rule after the root files were fixed. A scan that only
     # reads AGENTS.md misses the page AGENTS.md tells the agent to open next.
     for file in README.md CLAUDE.md AGENTS.md .claude/CLAUDE.md docs/UNIFIED_AUTH.md docs/SHARED_CONTEXT.md; do
-      content="$(gh_check_file "$repo" "$file" "$branch")"
-      [ -n "$content" ] || continue
+      # Keep gh_check_file in this shell so its original private-read failure
+      # survives for the fail-closed diagnostic below. Command substitution
+      # would run it in a subshell and erase GH_READ_FAILURE.
+      doc_file="$(mktemp)"
+      if gh_check_file "$repo" "$file" "$branch" "$private" > "$doc_file"; then
+        content="$(cat "$doc_file")"
+        rm -f "$doc_file"
+        [ -n "$content" ] || continue
+      else
+        status=$?
+        rm -f "$doc_file"
+        if [[ "$status" == 4 ]]; then continue; fi
+        detail="${GH_READ_FAILURE:-raw source unavailable}"
+        detail="${detail//$'\n'/ }"
+        detail="${detail//$'\r'/ }"
+        detail="$(printf '%s' "$detail" | sed -E 's/(gho|ghp|github_pat)_[A-Za-z0-9_]+/[redacted]/g' | cut -c1-300)"
+        echo "Org drift evidence incomplete: $repo/$file could not be read ($detail)." >&2
+        exit 2
+      fi
       
       path="$file"
       is_exempt_path "$path" && continue

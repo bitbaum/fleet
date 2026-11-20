@@ -27,6 +27,8 @@
 #
 # Every repo-specific value is an env var (GH_REPO, BASE_BRANCH, CI_WORKFLOW,
 # REARM_WORKFLOWS, MAX_RUN_ATTEMPTS), so there is nothing left to fork over.
+# A repository may additionally set REARM_IF_FILES and REARM_IF_WORKFLOWS to
+# dispatch an automation only when the merged PR changes one of its inputs.
 #
 # WHY THIS EXISTS
 # ---------------
@@ -80,6 +82,8 @@ REPO="${GH_REPO:?GH_REPO must be set}"
 BASE_BRANCH="${BASE_BRANCH:-main}"
 CI_WORKFLOW="${CI_WORKFLOW:-ci.yml}"
 REARM_WORKFLOWS="${REARM_WORKFLOWS:-$CI_WORKFLOW}"
+REARM_IF_FILES="${REARM_IF_FILES:-}"
+REARM_IF_WORKFLOWS="${REARM_IF_WORKFLOWS:-}"
 
 # Workflow that ships the base branch, e.g. deploy.yml. EMPTY DISABLES IT, and
 # empty is the default: a repo that does not set this behaves exactly as before,
@@ -477,7 +481,7 @@ if [ -n "$DEPLOY_WORKFLOW" ] && [ -n "${base_ci:-}" ] && [ -z "${base_red_jobs}"
 fi
 
 prs_json=$(gh pr list --repo "$REPO" --state open --base "$BASE_BRANCH" --limit 50 \
-  --json number,title,isDraft,mergeable,mergeStateStatus,labels,statusCheckRollup,createdAt)
+  --json number,title,isDraft,mergeable,mergeStateStatus,labels,statusCheckRollup,createdAt,headRefOid)
 
 count=$(printf '%s' "$prs_json" | jq 'length')
 if [ "$count" -eq 0 ]; then
@@ -486,6 +490,7 @@ if [ "$count" -eq 0 ]; then
 fi
 
 merged_any=0
+conditional_rearm_workflows=""
 
 # OLDEST FIRST. `gh pr list` returns newest-first, and this loop merges the
 # first eligible PR and stops — so the newest green PR wins every sweep and an
@@ -769,6 +774,20 @@ for number in $(printf '%s' "$prs_json" | jq -r 'sort_by(.number) | .[].number')
     fi
   fi
 
+  # Shared artifacts roll out to the canary first. Missing evidence holds,
+  # including network/API failures; never turn an unreadable result into approval.
+  rollout_rc=0
+  if [ -n "${PACKAGE_ROLLOUT_CMD:-}" ]; then
+    rollout_out=$(${PACKAGE_ROLLOUT_CMD} "$REPO" "$number" 2>&1) || rollout_rc=$?
+  else
+    rollout_out=$(node "$SWEEP_DIR/package-rollout-gate.mjs" "$REPO" "$number" 2>&1) || rollout_rc=$?
+  fi
+  if [ "$rollout_rc" != "0" ]; then
+    echo "[auto-merge] #${number} held by shared-package rollout gate (exit ${rollout_rc})"
+    printf '%s\n' "$rollout_out"
+    continue
+  fi
+
   # Mergeability is computed lazily by GitHub and is invalidated every time the
   # base branch moves — so right after a merge (exactly when this workflow runs)
   # every PR reports UNKNOWN. Poll until GitHub has an answer instead of
@@ -809,7 +828,13 @@ for number in $(printf '%s' "$prs_json" | jq -r 'sort_by(.number) | .[].number')
   # same reason only one PR is merged per sweep.
   if [ "$state" = "BEHIND" ]; then
     echo "[auto-merge] #${number} is behind ${BASE_BRANCH} — updating it before merging: ${title}"
-    if gh api -X PUT "repos/${REPO}/pulls/${number}/update-branch" --silent 2>/dev/null; then
+    # Updating the PR head is a write, just like merging. A GITHUB_TOKEN update
+    # produces a pull_request run that GitHub marks action_required without
+    # creating jobs; the checks the sweep is waiting for never start. Use the
+    # owner-scoped token when available so the refreshed head gets real CI.
+    if [ -z "${MERGE_TOKEN:-}" ]; then
+      echo "[auto-merge] #${number} needs the shared write token to refresh its branch and start CI — leaving it untouched" >&2
+    elif GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/${REPO}/pulls/${number}/update-branch" --silent 2>/dev/null; then
       echo "[auto-merge] #${number} updated; its checks now run against current ${BASE_BRANCH}"
     else
       echo "[auto-merge] #${number} update-branch failed — leaving for the next sweep" >&2
@@ -834,6 +859,37 @@ INNER_EOF
       echo "[auto-merge] #${number} skip: ${BASE_BRANCH} is red on [${uncovered%; }] and this PR does not prove those green — ${title}"
       continue
     fi
+    # GREEN ON A STALE BASE PROVES NOTHING ABOUT THE RED ONE. A PR's checks run
+    # on the merge result GitHub computed when the PR's CI was triggered. With
+    # no "require up to date" rule that state is never BEHIND, so a PR whose
+    # last CI predates the commit that turned the base red still shows
+    # verify=SUCCESS, and the carve-out read that as a repair. bitbaum/solon,
+    # 2026-11-10: #491 turned main red at 10:16 UTC and the sweep then merged
+    # seven unrelated PRs onto it as "repairs" (#493-#497, #500, #501), each
+    # green on a base without #491, while every deploy stayed blocked.
+    # So the PR's newest CI run must have been created AFTER the current base
+    # tip was committed. (A run's pull_requests[].base.sha is the base as it is
+    # NOW, not as it was then, so it cannot answer this; the times can.) If it
+    # was not, refresh the branch so its CI runs on the red base, and judge it
+    # on a later sweep.
+    head_oid=$(printf '%s' "$pr" | jq -r '.headRefOid // empty')
+    base_time=$(gh api "repos/${REPO}/commits/${base_sha}" --jq '.commit.committer.date' 2>/dev/null || true)
+    proven_at=""
+    if [ -n "$head_oid" ]; then
+      proven_at=$(gh api "repos/${REPO}/actions/runs?head_sha=${head_oid}&event=pull_request&per_page=20" \
+        --jq "[.workflow_runs[] | select(.path | endswith(\"/${CI_WORKFLOW}\"))] | sort_by(.created_at) | last | (.created_at // empty)" 2>/dev/null || true)
+    fi
+    if [ -z "$base_time" ] || [ -z "$proven_at" ] || [[ ! "$proven_at" > "$base_time" ]]; then
+      echo "[auto-merge] #${number} is green on the failing jobs, but its CI (${proven_at:-unknown}) predates the red ${BASE_BRANCH} ${base_sha:0:8} (${base_time:-unknown}) — refreshing it so its checks run on the red base: ${title}"
+      if [ -z "${MERGE_TOKEN:-}" ]; then
+        echo "[auto-merge] #${number} needs the shared write token to refresh its branch — leaving it untouched" >&2
+      elif GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/${REPO}/pulls/${number}/update-branch" --silent 2>/dev/null; then
+        echo "[auto-merge] #${number} updated; it is judged on the red base on a later sweep"
+      else
+        echo "[auto-merge] #${number} update-branch failed — leaving for the next sweep" >&2
+      fi
+      break
+    fi
     echo "[auto-merge] #${number} is green on every job ${BASE_BRANCH} fails — merging it to repair the base: ${title}" >&2
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       echo "- 🔧 #${number} merged onto a red \`${BASE_BRANCH}\` because it passes every failing job — ${title}" >> "$GITHUB_STEP_SUMMARY"
@@ -841,7 +897,33 @@ INNER_EOF
   fi
 
   echo "[auto-merge] #${number} green and ready — merging: ${title}"
-  if gh pr merge "$number" --repo "$REPO" --squash --delete-branch; then
+  if [ -n "$REARM_IF_FILES" ] && [ -n "$REARM_IF_WORKFLOWS" ]; then
+    changed_files=$(gh api "repos/${REPO}/pulls/${number}/files?per_page=100" \
+      --paginate \
+      --jq '.[].filename' 2>/dev/null || true)
+    for changed_path in $REARM_IF_FILES; do
+      if grep -Fxq "$changed_path" <<<"$changed_files"; then
+        conditional_rearm_workflows="$REARM_IF_WORKFLOWS"
+        break
+      fi
+    done
+  fi
+  # Keep the owner-scoped token out of the sweep's many reads: those belong to
+  # the repository's own GITHUB_TOKEN and its separate API quota. Use the
+  # optional merge token for this one write only. This preserves push-triggered
+  # workflow_run events and permission to merge workflow-file changes.
+  if [ -n "${MERGE_TOKEN:-}" ]; then
+    if merge_result=$(GH_TOKEN="$MERGE_TOKEN" gh pr merge "$number" --repo "$REPO" --squash --delete-branch 2>&1); then
+      merge_status=0
+    else
+      merge_status=$?
+    fi
+    printf '%s\n' "$merge_result"
+  else
+    merge_status=0
+    gh pr merge "$number" --repo "$REPO" --squash --delete-branch || merge_status=$?
+  fi
+  if [ "$merge_status" -eq 0 ]; then
     merged_any=1
     echo "[auto-merge] #${number} merged"
     # One car per sweep: let CI verify this on the base before the next couples.
@@ -873,7 +955,14 @@ if [ "$merged_any" -eq 1 ]; then
   rearm_poll="${REARM_POLL_SECONDS:-5}"
   # How many times to look: one now, then one per poll across the wait.
   rearm_looks=$(( ${REARM_WAIT_SECONDS:-45} / (rearm_poll > 0 ? rearm_poll : 1) + 1 ))
-  for wf in $REARM_WORKFLOWS; do
+  rearm_workflows="$REARM_WORKFLOWS"
+  for wf in $conditional_rearm_workflows; do
+    case " $rearm_workflows " in
+      *" $wf "*) ;;
+      *) rearm_workflows="$rearm_workflows $wf" ;;
+    esac
+  done
+  for wf in $rearm_workflows; do
     seen=0
     look=0
     while [ -n "$tip" ] && [ "$look" -lt "$rearm_looks" ]; do

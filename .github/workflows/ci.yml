@@ -5,8 +5,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -191,6 +189,19 @@ jobs:
       - name: Declared package repos are created safely, or not at all
         run: node scripts/packages/test-create-package-repos.mjs
 
+      # The same for app and service repos: created empty, with exactly the
+      # visibility the declaration states, or not at all.
+      - name: Declared app repos are created safely, or not at all
+        run: node scripts/repos/test-create-app-repos.mjs
+
+      - name: Package repository settings stay enabled and fail closed
+        run: node scripts/packages/test-reconcile-package-repo-settings.mjs
+
+      # The one-off move of four unscoped packages under @bitbaum: renames
+      # specifiers and dependency keys, never prose, lockfiles or changelogs.
+      - name: The package-scope rename touches specifiers and nothing else
+        run: node scripts/packages/test-rename-package.mjs
+
       # Every package repo is rendered from templates/package, and existing
       # ones are offered its missing files by pull request. So the template's
       # workflows must parse and hold valid shell (they fail far from here
@@ -201,6 +212,34 @@ jobs:
         run: bash scripts/ci/check-workflows.sh templates/package/.github/workflows
       - name: The package template is complete, and the sync only adds what is missing
         run: node scripts/packages/test-sync-package-template.mjs
+
+      - name: Package release staging contract
+        run: node --test scripts/packages/release-staging.test.mjs
+
+      # The wake script holds a dispatch button for every repo in the org; its one
+      # decision is pure and pinned both ways, with a cap.
+      - name: The sweep wake wakes what has work and leaves the rest
+        run: node scripts/ci/test-sweep-wake.mjs
+
+      - name: Authenticated product integration checks
+        run: node --test scripts/test/auth-integration.test.mjs
+
+      - name: Generated PR ownership and workflow admission
+        run: node --test scripts/ci/generated-pr.test.mjs
+
+      - name: Registry publication concurrency and recovery
+        run: node --test scripts/ci/publish-package-registry.test.mjs
+
+      - name: Required app check policy regression tests
+        run: node --test scripts/ci/app-required-checks.test.mjs
+
+      # The daily auth parity check's verdicts: configured-but-missing and
+      # shown-but-broken fail, not-configured-yet does not.
+      - name: Auth parity verdicts
+        run: node --test scripts/ci/auth-parity.test.mjs
+
+      - name: Verified release notifications
+        run: node scripts/packages/test-release-notify.mjs
 
       # This detector reports on repos nobody is watching, so its own failure
       # mode is silence: a clean report from a broken audit is worse than no
@@ -215,6 +254,12 @@ jobs:
       - name: The hosted-Supabase audit still detects, and still stays quiet
         run: bash scripts/ci/test-hosted-supabase-audit.sh
 
+      - name: The Google Fonts audit still detects, and still stays quiet
+        run: bash scripts/ci/test-google-fonts-audit.sh
+
+      - name: The content-site browser smoke still fails on Google Fonts and on errors
+        run: node --test scripts/test/static-browser-smoke.test.mjs
+
       - name: The org-drift audit still detects, and still stays quiet
         run: bash scripts/ci/test-org-drift-audit.sh
 
@@ -228,6 +273,11 @@ jobs:
       # stale copyright, dead same-site links.
       - name: The live-claims audit still detects, and still stays quiet
         run: node scripts/ci/test-live-claims-audit.mjs
+
+      # A package tagged on GitHub but missing from npm (ENEEDAUTH): reported
+      # with the npm Trusted Publisher fix, quiet while a release is publishing.
+      - name: The npm publish-lag audit still detects, and still stays quiet
+        run: node scripts/ci/test-npm-publish-lag-audit.mjs
 
       # The judgement is a pure function of (repos, register, allow), so its
       # test needs no network — the fixtures are the shapes that were live on
@@ -279,7 +329,9 @@ jobs:
       # mention is not a row, and that the aliases half the fleet installs
       # under (`npm:`, `github:`) resolve to the package rather than the key.
       - name: The shared-registry audit still detects, and still stays quiet
-        run: node scripts/ci/test-shared-registry-audit.mjs
+        run: |
+          node scripts/ci/test-shared-registry-audit.mjs
+          node --test scripts/ci/package-release-target.test.mjs scripts/ci/shared-manifest-paths.test.mjs
 
       # The identity gate's own sweep runs weekly (product-identity.yml) because
       # it reads the register over the network; its JUDGEMENT is a pure function
@@ -347,31 +399,10 @@ jobs:
       - name: The secret-in-response sweep aggregates honestly
         run: bash scripts/audit/test-secret-in-response-sweep.sh
 
-      # A workflow that COMMITS TO MAIN must re-arm CI, or it stalls the queue.
-      #
-      # A push made with GITHUB_TOKEN triggers no workflows, so main gets no CI
-      # run for that commit and the auto-merge sweep refuses everything with
-      # "main is at <tip> but the newest CI run is for <older>" until a human
-      # dispatches CI by hand — which nothing tells them to do. Hit four times
-      # in two days (readings, then origin proof) before it was named, each
-      # time silently holding every open PR in the repo.
-      #
-      # The sweep already re-arms after its OWN merges for exactly this reason.
-      # The three workflows that commit to main simply never got the same line,
-      # and nothing noticed because each one looks fine in isolation.
-      #
-      # Inline like the other one-invariant gates here. Proven by mutation:
-      # deleting any of the three re-arms turns this red.
-      # Moved out of this file 2026-09-21 and narrowed, after it produced its
-      # first false positive: it keyed on `grep -q 'git push'`, which is
-      # coarser than the invariant its own name states, and demanded that a
-      # workflow pushing a FEATURE branch to ANOTHER repository dispatch
-      # fleet's CI. The gate was not wrong — it indexed more than it was
-      # trusted to cover — and the remedy is the one this file keeps reaching
-      # for: narrow it to the invariant, and put it where fixtures can reach
-      # it, exactly as the verify-contract rules live in verify-predicates.sh.
-      - name: Every workflow that pushes to main re-arms CI
-        run: bash scripts/ci/check-rearm.sh
+      # Generated registry/readings/proof changes use ordinary PRs. A direct
+      # main writer would bypass required checks even if it re-armed CI later.
+      - name: No workflow writes directly to main
+        run: bash scripts/ci/check-rearm.sh --forbid-main-writers
 
       # The narrowing is the change that most needs pinning from both sides: a
       # gate loosened until it stops complaining and a gate that cries wolf end
@@ -390,14 +421,6 @@ jobs:
       - name: The sweep cannot deadlock waiting for CI that will never run
         run: bash scripts/test/auto-merge-sweep-no-base-ci.sh
 
-      # Org-drift guard: a new contradiction in public docs fails the check.
-      # Uses gh CLI to scan bitbaum org repos. The baseline holds existing
-      # violations; new ones cannot land.
-      - name: No new org contradictions
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash scripts/ci/org-drift-audit.sh --check
-
       # Repo metadata (homepages, descriptions) is LIVE GitHub state no PR can
       # change, so it is not judged per PR: it went red on every fleet PR on
       # 2026-10-19 over five repos nobody had touched, including the PR that
@@ -411,7 +434,11 @@ jobs:
       # invariants — is checked here with the fleet's own judges, no network.
       # The app-template job below installs, verifies and signs people in.
       - name: The app starter holds the fleet's contract
-        run: bash scripts/templates/test-app-template.sh
+        run: |
+          node --test scripts/ci/package-composition-audit.test.mjs scripts/ci/package-rollout-gate.test.mjs scripts/ci/runs-for-sha.test.mjs scripts/ci/package-rollout-cli.test.mjs scripts/ci/package-canary-audit.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
+          node --test scripts/test/auth-journey.test.mjs scripts/test/auth-browser.test.mjs scripts/test/auth-totp.test.mjs
+          node --test scripts/ci/release-receipt.test.mjs scripts/ci/verify-live-release-receipt.test.mjs
+          bash scripts/templates/test-app-template.sh
 
       # Drift guard. The fleet is on v7; templates handing out v4 is exactly
       # how this repo fell behind the repos it governs.

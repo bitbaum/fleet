@@ -45,17 +45,24 @@ no() { printf '  ✗ %s\n' "$1"; FAIL=$((FAIL + 1)); }
 run_sweep() {
   local conclusion="$1" failed_steps="${2:-}" attempt="${3:-1}"
   local deploy_wf="${4:-}" deployed_sha="${5:-}" deploy_running="${6:-0}" rearm_seen="${RS_REARM_SEEN:-}" rearm_late="${RS_REARM_LATE:-0}"
+  local rearm_if_files="${RS_REARM_IF_FILES:-}" rearm_if_workflows="${RS_REARM_IF_WORKFLOWS:-}"
   local status_field="${RS_STATUS:-completed}"
   local base_sha="${RS_BASESHA:-basesha000000}"
+  # RS_PRCI_AT: when the PR's newest CI run was created; the base tip landed at 2026-01-01T10:00:00Z.
+  local base_time="2026-01-01T10:00:00Z"
+  local pr_ci_at="${RS_PRCI_AT:-2026-01-01T10:05:00Z}"
   local head_field="${RS_HEADSHA:-$base_sha}"
   local live_url=""
   local branch_field=""
   [ -n "${RS_HEADBRANCH:-}" ] && branch_field=",\"headBranch\":\"$RS_HEADBRANCH\""
   local dir; dir="$(mktemp -d)"
   GH_LOG="$dir/gh-calls.log"
+  TOKEN_LOG="$dir/token-calls.log"
   : > "$GH_LOG"
   printf '%s\n' "${RS_PRS:-[]}" > "$dir/prs.json"
-  printf '%s\n' "${RS_VIEW:-{\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\"}}" > "$dir/view.json"
+  local view_json="${RS_VIEW:-}"
+  [ -n "$view_json" ] || view_json='{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}'
+  printf '%s\n' "$view_json" > "$dir/view.json"
   printf '%b\n' "${RS_REDJOBS:-Some Red Job}" > "$dir/redjobs.txt"
   # RS_AUTHOR "login/type" and RS_BODY shape the pull itself; RS_FILES (one
   # path per line) is what the files endpoint lists.
@@ -98,15 +105,19 @@ DOCS
   # RS_COMPARE: authors of the commits between a run's sha and the tip, as the
   # sweep's --jq would join them. Empty = the compare call fails.
   local compare="${RS_COMPARE:-}"
-  RS_DOCS=""; RS_DOCS_COMMENTS=""; RS_COMPARE=""
-  RS_BASESHA=""; RS_LIVE=""; RS_HEADBRANCH=""
-  RS_STATUS=""; RS_HEADSHA=""; RS_PRS=""; RS_VIEW=""; RS_REDJOBS=""; RS_REARM_SEEN=""; RS_REARM_LATE=""; RS_ASSOC=""; RS_COMMITS=""; RS_REVIEWS=""; RS_PERM=""; RS_AUTHOR=""; RS_BODY=""; RS_FILES=""; RS_TITLE=""
+  local merge_token="${RS_MERGE_TOKEN:-shared-merge-token}"
+  [ "$merge_token" != "__none__" ] || merge_token=""
+  RS_DOCS=""; RS_DOCS_COMMENTS=""; RS_COMPARE=""; RS_MERGE_TOKEN=""
+  RS_BASESHA=""; RS_LIVE=""; RS_HEADBRANCH=""; RS_PRCI_AT=""
+  RS_STATUS=""; RS_HEADSHA=""; RS_PRS=""; RS_VIEW=""; RS_REDJOBS=""; RS_REARM_SEEN=""; RS_REARM_LATE=""; RS_ASSOC=""; RS_COMMITS=""; RS_REVIEWS=""; RS_PERM=""; RS_AUTHOR=""; RS_BODY=""; RS_FILES=""; RS_TITLE=""; RS_REARM_IF_FILES=""; RS_REARM_IF_WORKFLOWS=""
 
   cat > "$dir/gh" <<FAKE
 #!/usr/bin/env bash
 ARGS="\$*"
 echo "\$ARGS" >> "$GH_LOG"
+printf '%s\t%s\n' "\${GH_TOKEN:-}" "\$ARGS" >> "$TOKEN_LOG"
 case "\$ARGS" in
+  *"/commits/"*"committer.date"*)   echo "$base_time" ;;
   *"/commits/"*)                    echo "$base_sha" ;;
   # Deploy-reconciler queries, matched BEFORE the generic CI one — ordering is
   # the only thing separating them, since all three start with "run list".
@@ -119,6 +130,8 @@ case "\$ARGS" in
   "run list"*)                      printf '%s\n' '{"databaseId":42,"status":"$status_field","conclusion":"$conclusion","headSha":"$head_field"$branch_field}' ;;
   *"/actions/runs/"*"/jobs"*)       printf '%s\n' '$failed_steps' ;;
   "run rerun"*)                     echo "rerun dispatched" ;;
+  # The red-base carve-out compares when the PR's CI ran with when the base tip landed.
+  *"/actions/runs?head_sha="*)       echo "$pr_ci_at" ;;
   *"/actions/runs/"*)               printf '%s\n' '$attempt' ;;
   "run view"*)                      cat "$dir/redjobs.txt" ;;
   # The deadlock-name block also calls pr list, with a --jq the real gh would
@@ -134,20 +147,25 @@ case "\$ARGS" in
   "api repos/"*"/pulls/"*"/reviews"*) cat "$dir/reviews.json" ;;
   "api repos/"*"/collaborators/"*"/permission"*) cat "$dir/perm.txt" ;;
   "api repos/"*"/pulls/"*"/files"*)  cat "$dir/files.txt" ;;
+  "api -X PUT"*"update-branch"*)    echo "updated" ;;
   "api repos/"*"/pulls/"*)          cat "$dir/assoc.txt" ;;
   "pr view"*"--json commits"*)      cat "$dir/commits.json" ;;
   "pr view"*)                       cat "$dir/view.json" ;;
   "pr merge"*)                      echo "merged" ;;
-  "api -X PUT"*"update-branch"*)    echo "updated" ;;
   "workflow run"*)                  echo "dispatched" ;;
   *) echo "UNHANDLED gh call: \$ARGS" >&2; exit 1 ;;
 esac
 FAKE
   chmod +x "$dir/gh"
 
+  printf '#!/bin/sh\nexit %s\n' "${RS_ROLLOUT:-0}" > "$dir/rollout"
+  chmod +x "$dir/rollout"
   local out status
   out=$(PATH="$dir:$PATH" GH_REPO=bitbaum/fixture BASE_BRANCH=main \
+        GH_TOKEN=repo-token MERGE_TOKEN="$merge_token" TOKEN_LOG="$TOKEN_LOG" \
         DEPLOY_WORKFLOW="$deploy_wf" LIVE_COMMIT_URL="$live_url" REARM_POLL_SECONDS=0 \
+        REARM_IF_FILES="$rearm_if_files" REARM_IF_WORKFLOWS="$rearm_if_workflows" \
+        PACKAGE_ROLLOUT_CMD="$dir/rollout" \
         DOCS_TRUTH_CMD="$dir/docs-truth" \
         bash "$SWEEP" 2>&1)
   status=$?
@@ -166,6 +184,14 @@ FAKE
 reruns() { grep -c '^run rerun' "$GH_LOG" 2>/dev/null; }
 
 echo "auto-merge sweep — base branch guard"
+
+# Fleet calls the script directly rather than through the reusable workflow.
+# Its production caller must supply the write identity the script requires.
+if grep -Fq 'MERGE_TOKEN: ${{ secrets.FLEET_PAT }}' "$HERE/../../.github/workflows/auto-merge.yml"; then
+  ok 'Fleet production caller supplies the shared write token'
+else
+  no 'Fleet production caller supplies the shared write token'
+fi
 
 # 1. A cancelled base run is NOT a verdict about the code. Treating it as one
 #    strands the queue, and only a merge can produce a new base run — so the
@@ -351,6 +377,17 @@ echo "auto-merge sweep — coverage ported from orangecat"
 
 merges() { grep -c '^pr merge' "$GH_LOG" 2>/dev/null; }
 rearms() { grep -c '^workflow run ci.yml' "$GH_LOG" 2>/dev/null; }
+package_rearms() { grep -c '^workflow run internal-currency.yml' "$GH_LOG" 2>/dev/null; }
+inventory_rearms() { grep -c '^workflow run shared-inventory.yml' "$GH_LOG" 2>/dev/null; }
+
+# The sweep's caller must re-arm both consumers when the registry changes:
+# GITHUB_TOKEN merges do not emit the push events they normally rely on.
+if grep -Fq 'REARM_IF_FILES: registers/packages.json .github/workflows/internal-currency.yml .github/workflows/shared-inventory.yml .github/workflows/auto-merge.yml' .github/workflows/auto-merge.yml \
+  && grep -Fq 'REARM_IF_WORKFLOWS: internal-currency.yml shared-inventory.yml' .github/workflows/auto-merge.yml; then
+  ok 'registry merge re-arm config includes currency and shared inventory'
+else
+  no 'registry merge re-arm config includes currency and shared inventory'
+fi
 
 # 12. A base run still in progress is not a verdict either way — defer, and do
 #     NOT re-run it (re-running an in-flight run would cancel it).
@@ -413,7 +450,7 @@ pr_fixture() { # <rollup-check-names, comma-separated>
   for name in $1; do
     checks="${checks:+$checks,}{\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"name\":\"$name\"}"
   done
-  printf '[{"number":7,"title":"the fix","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE","labels":[],"createdAt":"2026-01-01T00:00:00Z","statusCheckRollup":[%s]}]' "$checks"
+  printf '[{"number":7,"title":"the fix","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"UNSTABLE","labels":[],"createdAt":"2026-01-01T00:00:00Z","headRefOid":"headsha0001","statusCheckRollup":[%s]}]' "$checks"
 }
 
 #   13e. The tip is ahead of the last run only by that run's own write-back
@@ -442,6 +479,15 @@ if RS_PRS="$(pr_fixture 'Some Red Job,lint')" run_sweep failure 'Run tests' 1; t
     || no 'merges a PR that is green on every job the red base fails'
 fi
 
+# 14b. Green on the failing job, but proven on an OLDER base than the red tip:
+#      that is not a repair, it never saw the breakage (solon 2026-11-10, five
+#      unrelated PRs merged onto a red main). Refresh it instead of merging.
+if RS_PRCI_AT=2026-01-01T09:55:00Z RS_PRS="$(pr_fixture 'Some Red Job,lint')" run_sweep failure 'Run tests' 1; then
+  [ "$(merges)" -eq 0 ] && grep -q 'update-branch' "$GH_LOG" \
+    && ok 'a PR whose CI predates the red tip is refreshed, not merged onto the red base' \
+    || no 'a PR whose CI predates the red tip is refreshed, not merged onto the red base'
+fi
+
 # 15. A PR that never RAN the failing job proves nothing about it. Letting it
 #     through would merge unrelated work onto a broken base — the failure mode
 #     the guard exists for.
@@ -462,10 +508,47 @@ fi
 
 # 17. A green base merges a green PR without ever asking which jobs failed —
 #     the carve-out must be invisible on the happy path.
-if RS_PRS="$(pr_fixture 'lint')" run_sweep success '' 1; then
+if RS_PRS="$(pr_fixture 'lint' | sed 's/mergeStateStatus":"UNSTABLE"/mergeStateStatus":"CLEAN"/')" run_sweep success '' 1; then
   [ "$(merges)" -ge 1 ] \
     && ok 'a green base merges normally, never consulting the carve-out' \
     || no 'a green base merges normally, never consulting the carve-out'
+fi
+
+# The many API reads use the repository's isolated GITHUB_TOKEN quota; branch
+# refreshes and merges use the shared token so GitHub starts the resulting CI.
+if RS_PRS="$(pr_fixture 'lint' | sed 's/mergeStateStatus":"UNSTABLE"/mergeStateStatus":"CLEAN"/')" run_sweep success '' 1; then
+  if awk -F '\t' '$2 ~ /^pr merge/ { if ($1 == "shared-merge-token") merge=1; else bad=1; next } $2 ~ /^api -X PUT .*update-branch/ { if ($1 != "shared-merge-token") bad=1; next } $1 != "repo-token" { bad=1 } END { exit !(merge && !bad) }' "$TOKEN_LOG"; then
+    ok 'uses the repository token for reads and the shared token for branch updates and merge'
+  else
+    no 'uses the repository token for reads and the shared token for branch updates and merge'
+  fi
+fi
+
+# 17a. A refreshed PR head needs a real CI run. GITHUB_TOKEN produces a
+#      pull_request run with action_required and no jobs, so use the shared PAT
+#      for this one write as well as the eventual merge.
+if RS_PRS="$(pr_fixture 'lint' | sed 's/mergeStateStatus":"UNSTABLE"/mergeStateStatus":"BEHIND"/')" \
+   RS_VIEW='{"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND"}' \
+   run_sweep success '' 1; then
+  if awk -F '\t' '$2 ~ /^api -X PUT .*update-branch/ && $1 == "shared-merge-token" { update=1 } END { exit !update }' "$TOKEN_LOG"; then
+    ok 'updates a behind PR with the shared token so its required CI can run'
+  else
+    no 'updates a behind PR with the shared token so its required CI can run'
+  fi
+  [ "$(merges)" -eq 0 ] && ok 'a behind PR still waits for its refreshed checks' \
+    || no 'a behind PR still waits for its refreshed checks'
+fi
+
+# 17b. Without the shared write token, leave a behind branch alone. Updating
+#      it with GITHUB_TOKEN would suppress the required pull_request CI run.
+if RS_PRS="$(pr_fixture 'lint' | sed 's/mergeStateStatus":"UNSTABLE"/mergeStateStatus":"BEHIND"/')" \
+   RS_VIEW='{"mergeable":"MERGEABLE","mergeStateStatus":"BEHIND"}' \
+   RS_MERGE_TOKEN='__none__' run_sweep success '' 1; then
+  if ! grep -q 'api -X PUT .*update-branch' "$GH_LOG"; then
+    ok 'leaves a behind PR untouched when the shared write token is unavailable'
+  else
+    no 'leaves a behind PR untouched when the shared write token is unavailable'
+  fi
 fi
 
 # 18. A PAT merge already triggers CI on push. Dispatching CI on top of that run
@@ -492,6 +575,25 @@ if RS_REARM_LATE=2 RS_REARM_SEEN=basesha000000 RS_PRS="$(pr_fixture 'lint')" run
   [ "$(merges)" -ge 1 ] && [ "$(rearms)" -eq 0 ] \
     && ok 'waits for a push-triggered run GitHub has not listed yet, and does not re-arm' \
     || no 'waits for a push-triggered run GitHub has not listed yet, and does not re-arm'
+fi
+
+# 19c. A GITHUB_TOKEN merge of the package registry suppresses push events, so
+#      explicitly dispatch the reconciler for a PR that changes its input.
+if RS_REARM_IF_FILES='registers/packages.json .github/workflows/internal-currency.yml .github/workflows/shared-inventory.yml .github/workflows/auto-merge.yml' \
+   RS_REARM_IF_WORKFLOWS='internal-currency.yml shared-inventory.yml' RS_FILES=registers/packages.json \
+   RS_PRS="$(pr_fixture 'lint')" run_sweep success '' 1; then
+  [ "$(merges)" -ge 1 ] && [ "$(package_rearms)" -eq 1 ] && [ "$(inventory_rearms)" -eq 1 ] \
+    && ok 're-arms currency and package inventory after a registry-changing merge' \
+    || no 're-arms currency and package inventory after a registry-changing merge'
+fi
+
+# 19d. Ordinary Fleet merges do not need a full 22-repo reconciliation run.
+if RS_REARM_IF_FILES='registers/packages.json .github/workflows/internal-currency.yml .github/workflows/shared-inventory.yml .github/workflows/auto-merge.yml' \
+   RS_REARM_IF_WORKFLOWS='internal-currency.yml shared-inventory.yml' RS_FILES=README.md \
+   RS_PRS="$(pr_fixture 'lint')" run_sweep success '' 1; then
+  [ "$(merges)" -ge 1 ] && [ "$(package_rearms)" -eq 0 ] && [ "$(inventory_rearms)" -eq 0 ] \
+    && ok 'does not re-arm package workflows for unrelated merges' \
+    || no 'does not re-arm package workflows for unrelated merges'
 fi
 
 echo "auto-merge sweep — Dependabot"
@@ -787,6 +889,15 @@ if RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
     && ok 'a PR with clean docs merges as before' \
     || no 'a PR with clean docs merges as before'
 fi
+
+# Shared rollout evidence fails closed, even when the API/checker is unavailable.
+for receipt in 1 2; do
+  if RS_ROLLOUT="$receipt" RS_PRS="$(pr_fixture lint)" run_sweep success '' 1; then
+    [ "$(merges)" -eq 0 ] && grep -q 'held by shared-package rollout gate' <<<"$SWEEP_OUT" \
+      && ok "rollout gate exit $receipt holds a green PR" \
+      || no "rollout gate exit $receipt holds a green PR"
+  fi
+done
 
 # ── Verdict: LAST, so it counts every test above and IS the exit status ──────
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
