@@ -22,7 +22,9 @@ deployment restarts the observation period. Each consumer must still pass all of
 Known first-party packages without a designated canary wait for configuration;
 they do not silently promote. Lock-only pnpm root dependency changes are checked,
 including pinned Git artifacts; npm lockfile v2/v3 direct dependencies are also
-supported. Unsupported lock formats, unavailable API evidence and checker errors
+supported. A pull request's change is measured from its merge base, so a branch
+that forked before the base moved a dependency is not read as reverting it.
+Unsupported lock formats, unavailable API evidence and checker errors
 hold automatic merging. Changed shared artifacts in nested pnpm importers hold automatic promotion
 until workspace-specific canary evidence is supported. Standalone nested dependency manifest changes and nested lockfile updates
 with shared dependencies likewise hold automatic promotion. The gate does not
@@ -62,6 +64,17 @@ downgraded to older tags. `templates/package` supplies `git-release.yml`, which
 tags verified stable versions even before npm bootstrap. The template sync
 offers missing release files to every registered package, not just newly
 extracted packages. Existing files remain owned by their repositories.
+
+## Released but not on npm
+
+`scripts/ci/npm-publish-lag-audit.mjs` runs every three hours
+(`.github/workflows/npm-publish-lag.yml`). A registered npm package whose
+version on `main` is newer than npm's `latest` for more than two hours is a
+finding: it opens or updates one issue in this repository, "npm releases behind
+GitHub", with the npm Trusted Publisher link and the exact values to enter, and
+closes it when npm catches up. That form needs the npm account's own 2FA, so it
+is the one step an agent cannot take; the issue makes it a two-minute task
+instead of a red run in a package's Actions tab that nobody reads.
 
 ## Account lifecycle evidence
 
@@ -164,6 +177,14 @@ Bitbaum with the exact changed registry commit. Scheduled reconciliation remains
 the fallback when a publisher notification fails. Template synchronization adds
 this missing workflow to existing packages through their normal checked PRs.
 
+A version bump merged by pull request is tagged by `git-release.yml` a few
+seconds after CI completes, so the CI-time notice finds no tag and stands
+down, and Publish cannot repeat it (a run started by `GITHUB_TOKEN` chains no
+further). `release-notify-tagged.yml` asks again when the tag workflow
+completes. Its step is `release-notify.yml`'s, held equal by
+`scripts/packages/test-release-notify.mjs`. Until 13 Nov 2026 every ai-kit
+release reached consumers only on the six-hourly schedule.
+
 ## Different integration classes
 
 A package policy may add `additionalCanaries`, each with its own `canary`,
@@ -208,6 +229,18 @@ not have `ci.yml` or `browser-smoke.yml`. Candidate proof must come from that
 workflow on the candidate commit. Other repositories retain package-specific
 requirements, and representative deployment proof is still required.
 
+
+### Content sites
+
+A site with no accounts, database or journeys of its own still needs real
+browser evidence before a shared package reaches it: tokens and faces change
+how it looks. Its `browser-smoke.yml` calls
+`.github/workflows/static-browser-smoke.yml`, which builds the site, serves the
+production build, draws each listed path in Chromium at 320, 390 and 1280px
+(`scripts/test/static-browser-smoke.mjs`) and fails on an error status or any
+request to Google Fonts. Overflow is reported as a warning. Screenshots are
+kept as the `browser-smoke` artifact. Canary artifacts and deployment proof
+are still required.
 
 ### Browser jobs inside combined consumer CI
 

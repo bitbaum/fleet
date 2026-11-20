@@ -12,7 +12,17 @@ import {
   hasConsumerSourceChanges,
   lockedNpmDependencies,
   canaryDeploymentEvidence,
+  canaryChecksWithDocsOnlyAncestors,
+  isDocsOnlyChange,
+  deployedCanaryCommit,
 } from "./package-rollout-gate.mjs";
+import { readFileSync } from "node:fs";
+// The name a git spec resolves to is whatever the package register says the
+// repo publishes. Read it, never restate it: ai-forms moved to @bitbaum/ai-forms
+// and a literal here held every register refresh (fleet#513) for five days.
+const registeredName = (repo) =>
+  JSON.parse(readFileSync(new URL("../../registers/packages.json", import.meta.url), "utf8"))
+    .packages.find((entry) => entry.repo === `https://github.com/${repo}`)?.name;
 const name = "@bitbaum/sitekit",
   now = Date.parse("2026-10-24T12:00:00Z");
 test("only consumer behavior files require browser candidate proof", () => {
@@ -42,7 +52,10 @@ test("only consumer behavior files require browser candidate proof", () => {
 });
 test("aliases cannot escape first-party artifact checks", () => {
   assert.equal(dependencyIdentity("sitekit", "npm:@bitbaum/sitekit@^0.4.2"), name);
-  assert.equal(dependencyIdentity("@fleet/ai-forms", "github:bitbaum/ai-forms#v0.1.3"), "ai-forms");
+  assert.equal(
+    dependencyIdentity("@fleet/ai-forms", "github:bitbaum/ai-forms#v0.1.3"),
+    registeredName("bitbaum/ai-forms"),
+  );
   assert.deepEqual(lockedDependencies({ dependencies: { sitekit: "npm:@bitbaum/sitekit@^0.4.2" } },
     "importers:\n  .:\n    dependencies:\n      sitekit:\n        specifier: npm:@bitbaum/sitekit@^0.4.2\n        version: '@bitbaum/sitekit@0.4.2(react@19)'\n"), { [name]: "0.4.2" });
   assert.throws(() => lockedDependencies({ dependencies: { sitekit: "npm:@bitbaum/sitekit@^0.4.2" } }, "importers:\n  .:\n"), /Missing locked artifact/);
@@ -591,4 +604,96 @@ test("multiple named jobs reuse the exact run and reject a missing guard", () =>
     ),
     [],
   );
+});
+
+test("the pull request baseline is its merge base, and an unreadable one holds", async () => {
+  const { pullRequestBaseline } = await import("./package-rollout-gate.mjs");
+  const pr = { base: { sha: "a".repeat(40) }, head: { sha: "b".repeat(40) } };
+  const seen = [];
+  assert.equal(
+    pullRequestBaseline(pr, (base, head) => {
+      seen.push([base, head]);
+      return { merge_base_commit: { sha: "e".repeat(40) } };
+    }),
+    "e".repeat(40),
+  );
+  assert.deepEqual(seen, [["a".repeat(40), "b".repeat(40)]]);
+  for (const reply of [undefined, {}, { merge_base_commit: { sha: "main" } }])
+    assert.throws(() => pullRequestBaseline(pr, () => reply), /merge base/);
+});
+
+test("a docs-only canary tip keeps the checks of the commit before it", () => {
+  const checks = { tip: [], mid: [], base: ["ci.yml", "browser-smoke.yml"] };
+  const files = {
+    "mid..tip": [{ filename: "AGENTS.md" }],
+    "base..mid": [{ filename: "docs/notes.md" }, { filename: "LICENSE" }],
+  };
+  const read = (sha) => checks[sha];
+  const between = (older, newer) => files[`${older}..${newer}`];
+  assert.deepEqual(
+    canaryChecksWithDocsOnlyAncestors({
+      tip: "tip",
+      requiredChecks: ["ci.yml", "browser-smoke.yml"],
+      checksAt: read,
+      history: ["tip", "mid", "base"],
+      filesBetween: between,
+    }).sort(),
+    ["browser-smoke.yml", "ci.yml"],
+  );
+});
+test("a code change between canary commits stops the walk back", () => {
+  const checks = { tip: [], base: ["ci.yml", "browser-smoke.yml"] };
+  assert.deepEqual(
+    canaryChecksWithDocsOnlyAncestors({
+      tip: "tip",
+      requiredChecks: ["ci.yml", "browser-smoke.yml"],
+      checksAt: (sha) => checks[sha],
+      history: ["tip", "base"],
+      filesBetween: () => [{ filename: "AGENTS.md" }, { filename: "src/a.ts" }],
+    }),
+    [],
+  );
+  assert.equal(isDocsOnlyChange([{ filename: "pnpm-lock.yaml" }]), false);
+  assert.equal(isDocsOnlyChange([]), false);
+  assert.equal(isDocsOnlyChange([{ filename: "README.md" }]), true);
+});
+
+test("a file: dependency on the repo's own package is local source, not an artifact", () => {
+  const manifest = { dependencies: { "@bitbaum/ai-forms": "file:../..", "@bitbaum/sitekit": "^0.4.0" } };
+  const lock = `lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      '@bitbaum/sitekit':
+        specifier: ^0.4.0
+        version: 0.4.2
+`;
+  assert.deepEqual(lockedDependencies(manifest, lock), { "@bitbaum/sitekit": "0.4.2" });
+});
+
+test("the canary is measured at the commit its last successful deploy put live", () => {
+  const tip = "a".repeat(40);
+  const live = "b".repeat(40);
+  const older = "c".repeat(40);
+  const run = (head_sha, status, conclusion) => ({ head_sha, status, conclusion });
+  // A newer commit is still deploying: the live one is measured, not the tip.
+  assert.deepEqual(
+    deployedCanaryCommit({
+      tip,
+      deploys: [run(tip, "in_progress", null), run(live, "completed", "success"), run(older, "completed", "success")],
+    }).commit,
+    live,
+  );
+  // A failed deploy of the tip does not make its commit live.
+  assert.equal(
+    deployedCanaryCommit({ tip, deploys: [run(tip, "completed", "failure"), run(live, "completed", "success")] }).commit,
+    live,
+  );
+  // No successful deploy on record: the tip, and the newest run as the deploy.
+  const none = deployedCanaryCommit({ tip, deploys: [run(tip, "completed", "failure")] });
+  assert.equal(none.commit, tip);
+  assert.equal(none.deploy.conclusion, "failure");
+  assert.equal(deployedCanaryCommit({ tip, deploys: [] }).commit, tip);
 });

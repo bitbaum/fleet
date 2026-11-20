@@ -2,7 +2,16 @@ import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dependencyIdentity } from "./package-rollout-gate.mjs";
+import { measure, overCeiling } from "./experience-audit.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+// Names mid-migration to @bitbaum/*: a plan may still name the old one until its
+// repository is renamed (scripts/packages/rename-package.mjs). Retire an entry
+// when no adopter uses the old name.
+const LEGACY_NAMES = { "bip-kit": "@bitbaum/bip-kit" };
+const sameBlock = (declared, required) =>
+  declared === required ||
+  LEGACY_NAMES[declared] === required ||
+  LEGACY_NAMES[required] === declared;
 export function auditComposition(
   dir,
   baseline = JSON.parse(
@@ -48,7 +57,7 @@ export function auditComposition(
         );
       continue;
     }
-    if (entry.package !== required.package)
+    if (!sameBlock(entry.package, required.package))
       findings.push(
         `${feature}: expected ${required.package}, or document the specific exception`,
       );
@@ -75,7 +84,18 @@ export function auditComposition(
         continue;
       }
       const source = read(binding.file);
-      const importNames = [entry.package, ...installedNames].map((name) =>
+      // `via`: the block reaches the product through another shared package
+      // that wraps it (account mail is mail-kit through accountkit's
+      // createAuthMailer). The wrapper must be installed and imported here.
+      const via = typeof binding.via === "string" ? binding.via : null;
+      const viaNames = via
+        ? Object.entries(deps)
+            .filter(([name, spec]) => dependencyIdentity(name, spec) === via)
+            .map(([name]) => name)
+        : [];
+      if (via && !viaNames.length)
+        findings.push(`${feature}: ${via} (via) is not installed`);
+      const importNames = [entry.package, ...installedNames, ...viaNames].map((name) =>
         name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
       );
       const importsPackage = importNames.some((name) =>
@@ -129,6 +149,11 @@ export function auditComposition(
     findings.push("No checked merge path for shared dependency updates.");
   if (!existsSync(resolve(dir, ".github/workflows/deploy.yml")))
     findings.push("No deployment path for merged shared dependency updates.");
+  // The experience: a product that sets `experience.ceiling` in its plan may
+  // not ship more files that stand where a package owns the behaviour
+  // (bare text fields, its own chrome, composers, comments, article editors).
+  // Without a ceiling it is only reported by experience-audit.mjs.
+  findings.push(...overCeiling(measure(dir).counts, plan));
   return findings;
 }
 if (

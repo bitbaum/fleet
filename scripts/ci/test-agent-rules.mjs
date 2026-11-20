@@ -29,7 +29,7 @@ ok(BEGIN.startsWith('<!-- fleet:rules:begin') && END.includes('fleet:rules:end')
 
 console.log('the shipped block');
 const real = ruleBlock();
-for (const phrase of ['@bitbaum/chatkit', '@bitbaum/searchkit', '@bitbaum/chartkit', '@bitbaum/accountkit', 'auto-merge sweep', 'No model identifier']) {
+for (const phrase of ['@bitbaum/chatkit', '@bitbaum/searchkit', '@bitbaum/chartkit', '@bitbaum/accountkit', 'forge merge check', 'No model identifier']) {
   real.includes(phrase) ? ok(`names ${phrase}`) : no(`names ${phrase}`);
 }
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

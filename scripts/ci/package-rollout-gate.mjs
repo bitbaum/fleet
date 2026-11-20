@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { receiptMatches } from "./release-receipt-contract.mjs";
+import { receiptMatches, workspaceSourceArtifact, workspaceSourcePath } from "./release-receipt-contract.mjs";
+import { everyRunForSha, runsForShaPath } from "./runs-for-sha.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -37,8 +38,18 @@ export function dependencyIdentity(name, spec) {
   }
   return name;
 }
-const shared = (name) =>
-  known.has(name) || name.startsWith("@bitbaum/") || policy.packages[name];
+/**
+ * The one definition of a first-party package. The release receipt
+ * (release-receipt.mjs) attests exactly these, and this gate expects exactly
+ * these: when the two lists differed (limitkit and bip-kit are rollout
+ * packages but not in packages.json), every canary that used them carried a
+ * receipt the gate could never match, and every floor raise held.
+ */
+export const isSharedPackage = (name) =>
+  known.has(name) || name.startsWith("@bitbaum/") || Boolean(policy.packages[name]);
+const shared = isSharedPackage;
+export const isLocalPathSpec = (spec) =>
+  typeof spec === "string" && /^(?:file|link):/.test(spec);
 export function lockedDependencies(manifest, lock, importer = ".") {
   const deps = {
     ...manifest.dependencies,
@@ -58,6 +69,10 @@ export function lockedDependencies(manifest, lock, importer = ".") {
       ),
     )?.[1] ?? "";
   for (const [name, spec] of Object.entries(deps)) {
+    // A path into this repo (an example installing the package it sits in,
+    // `file:../..`) is local source, not a published artifact: there is
+    // nothing to canary, and gating it held a package's own rename PR.
+    if (isLocalPathSpec(spec)) continue;
     const identity = dependencyIdentity(name, spec);
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const version = root.match(
@@ -89,6 +104,7 @@ export function lockedNpmDependencies(manifest, lock, importer = ".") {
   const prefix = importer === "." ? "" : importer.replace(/\/$/, "") + "/";
   const result = {};
   for (const [name, spec] of Object.entries(deps)) {
+    if (isLocalPathSpec(spec)) continue;
     const identity = dependencyIdentity(name, spec);
     const entry =
       lock.packages[`${prefix}node_modules/${name}`] ??
@@ -278,20 +294,29 @@ export function hasConsumerSourceChanges(files, prefix = "") {
     return true;
   });
 }
+// A pnpm lockfile is several MB in the bigger apps. execFileSync's default
+// 1 MB buffer then dies with ENOBUFS, and the contents API's JSON form leaves
+// `content` empty above 1 MB, so either way the gate saw "evidence
+// unavailable" and held every green floor-raise PR in those apps for days.
+const GH_MAX_BUFFER = 256 * 1024 * 1024;
+function gh(args) {
+  return execFileSync("gh", args, {
+    encoding: "utf8",
+    maxBuffer: GH_MAX_BUFFER,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
 function api(path) {
-  return JSON.parse(
-    execFileSync("gh", ["api", path], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }),
-  );
+  return JSON.parse(gh(["api", path]));
 }
 function content(repo, path, ref) {
   try {
-    const result = api(
+    return gh([
+      "api",
       `repos/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`,
-    );
-    return Buffer.from(result.content, "base64").toString();
+      "-H",
+      "Accept: application/vnd.github.raw",
+    ]);
   } catch (error) {
     if (String(error.stderr).includes("404")) return null;
     throw error;
@@ -387,12 +412,58 @@ function canaryDepsAt(repo, ref, config) {
   return workspaceDepsAt(repo, ref, importer);
 }
 function receiptDepsAt(repo, ref, config) {
-  const projects = config.receiptProjects ?? (config.receiptProject ? [config.receiptProject] : null);
-  if (!projects) return canaryDepsAt(repo, ref, config);
+  const projects = config.receiptProjects ?? [
+    config.receiptProject ?? config.canaryImporter ?? ".",
+  ];
   if (!Array.isArray(projects) || projects.length === 0)
     throw new Error(`${repo}: invalid receipt projects`);
-  return Object.assign({}, ...projects.map((project) => workspaceDepsAt(repo, ref, project)));
+  return Object.assign(
+    {},
+    ...projects.map((project) => {
+      const deps =
+        project === "."
+          ? depsAt(repo, ref)
+          : workspaceDepsAt(repo, ref, project);
+      const manifest = JSON.parse(
+        content(
+          repo,
+          project === "." ? "package.json" : `${project}/package.json`,
+          ref,
+        ),
+      );
+      const specs = {
+        ...manifest.dependencies,
+        ...manifest.devDependencies,
+        ...manifest.optionalDependencies,
+      };
+      for (const [name, artifact] of Object.entries(deps)) {
+        if (!shared(name) || !artifact.startsWith("link:")) continue;
+        const spec = Object.entries(specs).find(
+          ([key, value]) => dependencyIdentity(key, value) === name,
+        )?.[1];
+        if (typeof spec !== "string" || !spec.startsWith("workspace:"))
+          throw new Error(
+            `${name}: workspace source requires a workspace dependency`,
+          );
+        const link = artifact.slice(5),
+          path = workspaceSourcePath(project, link);
+        const local = JSON.parse(
+          content(repo, `${path}/package.json`, ref),
+        );
+        deps[name] = workspaceSourceArtifact({
+          repo,
+          commit: ref,
+          importer: project,
+          link,
+          name,
+          local: { ...local, path },
+        });
+      }
+      return deps;
+    }),
+  );
 }
+
 export function successfulWorkflows(runs) {
   const seen = new Set(),
     passed = [];
@@ -439,9 +510,8 @@ export function successfulConsumerChecks(runs, requirements, sha, readJobs) {
   return passed;
 }
 function greenWorkflows(repo, sha) {
-  const runs = api(
-    `repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`,
-  ).workflow_runs;
+  // Every page: a long-lived tip buries its own CI under sweep dispatches.
+  const runs = everyRunForSha((page) => api(runsForShaPath(repo, sha, page)));
   return successfulConsumerChecks(
     runs,
     policy.consumerChecks?.[repo] ?? [],
@@ -458,6 +528,71 @@ function greenWorkflows(repo, sha) {
       return response.jobs;
     },
   );
+}
+/**
+ * Files a canary's own CI skips by `paths-ignore` (docs, Markdown, LICENSE).
+ * A commit that changes only these cannot change what was built, tested or
+ * deployed, so it does not erase the evidence of the commit before it.
+ */
+export function isDocsOnlyChange(files) {
+  return (
+    Array.isArray(files) &&
+    files.length > 0 &&
+    files.every(({ filename }) =>
+      /\.mdx?$/i.test(filename) ||
+      filename.startsWith("docs/") ||
+      /(?:^|\/)(?:LICENSE|CHANGELOG|README)(?:\.[^/]*)?$/i.test(filename) ||
+      filename.startsWith(".vscode/"),
+    )
+  );
+}
+
+/**
+ * Green checks for a canary tip. When the tip is a docs-only commit, its CI
+ * never ran (paths-ignore), and reading checks off the tip alone held every
+ * downstream consumer of every package canaried there until some unrelated
+ * code change landed: kivvi's tip on 2026-11-06 was an AGENTS.md sync, and
+ * the gate held the whole fleet's chatkit 0.23.0 floor raise for four days.
+ * Walk back (at most `limit` commits) through docs-only commits only, and take
+ * a missing check from the nearest ancestor where it is green.
+ */
+export function canaryChecksWithDocsOnlyAncestors({
+  tip,
+  requiredChecks,
+  checksAt,
+  history,
+  filesBetween,
+  limit = 10,
+}) {
+  const checks = new Set(checksAt(tip));
+  let missing = requiredChecks.filter((check) => !checks.has(check));
+  if (!missing.length) return [...checks];
+  const ancestors = (typeof history === "function" ? history() : history)
+    .filter((sha) => sha !== tip)
+    .slice(0, limit);
+  let newer = tip;
+  for (const sha of ancestors) {
+    if (!isDocsOnlyChange(filesBetween(sha, newer))) break;
+    const green = checksAt(sha);
+    for (const check of missing) if (green.includes(check)) checks.add(check);
+    missing = missing.filter((check) => !checks.has(check));
+    if (!missing.length) break;
+    newer = sha;
+  }
+  return [...checks];
+}
+function canaryTipChecks(canary, tip, requiredChecks) {
+  return canaryChecksWithDocsOnlyAncestors({
+    tip,
+    requiredChecks,
+    checksAt: (sha) => greenWorkflows(canary, sha),
+    history: () =>
+      api(`repos/${canary}/commits?sha=${tip}&per_page=11`).map(
+        (commit) => commit.sha,
+      ),
+    filesBetween: (older, newer) =>
+      api(`repos/${canary}/compare/${older}...${newer}`).files ?? [],
+  });
 }
 /** Evidence is specific to the importer and receipt projects. */
 export function canaryEvidenceKey(canary, config, requiredChecks) {
@@ -523,9 +658,82 @@ export async function canaryDeploymentEvidence({
   };
 }
 
+/**
+ * The canary commit the gate measures: the one its last successful deploy put
+ * live, not the branch tip. The question is "does the canary RUN this artifact
+ * and did that commit pass its checks"; the live receipt answers it for the
+ * deployed commit, and still has to match it. Measuring the tip held every
+ * consumer of a busy canary: OrangeCat's receipt names its workspace packages
+ * by commit tarball, so it matched only while the tip itself was live, and its
+ * main moves every few minutes against a fifteen-minute deploy (2026-11-13:
+ * paykit 0.3.0 held bitbaum/loki#1652 through every sweep of the night while
+ * OrangeCat ran it). With no successful deploy on record, the tip is measured.
+ */
+export function deployedCanaryCommit({ tip, deploys }) {
+  const live = (deploys ?? []).find(
+    (run) =>
+      run?.status === "completed" &&
+      run?.conclusion === "success" &&
+      /^[0-9a-f]{40}$/.test(run?.head_sha ?? ""),
+  );
+  return live
+    ? { commit: live.head_sha, deploy: live }
+    : { commit: tip, deploy: deploys?.[0] };
+}
+
+async function readCanaryEvidence(canary, config, requiredChecks) {
+  const branch = api(`repos/${canary}`).default_branch;
+  const tip = api(`repos/${canary}/commits/${branch}`).sha;
+  const { commit, deploy } = deployedCanaryCommit({
+    tip,
+    deploys: api(
+      `repos/${canary}/actions/workflows/${encodeURIComponent(policy.deploymentWorkflows?.[canary] ?? "deploy.yml")}/runs?branch=${branch}&per_page=10`,
+    ).workflow_runs,
+  });
+  return canaryDeploymentEvidence({
+    canary,
+    tip: commit,
+    dependencies: canaryDepsAt(canary, commit, config),
+    receiptDependencies: receiptDepsAt(canary, commit, config),
+    receiptProject: config.receiptProject ?? ".",
+    receiptProjects: config.receiptProjects,
+    deploy,
+    checks: canaryTipChecks(canary, commit, requiredChecks),
+    requiredChecks,
+    receiptUrl: policy.deploymentReceipts?.[canary],
+    lock:
+      content(canary, "pnpm-lock.yaml", commit) ??
+      content(canary, "package-lock.json", commit),
+  });
+}
+
+/**
+ * The commit the pull request's own change is measured from. `pr.base.sha` is
+ * the base branch as GitHub last recorded it, not where the branch forked: a
+ * branch that predates a dependency bump on the base would read as reverting
+ * it, and the gate would hold a PR that never touches a manifest. The merge
+ * base is the parent of exactly the diff a squash merge lands.
+ */
+export function pullRequestBaseline(pr, readCompare) {
+  const compare = readCompare(pr.base.sha, pr.head.sha);
+  const sha = compare?.merge_base_commit?.sha;
+  if (!/^[0-9a-f]{40}$/.test(sha ?? ""))
+    throw new Error("merge base of the pull request is unavailable");
+  return sha;
+}
+
 async function main() {
   const [repo, number] = process.argv.slice(2);
-  const pr = api(`repos/${repo}/pulls/${number}`);
+  const pullRequest = api(`repos/${repo}/pulls/${number}`);
+  const pr = {
+    ...pullRequest,
+    base: {
+      ...pullRequest.base,
+      sha: pullRequestBaseline(pullRequest, (base, head) =>
+        api(`repos/${repo}/compare/${base}...${head}?per_page=1`),
+      ),
+    },
+  };
   // Avoid requiring a Node lockfile from repositories with no root Node manifest.
   const manifest = content(repo, "package.json", pr.head.sha);
   // Package repositories publish artifacts; their downstream application consumers
@@ -580,27 +788,7 @@ async function main() {
           const requiredChecks = config.canaryChecks ?? ["ci.yml", "browser-smoke.yml"];
           const cacheKey = canaryEvidenceKey(canary, config, requiredChecks);
           if (cache.has(cacheKey)) return cache.get(cacheKey);
-          const branch = api(`repos/${canary}`).default_branch;
-          const tip = api(`repos/${canary}/commits/${branch}`).sha;
-          const deploy = api(
-            `repos/${canary}/actions/workflows/deploy.yml/runs?branch=${branch}&per_page=1`,
-          ).workflow_runs[0];
-          const checks = greenWorkflows(canary, tip);
-          const result = await canaryDeploymentEvidence({
-            canary,
-            tip,
-            dependencies: canaryDepsAt(canary, tip, config),
-            receiptDependencies: receiptDepsAt(canary, tip, config),
-            receiptProject: config.receiptProject ?? ".",
-            receiptProjects: config.receiptProjects,
-            deploy,
-            checks,
-            requiredChecks,
-            receiptUrl: policy.deploymentReceipts?.[canary],
-            lock:
-              content(canary, "pnpm-lock.yaml", tip) ??
-              content(canary, "package-lock.json", tip),
-          });
+          const result = await readCanaryEvidence(canary, config, requiredChecks);
           cache.set(cacheKey, result);
           return result;
         },
@@ -685,27 +873,7 @@ async function main() {
         const requiredChecks = config.canaryChecks ?? ["ci.yml", "browser-smoke.yml"];
         const cacheKey = canaryEvidenceKey(canary, config, requiredChecks);
         if (canaryCache.has(cacheKey)) return canaryCache.get(cacheKey);
-        const branch = api(`repos/${canary}`).default_branch;
-        const tip = api(`repos/${canary}/commits/${branch}`).sha;
-        const deploy = api(
-          `repos/${canary}/actions/workflows/deploy.yml/runs?branch=${branch}&per_page=1`,
-        ).workflow_runs[0];
-        const checks = greenWorkflows(canary, tip);
-        const result = await canaryDeploymentEvidence({
-          canary,
-          tip,
-          dependencies: canaryDepsAt(canary, tip, config),
-          receiptDependencies: receiptDepsAt(canary, tip, config),
-          receiptProject: config.receiptProject ?? ".",
-          receiptProjects: config.receiptProjects,
-          deploy,
-          checks,
-          requiredChecks,
-          receiptUrl: policy.deploymentReceipts?.[canary],
-          lock:
-            content(canary, "pnpm-lock.yaml", tip) ??
-            content(canary, "package-lock.json", tip),
-        });
+        const result = await readCanaryEvidence(canary, config, requiredChecks);
         canaryCache.set(cacheKey, result);
         return result;
       },
@@ -736,27 +904,7 @@ async function main() {
         const requiredChecks = config.canaryChecks ?? ["ci.yml", "browser-smoke.yml"];
         const cacheKey = canaryEvidenceKey(canary, config, requiredChecks);
         if (canaryCache.has(cacheKey)) return canaryCache.get(cacheKey);
-        const branch = api(`repos/${canary}`).default_branch;
-        const tip = api(`repos/${canary}/commits/${branch}`).sha;
-        const deploy = api(
-          `repos/${canary}/actions/workflows/deploy.yml/runs?branch=${branch}&per_page=1`,
-        ).workflow_runs[0];
-        const checks = greenWorkflows(canary, tip);
-        const result = await canaryDeploymentEvidence({
-          canary,
-          tip,
-          dependencies: canaryDepsAt(canary, tip, config),
-          receiptDependencies: receiptDepsAt(canary, tip, config),
-          receiptProject: config.receiptProject ?? ".",
-          receiptProjects: config.receiptProjects,
-          deploy,
-          checks,
-          requiredChecks,
-          receiptUrl: policy.deploymentReceipts?.[canary],
-          lock:
-            content(canary, "pnpm-lock.yaml", tip) ??
-            content(canary, "package-lock.json", tip),
-        });
+        const result = await readCanaryEvidence(canary, config, requiredChecks);
         canaryCache.set(cacheKey, result);
         return result;
       },
@@ -786,27 +934,7 @@ async function main() {
       const requiredChecks = config.canaryChecks ?? ["ci.yml", "browser-smoke.yml"];
       const cacheKey = canaryEvidenceKey(canary, config, requiredChecks);
       if (cache.has(cacheKey)) return cache.get(cacheKey);
-      const branch = api(`repos/${canary}`).default_branch;
-      const tip = api(`repos/${canary}/commits/${branch}`).sha;
-      const deploy = api(
-        `repos/${canary}/actions/workflows/deploy.yml/runs?branch=${branch}&per_page=1`,
-      ).workflow_runs[0];
-      const checks = greenWorkflows(canary, tip);
-      const result = await canaryDeploymentEvidence({
-        canary,
-        tip,
-        dependencies: canaryDepsAt(canary, tip, config),
-        receiptDependencies: receiptDepsAt(canary, tip, config),
-        receiptProject: config.receiptProject ?? ".",
-        receiptProjects: config.receiptProjects,
-        deploy,
-        checks,
-        requiredChecks,
-        receiptUrl: policy.deploymentReceipts?.[canary],
-        lock:
-          content(canary, "pnpm-lock.yaml", tip) ??
-          content(canary, "package-lock.json", tip),
-      });
+      const result = await readCanaryEvidence(canary, config, requiredChecks);
       cache.set(cacheKey, result);
       return result;
     },

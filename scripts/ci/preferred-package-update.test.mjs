@@ -198,7 +198,7 @@ test('pnpm Git aliases normalize both codeload and git transport prefixes', asyn
   }
 });
 
-test('actual workflow mutation rejects stale source/declarations and updates optional aliases', async () => {
+test('actual workflow mutation rejects a stale declaration, survives a moved branch and updates optional aliases', async () => {
   const { readFileSync, writeFileSync, mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -216,16 +216,28 @@ test('actual workflow mutation rejects stale source/declarations and updates opt
     writeFileSync(file, original);
     const row = { ...preferredPackageUpdate(input), path: 'package.json', sourceSha: head };
     const run = bump => spawnSync(process.execPath, ['-e', script], { cwd: dir, input: JSON.stringify([bump]), encoding: 'utf8' });
-    let result = run({ ...row, sourceSha: 'c'.repeat(40) });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Source changed since planning/);
-    assert.equal(readFileSync(file, 'utf8'), original);
-    result = run({ ...row, from: '^0.1.0' });
+    // The declaration changed since the plan: refused, whatever the commit.
+    let result = run({ ...row, from: '^0.1.0' });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Stale declaration/);
     assert.equal(readFileSync(file, 'utf8'), original);
     result = run(row);
     assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).optionalDependencies[row.name], row.to);
+    // The branch moved since the plan but the declaration is what was
+    // planned: the bump goes ahead. A busy repository lost the old
+    // whole-commit lease on every run (orangecat, 2026-11-13).
+    writeFileSync(file, original);
+    result = run({ ...row, sourceSha: 'c'.repeat(40) });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /main moved since planning/);
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).optionalDependencies[row.name], row.to);
+    // Already at the target: another run got there first (a release is
+    // announced twice). Nothing to raise, and not a failure (ai-kit 1.30,
+    // 2026-11-15: six bump jobs went red on "Stale declaration" for this).
+    result = run(row);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /already/);
     assert.equal(JSON.parse(readFileSync(file, 'utf8')).optionalDependencies[row.name], row.to);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -242,4 +254,19 @@ test('automatic currency events are not suppressed by the manual dry-run input',
   const { readFileSync } = await import('node:fs');
   const workflow = readFileSync(new URL('../../.github/workflows/internal-currency.yml', import.meta.url), 'utf8');
   assert.match(workflow, /if:\s*\$\{\{\s*needs\.plan\.outputs\.any == 'true' && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.go == true\)\s*\}\}/);
+});
+
+test('an npm consumer of a package that is on npm stays on npm while Git leads the publish', () => {
+  // 2026-11-13: bip-kit's Git release (0.7.1) led npm (0.6.1); `^0.6.1` was
+  // rewritten to github:bitbaum/bip-kit#<sha>, pnpm refused to build it, and
+  // the whole bump failed for eight repositories.
+  const lead = { ...target, name: '@bitbaum/bip-kit', repo: 'https://github.com/bitbaum/bip-kit', version: '0.7.1', npmVersion: '0.6.1' };
+  const consumer = { repo: 'app', path: 'package.json', name: '@bitbaum/bip-kit', from: '^0.6.1', identity: { packageName: '@bitbaum/bip-kit', range: '^0.6.1' }, currentVersion: '0.6.1', target: lead, sourceSha };
+  assert.equal(preferredPackageUpdate(consumer), null, 'npm has nothing newer: wait for the publish');
+  const behind = preferredPackageUpdate({ ...consumer, from: '^0.5.0', identity: { packageName: '@bitbaum/bip-kit', range: '^0.5.0' }, currentVersion: '0.5.0' });
+  assert.equal(behind.to, '^0.6.1', 'npm has something newer: take that, not the Git artifact');
+  assert.equal(behind.source, 'npm');
+  // A consumer already on Git still advances along Git.
+  const onGit = preferredPackageUpdate({ ...consumer, from: `github:bitbaum/bip-kit#${'c'.repeat(40)}`, identity: { packageName: '@bitbaum/bip-kit' } });
+  assert.equal(onGit.to, `github:bitbaum/bip-kit#${sha}`);
 });

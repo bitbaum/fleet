@@ -45,13 +45,13 @@ on:
     # everything else in the org for the same scheduler slot. See
     # deploy-reconciler.yml for why nothing here may DEPEND on this firing;
     # workflow_dispatch is the reliable trigger and the box can tick it.
-    - cron: '41 */6 * * *'
+    - cron: "41 */6 * * *"
   repository_dispatch:
     types: [shared-package-release]
   workflow_dispatch:
     inputs:
       go:
-        description: 'Actually open the pull requests (false = print the plan only).'
+        description: "Actually open the pull requests (false = print the plan only)."
         type: boolean
         default: true
 
@@ -81,7 +81,7 @@ jobs:
       - name: Self-test the reconciler first
         run: |
           node scripts/ci/test-currency-reconciler.mjs
-          node --test scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
+          node --test scripts/ci/currency-branch-policy.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
 
       - name: What is behind?
         id: plan
@@ -180,11 +180,27 @@ jobs:
             const fs = require("node:fs");
             const bumps = JSON.parse(fs.readFileSync(0, "utf8"));
             const head = require("node:child_process").execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-            if (bumps.some(b => b.sourceSha !== head)) throw new Error("Source changed since planning; rerun the census");
+            // The branch moving since the plan is not a reason to stop: the plan
+            // runs once for every repository and the bumps follow three at a
+            // time, so a busy repository (orangecat merges every few minutes)
+            // lost this race on every run and was never bumped (nine of thirty
+            // on 2026-11-13). What must not have changed is the declaration
+            // being raised, and that is checked line by line below
+            // ("Stale declaration"); pnpm then resolves against the tree as it
+            // is now.
+            if (bumps.some(b => b.sourceSha !== head))
+              console.log("main moved since planning; each declaration is checked against the plan");
             for (const b of bumps) {
               const pkg = JSON.parse(fs.readFileSync(b.path, "utf8"));
               for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
                 if (pkg[field]?.[b.name]) {
+                  // Already at the target: another run (a release is announced
+                  // twice, once by CI and once by the tag workflow) or a person
+                  // got there first. Nothing to raise; not a failure.
+                  if (pkg[field][b.name] === b.to) {
+                    console.log(`${b.path}: ${b.name} already ${b.to}`);
+                    continue;
+                  }
                   if (pkg[field][b.name] !== b.from) throw new Error(`Stale declaration: ${b.path}: ${b.name}`);
                   pkg[field][b.name] = b.to;
                 }
@@ -260,6 +276,19 @@ jobs:
             exit 0
           fi
 
+          # Capture the lease before inspecting commits: a repair arriving
+          # during inspection must cause the eventual push to fail safely.
+          remote_oid="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
+          open_pr="$(gh pr list --repo "bitbaum/$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$open_pr" ]; then
+            gh api "repos/bitbaum/$REPO/pulls/$open_pr/commits" --paginate --slurp \
+              | jq 'add' > "$RUNNER_TEMP/currency-commits.json"
+            if ! node "$RUNNER_TEMP/fleet-currency-tooling/scripts/ci/currency-branch-policy.mjs" < "$RUNNER_TEMP/currency-commits.json"; then
+              echo "::warning::Preserving repairs on bitbaum/$REPO PR #$open_pr; refresh after this PR merges."
+              exit 0
+            fi
+          fi
+
           git config user.name  "fleet-reconciler"
           git config user.email "fleet@bitbaum.invalid"
 
@@ -298,7 +327,6 @@ jobs:
           # push HEAD to the explicit remote ref. A lease tied to the live
           # remote SHA protects concurrent writers without requiring a local
           # branch named fleet/internal-currency.
-          remote_oid="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
           # pnpm install above produced the package-manager lockfile. Skip
           # the workstation-only Husky pre-push preview here: target CI runs
           # the required checks on this PR, and Loki's mtime guard falsely

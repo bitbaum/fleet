@@ -1,6 +1,22 @@
 {
   "soakHours": 0,
   "packages": {
+    "@bitbaum/writingkit": {
+      "canary": "bitbaum/orangecat",
+      "candidateChecks": [
+        "ci.yml",
+        "browser-smoke.yml"
+      ],
+      "candidateDependencyChecks": [
+        "ci.yml"
+      ],
+      "canaryChecks": [
+        "ci.yml",
+        "browser-smoke.yml"
+      ],
+      "canaryAdmission": "verified-candidate",
+      "bootstrapPr": 1565
+    },
     "@bitbaum/accountkit": {
       "canary": "bitbaum/biaslens",
       "candidateChecks": [
@@ -297,6 +313,80 @@
         "ci.yml"
       ],
       "canaryAdmission": "verified-candidate"
+    },
+    "@bitbaum/bip-kit": {
+      "canary": "bitbaum/kivvi",
+      "canaryImporter": "apps/web",
+      "receiptProject": "apps/web",
+      "receiptProjects": [
+        "apps/web",
+        "packages/ai"
+      ],
+      "candidateChecks": [
+        "ci.yml",
+        "browser-smoke.yml"
+      ],
+      "canaryChecks": [
+        "ci.yml",
+        "browser-smoke.yml"
+      ],
+      "canaryAdmission": "verified-candidate",
+      "bootstrapPr": 251
+    },
+    "@bitbaum/limitkit": {
+      "canary": "bitbaum/kivvi",
+      "canaryImporter": "apps/web",
+      "receiptProject": "apps/web",
+      "receiptProjects": [
+        "apps/web",
+        "packages/ai"
+      ],
+      "candidateChecks": [
+        "ci.yml",
+        "browser-smoke.yml"
+      ],
+      "canaryChecks": [
+        "ci.yml",
+        "browser-smoke.yml"
+      ],
+      "canaryAdmission": "verified-candidate",
+      "bootstrapPr": 251
+    },
+    "@bitbaum/ai-forms": {
+      "canary": "bitbaum/kivvi",
+      "canaryImporter": "apps/web",
+      "receiptProject": "apps/web",
+      "receiptProjects": [
+        "apps/web",
+        "packages/ai"
+      ],
+      "candidateChecks": [
+        "ci.yml",
+        "browser-smoke.yml"
+      ],
+      "candidateDependencyChecks": [
+        "ci.yml"
+      ],
+      "canaryChecks": [
+        "ci.yml",
+        "browser-smoke.yml"
+      ],
+      "canaryAdmission": "verified-candidate",
+      "bootstrapPr": 251
+    },
+    "@bitbaum/threadkit": {
+      "canary": "bitbaum/substrata",
+      "candidateChecks": [
+        "ci.yml"
+      ],
+      "candidateDependencyChecks": [
+        "ci.yml"
+      ],
+      "canaryChecks": [
+        "ci.yml"
+      ],
+      "canaryAdmission": "verified-candidate",
+      "bootstrapPr": 362
     }
   },
   "blocked": {
@@ -305,10 +395,15 @@
       "git+https://github.com/bitbaum/accountkit.git#9c8d93ade6945615b5204d8eaad5c717078b7e17",
       "https://codeload.github.com/bitbaum/accountkit/tar.gz/ec5654270527757aa0e762f09b5aaabf272389a2",
       "git+https://github.com/bitbaum/accountkit.git#ec5654270527757aa0e762f09b5aaabf272389a2",
-      "0.2.1"
+      "0.2.1",
+      "0.26.0"
     ]
   },
+  "deploymentWorkflows": {
+    "bitbaum/orangecat": "cd.yml"
+  },
   "deploymentReceipts": {
+    "bitbaum/orangecat": "https://orangecat.ch/.well-known/fleet-release.json",
     "bitbaum/biaslens": "https://biaslens.orangecat.ch/.well-known/fleet-release.json",
     "bitbaum/kivvi": "https://kivvi.orangecat.ch/.well-known/fleet-release.json",
     "bitbaum/substrata": "https://substrata.orangecat.ch/.well-known/fleet-release.json",
@@ -328,6 +423,16 @@
     ],
     "bitbaum/petvity": [
       "ci.yml"
+    ],
+    "bitbaum/fleet": [
+      "ci.yml"
+    ],
+    "bitbaum/loki": [
+      "ci.yml#check"
+    ],
+    "bitbaum/aoz-begleitung": [
+      "ci.yml",
+      "ci.yml#E2E Tests"
     ]
   },
   "managedConsumerMirrors": {

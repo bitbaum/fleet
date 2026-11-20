@@ -151,3 +151,93 @@ test("an undocumented exception cannot bypass adoption", () =>
     );
     assert.ok(auditComposition(dir, baseline).length);
   }));
+
+test("a block may bind through the shared package that wraps it (via)", () =>
+  fixture((dir) => {
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        dependencies: {
+          "@bitbaum/sitekit": "^0.4.0",
+          "@bitbaum/mail-kit": "^0.2.0",
+          "@bitbaum/accountkit": "^0.25.0",
+        },
+      }),
+    );
+    const plan = (via) =>
+      JSON.stringify({
+        blocks: {
+          shell: {
+            package: "@bitbaum/sitekit",
+            bindings: [{ file: "shell.tsx", symbols: ["SiteMasthead"] }],
+          },
+          mail: {
+            package: "@bitbaum/mail-kit",
+            bindings: [{ file: "auth.ts", symbols: ["createAuthMailer"], ...(via ? { via } : {}) }],
+          },
+        },
+      });
+    writeFileSync(
+      join(dir, "auth.ts"),
+      "import { createAuthMailer } from '@bitbaum/accountkit/auth/mail'; export const m = createAuthMailer({});",
+    );
+    const mailFindings = (via) => {
+      writeFileSync(join(dir, "package-plan.json"), plan(via));
+      return auditComposition(dir, { ...baseline, mail: { package: "@bitbaum/mail-kit" } }).filter((f) =>
+        f.startsWith("mail:"),
+      );
+    };
+    assert.deepEqual(mailFindings(null), ["mail: auth.ts does not import its declared package"]);
+    assert.deepEqual(mailFindings("@bitbaum/accountkit"), []);
+    assert.deepEqual(mailFindings("@bitbaum/chatkit"), [
+      "mail: @bitbaum/chatkit (via) is not installed",
+      "mail: auth.ts does not import its declared package",
+    ]);
+  }));
+
+test("a product that sets an experience ceiling may not exceed it; one without only reports", () => {
+  fixture((dir) => {
+    writeFileSync(join(dir, "Notes.tsx"), "export const A = () => <textarea />;");
+    const free = auditComposition(dir, baseline);
+    assert.ok(!free.some((f) => /ceiling/.test(f)), free.join("\n"));
+    const plan = JSON.parse(readFileSync(join(dir, "package-plan.json"), "utf8"));
+    plan.experience = { ceiling: {} };
+    writeFileSync(join(dir, "package-plan.json"), JSON.stringify(plan));
+    const held = auditComposition(dir, baseline);
+    assert.ok(held.some((f) => /bareTextareas: 1 above the ceiling of 0/.test(f)), held.join("\n"));
+    plan.experience = { ceiling: { bareTextareas: 1 } };
+    writeFileSync(join(dir, "package-plan.json"), JSON.stringify(plan));
+    assert.deepEqual(auditComposition(dir, baseline), []);
+  });
+});
+test("old and scoped names of a migrating package satisfy each other", () => {
+  for (const [planned, required] of [
+    ["@bitbaum/bip-kit", "bip-kit"],
+    ["bip-kit", "@bitbaum/bip-kit"],
+  ])
+    fixture((dir) => {
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ dependencies: { [planned]: "^0.6.1" } }),
+      );
+      writeFileSync(
+        join(dir, "package-plan.json"),
+        JSON.stringify({
+          blocks: {
+            publishing: {
+              package: planned,
+              bindings: [{ file: "shell.tsx", symbols: ["Shell"] }],
+            },
+          },
+        }),
+      );
+      writeFileSync(
+        join(dir, "shell.tsx"),
+        `import {Shell} from '${planned}/react'; export const Page=()=> <Shell />;`,
+      );
+      assert.deepEqual(
+        auditComposition(dir, { publishing: { package: required } }),
+        [],
+      );
+    });
+});

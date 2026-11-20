@@ -1,5 +1,15 @@
 # For every agent
 
+For the ecosystem map, visual second brain and cross-agent development handoff,
+start with [the continuation record](docs/continuity/ecosystem-second-brain.md)
+and [the proposed experience](docs/ecosystem-second-brain.md). These point to
+the existing producers; they do not replace the registers or project profiles.
+
+For multi-repository work, follow [the repository completion procedure](docs/repository-completion.md):
+keep one application active, close its declared scope with deployment and journey
+evidence, and report the exact remaining work if execution stops. A completed PR
+does not establish that the application's wider audit is complete.
+
 Claude, Codex, Antigravity, Cursor, Grok, Loki, and anything else read
 this file. Do not keep a private copy of these facts. If a fact is not in a
 register, it is not true yet.
@@ -78,6 +88,43 @@ Memory is read from the session's working directory
 (`~/.claude/projects/<slug>/memory/`), so a lesson written in one repo is
 invisible from every other. A fleet-wide lesson written into a project silo is
 lost. That is the same bug as a private copy: put it where the readers are.
+
+## Where the code lives
+
+**Gitea is the primary git remote; GitHub is a mirror** (decided 2026-11-17).
+Gitea, not Forgejo — that choice is settled, do not re-propose it.
+
+- Address: `https://git.orangecat.ch`, org `bitbaum`, every repo mirrored.
+- Box: its own Hetzner server `gitea` in Nürnberg, `188.245.155.231`
+  (ssh `root@`). **Never put git hosting on the Falkenstein app box
+  `bitbaum` (167.233.22.31)** — it is overloaded. A `bitbaum-forge` container
+  there (`/opt/bitbaum-forge`) is a stale 2026-11-17 prototype, not the forge.
+- GitHub flagged the `bitbaum` org in 2026-11: it is invisible to search and
+  anonymous visitors. Name a repo exactly and an authenticated client still
+  reaches it. Gitea exists so that flag cannot stop work or deploys.
+
+- **GitHub Actions has run nothing in bitbaum since 2026-11-15 ~19:52 UTC**
+  (dispatch returns HTTP 500). CI, the auto-merge sweep and every Deploy
+  stopped with it. `gh pr list` (GraphQL) also returns empty for the org —
+  read PRs over REST (`gh api repos/bitbaum/<r>/pulls`).
+- **Deploys now run on Gitea Actions**: `bitbaum/forge-ops` on Gitea, the
+  ONLY repo there with Actions on (the 73 mirrors have it off, so their
+  GitHub workflows never run on the forge). Its deploy reconciler runs every
+  10 min: any `apps.conf` app whose default branch is ahead of the box gets
+  the repo's own `verify`, then loki's unchanged `deploy.sh`. Runner:
+  `gitea-runner` (host mode, capacity 1) on the Nürnberg box. A commit that
+  fails is not retried until a new one lands (`~runner/failed/<app>`).
+  orangecat and loki deploy through their own pipelines and are not covered.
+- **Merges run on Gitea too**: forge-ops' merge bridge (:05/:25/:45) applies
+  the auto-merge sweep's policy, runs the repo's `verify` on GitHub's merge
+  ref, posts the `forge/verify` status and squash-merges one PR per repo per
+  run. Branch protection on orangecat, loki, heidi and causius requires only
+  `forge/verify` now; the previous checks are in forge-ops
+  `protection-backup.json` — restore them if GitHub Actions comes back. A repo
+  without a `verify` script (fleet, bitbaum) cannot be gated and is not merged.
+
+A decision that lives only in a chat is lost to the next session. This one
+was lost twice before it was written here.
 
 ## Producers
 
@@ -259,6 +306,12 @@ same size. Everything on a screen is there because the person came for it.**
 - **Phone first.** 390px wide with no sideways scroll, every target 44px, the
   committing action reachable without scrolling past what the person came for.
 
+Consistency is these rules; beauty is the `bitbaum-design` skill that ships
+in `@bitbaum/design-tokens` (`skills/bitbaum-design`): pick one art direction
+before the code, and screenshot the result with its `look.mjs` (390px and
+1440px, light and dark), score it against its rubric and fix the weakest row
+before anything below.
+
 Before a screen ships, in this order, every time: look at it at 390px; put it
 beside its siblings and compare frame, button variant and row anatomy; read
 every label aloud; count the primary buttons (one); run the repo's design
@@ -269,6 +322,55 @@ Each repo keeps the gates that catch its own instances (OrangeCat:
 `check:choice-rows`, `check:accent-ink`, `check:type-scale`; Loki:
 `scripts/test/choice-rows.ts`, `design:check`). A rule with no gate behind it
 is a rule that gets re-explained.
+
+## The experience belongs to the package
+
+The owner's words, 2026-11-06: "when I say develop some app and it creates a
+field where people are expected to enter something and the field doesn't have a
+microphone or an AI extension, and it creates a navigation, header or footer
+totally different from all the great things we have created … if it is using
+packages and the UI/UX looks different, for the users it is the same as not
+using packages. They are not getting the experience we determined to be great."
+He is right, and the measurement agrees: every product installs the shared
+packages, and the screens people touch are still built per app
+(`scripts/ci/experience-audit.mjs`, numbers in `SHARED.md` → "The experience
+standard").
+
+**A package ships the experience, not only the logic.** Behaviour and the layout
+skeleton — what is on the screen, in what order, at what size, what a tap does,
+what happens when it fails — live in the package's component. The app owns what
+it is called, what it says, what its backend does and how it looks (colour,
+type, radius, through `@bitbaum/design-tokens` and the package's own
+`--ck-*` / `--wk-*` variables). Brand is a theme; behaviour is not one.
+
+The standard, each line already built:
+
+1. **Anywhere a person types words, there is a microphone** (`@bitbaum/chatkit`:
+   `Composer` for a conversation, `DictationField` for any other text box).
+   Long text also offers "improve this" (the same field, `onImprove`).
+2. **Writing an article is `@bitbaum/writingkit/react`**: speak it, improve it,
+   add a photo or a chart, preview, publish, and the page the reader gets.
+3. **A conversation under anything is `CommentThread`** (chatkit): oldest first,
+   the same box with the mic, removable by its author.
+4. **Header, menu, tab bar, footer and the row of actions on an item are
+   sitekit.** An app supplies destinations and labels, never the markup.
+5. **A new product starts at zero**: the app template's `package-plan.json` sets
+   `"experience": { "ceiling": {} }`, and `package-composition.yml` fails a pull
+   request that adds a bare text box, its own header, a composer, a comment list
+   or an article editor of its own.
+
+**Extending the package is the work, not a detour.** When a product needs
+something the component cannot do, add the slot or the prop to the package, with
+its test, release it, and consume the release — in the same session. Writing the
+local version "for now" is how the fleet got thirteen chats and, in November
+2026, two article composers and two comment systems built in one week. If a
+file really must be the exception (a code editor where dictation would corrupt
+the text), its first line says so: `// experience-exempt: <reason>`; the reason
+is the review.
+
+The measured state, what is done and the exact next step are in
+`docs/experience-standard-plan.md`. A session that picks this work up reads it
+first and updates it last.
 
 ## Packages
 
@@ -303,6 +405,25 @@ options" is. Do not add auth, ai-kit, or bip-kit unless the page needs a
 signed-in user, a model, or a public changelog.
 
 A page that types the portfolio is a copy. Generate it, or do not ship it.
+
+**Extract before the second copy.** When a second product needs what another
+product built in-house (Solon's map of places and Substrata's globe are the
+case that set this rule, on 2026-10-30: two renderers of one geography), the
+work is to make it a package, or to extend the package closest to it, and
+adopt it in both. Building the second copy and extracting "later" is how the
+fleet got thirteen chats.
+
+## A gap is a task, not an answer
+
+The owner should never have to read "not supported", "not available" or
+"missing" as the end of a piece of work. Each one is a task with a way
+through: another format or publisher, an official tool whose answers can be
+measured (the federal tax calculator taught Solon rounding no export states),
+a model extended to a case it could not express, a package extended. Do it in
+the same piece of work where it fits, and otherwise record the plan where the
+product's roadmap lives and say which step comes next. This does not lift
+"Nothing made up": a gap is closed with sourced data or left visibly open,
+never filled with a guess.
 
 ## Search
 
@@ -380,10 +501,18 @@ Do not manually merge around a hold. See `docs/package-rollouts.md` for exact
 artifact evidence, observation, blocked versions and recovery. Fix the upstream
 package with a regression test and check the affected consumer journey.
 
-For every pull request, use the Fleet auto-merge sweep as the merge authority.
-Do not use GitHub's direct merge API, its built-in `--auto` merge, or a manual
-merge click: those paths can bypass the sweep's docs, CI-freshness and package
-rollout gates when repository branch protection is absent. A green workflow is
-necessary but is not by itself authorization to merge. If the sweep or a
-required check is unavailable, leave the pull request open and record the
-blocker.
+For every pull request, the forge merge check is the merge authority (commit
+status `forge/verify`, run from bitbaum/forge-ops on Gitea since GitHub Actions
+stopped for the org on 2026-11-15). It verifies the PR on its merge result,
+refuses a PR that adds a timer, a merge sweep or a second check on push (say
+why with `schedule-ok: <reason>` in the PR description if a timer does real
+work), and squash-merges. Open the PR and leave it: do not merge by hand, by
+the merge API or by `gh pr merge --auto`. If the check reports a failure, fix
+the branch; if it cannot run, leave the PR open and record the blocker.
+
+The rule it enforces, and the reason it exists: one check per change, before
+it merges; one deploy per merge; nothing wakes up on a timer to look around.
+The hourly auto-merge sweeps, wake chains and checks-run-twice took GitHub runs
+from ~100 to ~2,100 a day (Aug–Nov 2026) and are removed, not just disabled.
+Still to move into the merge check (they ran inside the sweep): the docs-truth,
+CI-freshness and package-rollout gates.

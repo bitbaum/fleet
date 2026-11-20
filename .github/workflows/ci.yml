@@ -5,8 +5,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -191,8 +189,18 @@ jobs:
       - name: Declared package repos are created safely, or not at all
         run: node scripts/packages/test-create-package-repos.mjs
 
+      # The same for app and service repos: created empty, with exactly the
+      # visibility the declaration states, or not at all.
+      - name: Declared app repos are created safely, or not at all
+        run: node scripts/repos/test-create-app-repos.mjs
+
       - name: Package repository settings stay enabled and fail closed
         run: node scripts/packages/test-reconcile-package-repo-settings.mjs
+
+      # The one-off move of four unscoped packages under @bitbaum: renames
+      # specifiers and dependency keys, never prose, lockfiles or changelogs.
+      - name: The package-scope rename touches specifiers and nothing else
+        run: node scripts/packages/test-rename-package.mjs
 
       # Every package repo is rendered from templates/package, and existing
       # ones are offered its missing files by pull request. So the template's
@@ -204,6 +212,9 @@ jobs:
         run: bash scripts/ci/check-workflows.sh templates/package/.github/workflows
       - name: The package template is complete, and the sync only adds what is missing
         run: node scripts/packages/test-sync-package-template.mjs
+
+      - name: Package release staging contract
+        run: node --test scripts/packages/release-staging.test.mjs
 
       # The wake script holds a dispatch button for every repo in the org; its one
       # decision is pure and pinned both ways, with a cap.
@@ -222,6 +233,11 @@ jobs:
       - name: Required app check policy regression tests
         run: node --test scripts/ci/app-required-checks.test.mjs
 
+      # The daily auth parity check's verdicts: configured-but-missing and
+      # shown-but-broken fail, not-configured-yet does not.
+      - name: Auth parity verdicts
+        run: node --test scripts/ci/auth-parity.test.mjs
+
       - name: Verified release notifications
         run: node scripts/packages/test-release-notify.mjs
 
@@ -238,6 +254,12 @@ jobs:
       - name: The hosted-Supabase audit still detects, and still stays quiet
         run: bash scripts/ci/test-hosted-supabase-audit.sh
 
+      - name: The Google Fonts audit still detects, and still stays quiet
+        run: bash scripts/ci/test-google-fonts-audit.sh
+
+      - name: The content-site browser smoke still fails on Google Fonts and on errors
+        run: node --test scripts/test/static-browser-smoke.test.mjs
+
       - name: The org-drift audit still detects, and still stays quiet
         run: bash scripts/ci/test-org-drift-audit.sh
 
@@ -251,6 +273,11 @@ jobs:
       # stale copyright, dead same-site links.
       - name: The live-claims audit still detects, and still stays quiet
         run: node scripts/ci/test-live-claims-audit.mjs
+
+      # A package tagged on GitHub but missing from npm (ENEEDAUTH): reported
+      # with the npm Trusted Publisher fix, quiet while a release is publishing.
+      - name: The npm publish-lag audit still detects, and still stays quiet
+        run: node scripts/ci/test-npm-publish-lag-audit.mjs
 
       # The judgement is a pure function of (repos, register, allow), so its
       # test needs no network — the fixtures are the shapes that were live on
@@ -408,7 +435,7 @@ jobs:
       # The app-template job below installs, verifies and signs people in.
       - name: The app starter holds the fleet's contract
         run: |
-          node --test scripts/ci/package-composition-audit.test.mjs scripts/ci/package-rollout-gate.test.mjs scripts/ci/package-rollout-cli.test.mjs scripts/ci/package-canary-audit.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
+          node --test scripts/ci/package-composition-audit.test.mjs scripts/ci/package-rollout-gate.test.mjs scripts/ci/runs-for-sha.test.mjs scripts/ci/package-rollout-cli.test.mjs scripts/ci/package-canary-audit.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
           node --test scripts/test/auth-journey.test.mjs scripts/test/auth-browser.test.mjs scripts/test/auth-totp.test.mjs
           node --test scripts/ci/release-receipt.test.mjs scripts/ci/verify-live-release-receipt.test.mjs
           bash scripts/templates/test-app-template.sh
