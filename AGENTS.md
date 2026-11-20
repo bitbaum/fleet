@@ -306,6 +306,12 @@ same size. Everything on a screen is there because the person came for it.**
 - **Phone first.** 390px wide with no sideways scroll, every target 44px, the
   committing action reachable without scrolling past what the person came for.
 
+Consistency is these rules; beauty is the `bitbaum-design` skill that ships
+in `@bitbaum/design-tokens` (`skills/bitbaum-design`): pick one art direction
+before the code, and screenshot the result with its `look.mjs` (390px and
+1440px, light and dark), score it against its rubric and fix the weakest row
+before anything below.
+
 Before a screen ships, in this order, every time: look at it at 390px; put it
 beside its siblings and compare frame, button variant and row anatomy; read
 every label aloud; count the primary buttons (one); run the repo's design
@@ -444,6 +450,14 @@ repair shared auth by forking handlers, tables, mail flows or screens in an
 app. Products keep their own role and tenant policy, legacy identity mapping,
 provider configuration and domain-specific authorization; preserve those at
 the app adapter and prove parity before changing them.
+
+**One password rule, everywhere:** a password is any non-empty string up to 128
+characters (`MIN_PASSWORD_LENGTH`, `MAX_PASSWORD_LENGTH`, and `passwordProblem()`
+from `@bitbaum/accountkit/auth/password`, which is safe in browser and server
+code). Sign-up, reset, change and sign-in in every product use that and nothing
+else: no local minimum, no character classes, no strength meter, no hint text.
+A product that still has its own account code imports the rule from there; it
+never writes its own number. To change the rule, change accountkit and release.
 
 ## Repos you create
 

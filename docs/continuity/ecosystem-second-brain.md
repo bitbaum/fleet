@@ -25,39 +25,72 @@ The mention of WhatsApp was withdrawn. Public investor views must remain a
 separate published projection, not a filter over private memory sent to a
 browser.
 
-The implementation owner for this slice is Codex; check its PR before another
-agent edits the same files. The active application is `bitbaum/loki`, branch
-`feat/knowledge-map`, initial
-implementation commit `36c9bc60`. Read the saved
-[application checkpoint](https://github.com/bitbaum/loki/blob/c3709a8e22f7a2fca6f9dde170c47b9d119fe1cd/docs/handoffs/2026-11-15-knowledge-map.md)
-for changed files, scope, checks and remaining acceptance criteria. Its
-[architecture note](https://github.com/bitbaum/loki/blob/c3709a8e22f7a2fca6f9dde170c47b9d119fe1cd/docs/architecture/knowledge-map.md)
-defines the model, adapters, ownership boundary, exports and package extraction
-condition. The existing Memory page is the first product surface; the earlier
-HTML concept remains historical design material.
+The active application is `bitbaum/loki`, branch `feat/knowledge-map-overview`.
+The owner rejected the deployed first interface: technical packages dominated,
+the page did not explain the projects or next actions, and the research,
+placement rationale and roadmap were not accessible from the product. Earlier
+layout checks did not establish usability. Continue from the
+[redesign checkpoint](https://github.com/bitbaum/loki/blob/4b1ae13dba540b058b4b112caaa05ef12e56dac0/docs/handoffs/2026-11-15-knowledge-map-redesign.md),
+not the original UI acceptance assumptions. Check the active PR before another
+agent edits the same files.
 
-[Map PR #1735](https://github.com/bitbaum/loki/pull/1735) merged as
-`85192684`; PR and merged-main CI passed. The app and bridge built in Deploy
-run `43733398548`, but both the first attempt and one bounded retry stopped at
-the repository-visibility API lookup because its installation quota was
-exhausted, before shipping.
+Initial [map PR #1735](https://github.com/bitbaum/loki/pull/1735) merged as
+`85192684`. Its first deployment attempts hit an installation API quota at the
+receipt visibility lookup. [PR #1737](https://github.com/bitbaum/loki/pull/1737)
+merged as `b1a8ab38`, preferring typed matching event metadata in the existing
+fail-closed resolver. Deploy `43736931756` succeeded. Later main `626290a9`
+deployed successfully in `43746105156`; the original map was checked in a fresh
+browser through the official public demo button, with sandbox identity
+confirmed, at 390px. The owner's private account was not tested.
 
-The active prerequisite is
-[Loki PR #1737](https://github.com/bitbaum/loki/pull/1737), branch
-`fix/receipt-visibility-from-event`, commit `c3709a8e`. It reuses the existing
-visibility resolver and prefers matching, typed GitHub event metadata while
-preserving API fallback and rejection of unknown scope. Focused regression and
-normal push ops gates passed; full verification is running. The saved
-application checkpoint now includes this prerequisite and the resume steps.
-Check the live commit rather than treating the merged map as already deployed.
-No authenticated production journey is claimed; this sandbox has no Loki
-session/private PIN configured.
+The correction connects purpose, canonical ecosystem roles, recorded next
+actions and acceptance, direct project relationships, reusable foundations and
+focused agent briefs. It makes technical components secondary. Two real public
+Thoughts articles explain the research/placement and verification tracks. The
+workspace reads its programme from canonical Loki ROADMAP.md rather than a
+second checklist; the same links/context reach agent exports and facts.
 
-Check the current PR and deployed revision before assuming the feature is live.
-No concurrent orchestration edits are authorized by this record. The outcome
-benchmark and orchestration repairs retain their separate application scope.
+Local real-shell rendering covers both themes, empty/ordinary/500-node states,
+phone and desktop. Interactive checks exercise purpose, next action, project
+navigation/back, search, and private exports. These are synthetic fixture
+checks, not owner acceptance. The first full verify exposed a link test that
+recognized only static routes; it now resolves a real matching article through
+the existing dynamic Thoughts route. [Loki PR #1740](https://github.com/bitbaum/loki/pull/1740)
+contains corrected head `e60ad589`. Its normal push checks passed 640/640 unit
+test files and 130 home/runtime checks. Real-shell render/interaction checks,
+TypeScript, lint, design and docs-truth audits passed. Full `pnpm run verify` also passed on the committed correction, including
+all deployment/operations and mailgate checks. The local source tree is clean.
+
+Publishing is blocked before CI starts: no checks attached to PR #1740. CI
+dispatch through the CLI and direct API returned HTTP 500 (`Failed to run
+workflow dispatch`); dispatching the existing auto-merge workflow also returned
+500. The workflow is active and the branch resolves to the expected head. One
+close/reopen through the connector did not produce CI. The connector accepted
+retrying existing sweep run `43754844782`, which remains queued. This is not a
+merged or deployed correction. Do not manufacture statuses or bypass the fleet
+merge path.
+
+Resume by checking the PR and queued run, then starting existing `ci.yml` for
+`feat/knowledge-map-overview` when workflow dispatch works. Let the fleet sweep
+merge; confirm `/api/health` contains the merged commit. Through the official
+public demo, confirm sandbox identity and exercise the new Memory overview,
+project detail/back, actual project destination, focused brief, both new public
+articles and canonical roadmap at 390/1440. Run the standard ship report with
+the deliberately public demo session; do not mint an owner's session. The old
+interface's successful demo check does not verify this correction. Record the
+merged/deployed revisions and actual screenshots before closing the slice.
+Owner account and acceptance remain unverified.
+
+The execution repairs remain separate work, explicitly listed beside the
+workspace in the canonical roadmap. No runner release, honest-outcome fix,
+repeated-gap stop, undo-cost gate or executed evaluation comparison is delivered
+by the map correction.
 
 ## Programme carried forward
+
+For the subsequent GitHub investigation, evidence and proposed repairs, read
+[the 2026-11-16 delivery incident](../incidents/2026-11-16-github-delivery-stall.md).
+The dispatch blocker persisted on recheck; recommendations are not implemented.
 
 Two workstreams remain in scope:
 
