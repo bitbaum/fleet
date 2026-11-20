@@ -11,6 +11,17 @@ export async function auditCanaries(settings, readEvidence) {
     [entry, ...(entry.additionalCanaries ?? [])].map((representative) => [name, representative]),
   );
   for (const [name, entry] of entries) {
+    // The four packages first published unscoped (ai-forms, bip-kit, limitkit,
+    // threadkit) now also publish as @bitbaum/<name>, and both names have a
+    // policy entry while consumers migrate (docs/package-scope-migration-plan.md).
+    // A canary that moved to the scoped name still executes the same package,
+    // so for a legacy name with a configured scoped twin, either name counts.
+    // Without this, every run since the canaries migrated (2026-11-10) failed
+    // with "does not declare this package" and the audit went unread.
+    const twin = `@bitbaum/${name}`;
+    const accepted = new Set(
+      !name.startsWith("@") && settings.packages?.[twin] ? [name, twin] : [name],
+    );
     if (!/^[\w.-]+\/[\w.-]+$/.test(entry.canary ?? "")) {
       findings.push(`${name}: invalid or absent canary repository`);
       continue;
@@ -41,7 +52,7 @@ export async function auditCanaries(settings, readEvidence) {
     }
     const { manifest, plan, readSource, manifestForSource } = evidence;
     const blocks = Object.values(plan?.blocks ?? {}).filter(
-      (block) => block.package === name && !block.exception,
+      (block) => accepted.has(block.package) && !block.exception,
     );
     const manifestDependencies = {
       ...manifest?.dependencies,
@@ -49,7 +60,7 @@ export async function auditCanaries(settings, readEvidence) {
       ...manifest?.optionalDependencies,
     };
     const declaredAtRoot = Object.entries(manifestDependencies).some(
-      ([dependency, spec]) => dependencyIdentity(dependency, spec) === name,
+      ([dependency, spec]) => accepted.has(dependencyIdentity(dependency, spec)),
     );
     if (declaredAtRoot && !blocks.length) {
       findings.push(`${name}: ${entry.canary} has no declared runtime binding`);
@@ -71,14 +82,14 @@ export async function auditCanaries(settings, readEvidence) {
         };
         const installedNames = Object.entries(dependencies)
           .filter(
-            ([dependency, spec]) => dependencyIdentity(dependency, spec) === name,
+            ([dependency, spec]) => accepted.has(dependencyIdentity(dependency, spec)),
           )
           .map(([dependency]) => dependency);
         if (!installedNames.length) continue;
         declared = true;
         const source = await readSource(binding.file);
         // A comment naming a package is not an import. Test actual import syntax.
-        const importedNames = [name, ...installedNames].some((dependency) => {
+        const importedNames = [...accepted, ...installedNames].some((dependency) => {
           const escaped = dependency.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
           return new RegExp(
             `(?:from\\s*|import\\s*)['"]${escaped}(?:/[^'"]*)?['"]`,
