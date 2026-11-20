@@ -69,15 +69,27 @@ what Solon is for, from Zürich-city vs a neighbouring commune up to countries.
    producing the legal record OrangeCat shows.
 5. **Tax flow** from the activity to the jurisdiction entity's treasury.
 
+## Decided (George, 2026-11-20)
+
+- **Anyone can claim a jurisdiction.** South Ossetia's government may claim
+  South Ossetia; others may claim the same territory under another name
+  (Samachablo, Tskhinvali region). Claims are plural and coexist; Solon never
+  appoints the "real" one. The person paying chooses which claimant gets the
+  money.
+- **So scams are fought with reputation and visibility, not gatekeeping.**
+  The goal: nobody can be fooled without having been shown it. Before money
+  moves, the payer sees who receives it, since when, on what evidence, how
+  many others pay them, what they delivered, and every complaint. Money only
+  ever goes to the claimant the payer picked by name. No default recipient.
+- **Residence is the person's own business, shown plainly.** Someone living in
+  Switzerland may register and pay in Liechtenstein; they still owe
+  Switzerland while they live there. Solon shows both: what they would pay
+  where they are, and what they would pay if they moved across the border.
+  That comparison is what makes the competition real.
+
 ## Open questions (George's calls)
 
-- **Who controls a jurisdiction's entity.** Taxes go to whoever runs it on
-  Solon, so "who may speak for South Ossetia" is the question every tax flow
-  rests on. The places design routes this to the Register organization, which
-  is unbuilt and waits on George's signature.
-- **What the person's residence still claims.** Someone living in Zürich who
-  registers in another jurisdiction may still be taxed by Zürich. The
-  comparison must show that next to the offer, or the person who trusted
-  Solon's pick is the one hurt by it.
+- **The reputation model**: which signals, who can add them, and how a new
+  claimant with no record earns its first payer.
 - **Entity choice on OrangeCat**: a new claim kind for organizations, or a
   group carrying a legal record.
