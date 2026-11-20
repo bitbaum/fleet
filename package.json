@@ -1,0 +1,9 @@
+{
+  "name": "fleet",
+  "private": true,
+  "description": "verify = what CI checks (scripts/ci/verify.sh reads .github/workflows/ci.yml), so the forge merge bridge can gate fleet while GitHub Actions is down",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "verify": "bash scripts/ci/verify.sh"
+  }
+}

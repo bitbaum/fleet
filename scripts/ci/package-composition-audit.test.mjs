@@ -10,10 +10,6 @@ function fixture(run) {
   try {
     mkdirSync(join(dir, ".github"));
     mkdirSync(join(dir, ".github/workflows"));
-    writeFileSync(
-      join(dir, ".github/workflows/auto-merge.yml"),
-      "name: Auto-merge",
-    );
     writeFileSync(join(dir, ".github/workflows/deploy.yml"), "name: Deploy");
     writeFileSync(
       join(dir, ".github/dependabot.yml"),
@@ -21,7 +17,10 @@ function fixture(run) {
     );
     writeFileSync(
       join(dir, "package.json"),
-      JSON.stringify({ dependencies: { "@bitbaum/sitekit": "^0.4.0" } }),
+      JSON.stringify({
+        scripts: { verify: "true" },
+        dependencies: { "@bitbaum/sitekit": "^0.4.0" },
+      }),
     );
     writeFileSync(
       join(dir, "package-plan.json"),
@@ -79,6 +78,7 @@ test("npm and Git aliases bind to the canonical shared package", () =>
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({
+        scripts: { verify: "true" },
         dependencies: {
           "@bitbaum/sitekit": "^0.4.0",
           listkit: "github:bitbaum/listkit#cca70801aacbbf5310c976b0610ca469ba869e97",
@@ -157,6 +157,7 @@ test("a block may bind through the shared package that wraps it (via)", () =>
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({
+        scripts: { verify: "true" },
         dependencies: {
           "@bitbaum/sitekit": "^0.4.0",
           "@bitbaum/mail-kit": "^0.2.0",
@@ -218,7 +219,7 @@ test("old and scoped names of a migrating package satisfy each other", () => {
     fixture((dir) => {
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ dependencies: { [planned]: "^0.6.1" } }),
+        JSON.stringify({ scripts: { verify: "true" }, dependencies: { [planned]: "^0.6.1" } }),
       );
       writeFileSync(
         join(dir, "package-plan.json"),
@@ -241,3 +242,16 @@ test("old and scoped names of a migrating package satisfy each other", () => {
       );
     });
 });
+
+test("a product with no verify script has no checked merge path", () =>
+  fixture((dir) => {
+    // The forge merge check runs the repo's own `verify`; without one a PR
+    // cannot be checked at all (fleet#570 removed the per-repo sweep file).
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ dependencies: { "@bitbaum/sitekit": "^0.4.0" } }),
+    );
+    assert.ok(
+      auditComposition(dir, baseline).some((f) => f.startsWith("No checked merge path")),
+    );
+  }));
