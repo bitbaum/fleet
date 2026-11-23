@@ -14,6 +14,15 @@ Claude, Codex, Antigravity, Cursor, Grok, Loki, and anything else read
 this file. Do not keep a private copy of these facts. If a fact is not in a
 register, it is not true yet.
 
+## Documents go stale — check live, date every fact
+1. A document is a lead, not a fact. For anything that changes — server sizes and locations, IPs, which machine runs what, what is deployed, runner and merge state, where credentials live, model/provider limits — check the live source first (Hetzner console or API, DNS, /api/health, /api/system/*, the forge API, the running service) before deciding or telling the owner.
+2. Every changeable fact in a document carries when and how it was verified: `(verified YYYY-MM-DD via <source>)`. A fact without that is unverified; say so if you rely on it.
+3. Older than 14 days without re-verification = stale. Re-verify before acting on it.
+4. When live and document disagree, the live source wins and you fix the document in the same change, with the new date. Never leave a known-wrong line in place; mark superseded text `SUPERSEDED YYYY-MM-DD` with what replaced it, or delete it.
+5. One place per fact. Do not copy facts between documents; link to the one that holds them. Copies are how drift starts.
+6. Every document starts with `Last verified: YYYY-MM-DD` (whole-document review date). Update it when you review the document, not when you merely touch it.
+7. When you tell the owner something taken from a document, name the document and its date.
+
 ## How docs stay current
 
 A fact has one producer. A doc may point at the producer. A doc may not restate
