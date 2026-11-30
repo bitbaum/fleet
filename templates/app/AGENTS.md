@@ -72,7 +72,9 @@ role:grant` changes it. People may be pseudonymous: never require a real name.
 - Rate limits are limitkit, keyed on the proxy's hop (`lib/limits.ts`). Never
   key on the first `X-Forwarded-For` entry.
 - Every string a reader sees is in `messages/en.json`, `de.json`, `fr.json`;
-  the parity test fails on a missing key. German uses Swiss spelling (ss,
+  `pnpm run check:messages` (`langkit check`, part of `verify`) fails on a
+  missing, extra or empty key, a dropped `{argument}` or `<tag>`, a plural
+  without a form the language needs, or a ß in German. German uses Swiss spelling (ss,
   never ß). Link with `@/i18n/navigation`, never `next/link`.
 - Schema changes: edit `lib/db/schema.ts`, `pnpm run db:generate`, review the
   SQL in the PR. The box applies new migrations forward-only and refuses
