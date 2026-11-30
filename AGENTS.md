@@ -468,6 +468,58 @@ else: no local minimum, no character classes, no strength meter, no hint text.
 A product that still has its own account code imports the rule from there; it
 never writes its own number. To change the rule, change accountkit and release.
 
+## The back office
+
+Every product has one place where the people who run it see what needs them
+and act on it. Written 2026-11-30, after two products had built it apart: evig
+(`/admin`, about 230 pages and routes, staff flag plus section permissions) and
+heidi (`/owner`, three pages and links to JSON). Loki and OrangeCat have none.
+The owner's words that day: "it has to be scalable, reproducible, modular,
+useful, easy to use … we won't have to do double work."
+
+**Who gets in, and how. Four rules.**
+
+1. **Access is a role on the account**, in the app's own `users` table
+   (`@bitbaum/accountkit/auth/roles`: `admin` runs the product, `staff` works in
+   it). Never an email domain: evig admitted `@revamp-it.ch` addresses and the
+   organisation then changed its name. Never an address or an id in code or in
+   an env file: evig still names its super admin in `permissions.ts`, and heidi
+   asked its owner to edit `/opt/heidi/shared/.env` from a phone.
+2. **The first admin is named when the product is deployed**, by whoever
+   deploys it, as the OrangeCat identity of the person it is for. A customer
+   who builds with Loki signs in with OrangeCat and is the admin; they are
+   never sent a setup step. Until Loki does this, a product may offer the
+   fallback heidi has: one button that mails a signed, one-hour link to the
+   configured owner address (`heidi: lib/domain/owner/link.ts`).
+3. **Everybody after the first is invited from inside**, on the People screen:
+   a single-use link, a role, and the name of who invited them. An admin can
+   remove anybody but themselves, and the last admin cannot be removed.
+4. **The way in is in the product.** A signed-in admin or staff member sees
+   «Manage» in the account menu. Nobody finds the back office by being sent a
+   URL. Everybody else gets 404 on its routes.
+
+**What is in it. One shape, in this order.** A product adds screens of its own
+after these; it does not rename or reorder them.
+
+| Screen | What it answers |
+| --- | --- |
+| Overview | What needs me today, then the few numbers that say how it is going |
+| Inbox | What people sent: requests, feedback, reports. Each one can be answered or closed here |
+| People | Who can manage this product; invite and remove |
+| Health | Is it up, which version is live, does mail work, what the model allowance is, recent errors |
+| Money | What came in, which ways to pay are on, what is missing |
+
+Every row leads to an action («Every page leads to an action»): a number
+nobody can act on belongs on a chart page, not here. A screen is never a link
+to JSON.
+
+**Where the code lives.** Roles and invitations in `@bitbaum/accountkit`. The
+frame, the five screens and their data contracts in one package (planned:
+`@bitbaum/adminkit`; not in `registers/packages.json` until it is released).
+heidi is the first adopter because it is small; evig adopts access and frame
+and keeps its own screens. Until the package exists a product builds these
+screens behind the same names, so the move is a change of import.
+
 ## Repos you create
 
 The fleet creates repos automatically now — Loki provisions one per
