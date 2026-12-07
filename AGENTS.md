@@ -434,6 +434,36 @@ product's roadmap lives and say which step comes next. This does not lift
 "Nothing made up": a gap is closed with sourced data or left visibly open,
 never filled with a guess.
 
+## We improve as we work
+
+The owner's standing direction (2026-12-07): recursive self-improvement of
+everything we build. No session ends where it started. Each one leaves the
+code, the packages, the checks, the prompts and these instructions better at
+the next piece of work. In practice:
+
+1. **Fix the cause, not the instance.** A bug fixed in one app that lives in a
+   package is fixed in the package. A mistake an agent made because a rule
+   was missing or wrong is fixed in the rule (here, `templates/agent-rules.md`,
+   or the repo's own `AGENTS.md`). A failure no check caught gets the check
+   that would have caught it, in the same change where it fits.
+2. **Learn from how things work.** Before building something a lab or a
+   strong product already ships (Claude Code, Claude in Chrome, ChatGPT's
+   agent, Grok, Gemini, Cursor, Manus, ...), open how theirs works and
+   behaves: docs, the product itself, published engineering. Take what is
+   good, record what was learned and where, and build past it. A lab's
+   product is a teacher, not a ceiling. What is truly theirs alone (a model
+   trained on their own tools, subscription pricing, distribution) is named
+   plainly; the rest is ours to match, wrap or beat.
+3. **Write it where the next agent reads it.** A lesson that stays in one
+   chat is lost. Put it in the producer (a register, `SHARED.md`, the
+   package's README, the repo's docs), dated, per "Documents go stale".
+4. **Measure before you optimise.** Learn from what the fleet does, not only
+   from what it reads. Loki grades every run (definition-of-done judge, the
+   `gap` sentence, outcome and cost) and reads the literature daily
+   (`src/lib/frontier/`). Its plan and the constraints it must keep (verifier
+   repaired before optimisation pressure, a person accepts any change to what
+   the system does on its own) are in Loki `docs/self-improvement-plan.md`.
+
 ## Search
 
 A search box uses `@bitbaum/searchkit` (SHARED.md) by default, per the rule
