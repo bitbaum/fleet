@@ -24,6 +24,13 @@ into this file.
   not fit the model, find another way (another format or publisher, the
   official tool measured, the model extended) and do it. What truly cannot be
   done yet is tracked with its plan, never presented as a limit of the product.
+- **We improve as we work.** Every session leaves the system better at the
+  next one. When something fails, fix the cause where it lives (package,
+  template, check, prompt, these rules) and add the check that would have
+  caught it. Before building what a lab already ships (Claude, ChatGPT, Grok,
+  Gemini, Cursor), study how theirs works and take the good parts. Write what
+  the next agent needs where it will read it, dated (fleet `AGENTS.md`, "We
+  improve as we work").
 - **Every page leads to an action.** What a reader learns, they can act on
   from the same screen: file, pay, apply, compare, ask, contact.
 - **One shape per kind.** Things of the same kind look the same and sit in the
