@@ -131,6 +131,15 @@ Gitea, not Forgejo — that choice is settled, do not re-propose it.
   `forge/verify` now; the previous checks are in forge-ops
   `protection-backup.json` — restore them if GitHub Actions comes back. A repo
   without a `verify` script (fleet, bitbaum) cannot be gated and is not merged.
+- **Conserve hardware and runner resources while GitHub Actions is off
+  (decided 2026-12-09)**: because `bitbaum` cannot use GitHub's runners, every
+  full `verify`, `record-verify`, and deploy runs on our own strained machines
+  (single-slot local verify lock + capacity-1 `gitea-runner`). Batch related
+  changes into fewer, larger squashed PRs instead of opening many small PRs in
+  a row; run only fast targeted tests while iterating; and run the full
+  `verify` / `record-verify` suite once on the final committed tree before
+  opening the PR. Revisit once GitHub unflags `bitbaum` and GitHub Actions
+  returns.
 
 A decision that lives only in a chat is lost to the next session. This one
 was lost twice before it was written here.
