@@ -46,6 +46,7 @@ concurrency:
 
 jobs:
   publish:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
       # write: tag the released commit v<version> when the release came from
