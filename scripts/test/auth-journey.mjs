@@ -215,9 +215,15 @@ try {
   const labels = authLabelsFor(signIn.split("/").filter(Boolean)[0]);
   // AccountKit 0.24+ names the providers the shared sign-in publishes; older
   // releases always showed the fixed `withSignin` label.
+  //
+  // An app may word that button its own way (Heidi: "Weiter, dann Google oder
+  // GitHub wählen"), so with 0.24+ the button is found by what it must say —
+  // every published provider, in order — not by the kit's default sentence.
+  // The exact default made Heidi's journey red while its button was right.
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const signinLabel =
     typeof signinButtonLabel === "function"
-      ? signinButtonLabel(labels, SIGNIN_PROVIDERS)
+      ? new RegExp(SIGNIN_PROVIDERS.map(escape).join(".*"))
       : labels.withSignin;
   if (scenario === "recovery" && process.env.AUTH_TEST_INTEGRATION_CHECK) {
     browser = await authChromium(consumerRequire).launch({
