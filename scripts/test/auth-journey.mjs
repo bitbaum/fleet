@@ -466,7 +466,13 @@ try {
       .locator('button[type="submit"]')
       .click();
     await page.waitForURL(base + account);
-    await page.locator("#acct-display-name").waitFor();
+    // A product may keep settings folded away (Solon: a "Settings" disclosure).
+    // Open what holds the panel, as a person would, before looking for it.
+    const nameField = page.locator("#acct-display-name");
+    await nameField.waitFor({ state: "attached" });
+    const folded = page.locator("details:not([open])").filter({ has: nameField });
+    while (await folded.count()) await folded.first().locator(":scope > summary").click();
+    await nameField.waitFor();
     assert.equal(
       await page.locator("#acct-display-name").inputValue(),
       "Journey",
