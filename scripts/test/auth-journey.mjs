@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { checkAuthIntegration } from "./auth-integration.mjs";
 import { authChromium } from "./auth-browser.mjs";
-import { exerciseAuthMethod } from "./auth-methods.mjs";
+import { accountPanelReady, exerciseAuthMethod } from "./auth-methods.mjs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -466,13 +466,7 @@ try {
       .locator('button[type="submit"]')
       .click();
     await page.waitForURL(base + account);
-    // A product may keep settings folded away (Solon: a "Settings" disclosure).
-    // Open what holds the panel, as a person would, before looking for it.
-    const nameField = page.locator("#acct-display-name");
-    await nameField.waitFor({ state: "attached" });
-    const folded = page.locator("details:not([open])").filter({ has: nameField });
-    while (await folded.count()) await folded.first().locator(":scope > summary").click();
-    await nameField.waitFor();
+    await accountPanelReady(page);
     assert.equal(
       await page.locator("#acct-display-name").inputValue(),
       "Journey",
