@@ -23,6 +23,19 @@ async function virtualAuthenticator(page) {
   };
 }
 
+/**
+ * Wait for the shared account panel, opening it first where a product keeps
+ * settings folded away (Solon: a "Settings" disclosure), as a person would.
+ */
+export async function accountPanelReady(page) {
+  const nameField = page.locator("#acct-display-name");
+  await nameField.waitFor({ state: "attached" });
+  const folded = page.locator("details:not([open])").filter({ has: nameField });
+  while (await folded.count())
+    await folded.first().locator(":scope > summary").click();
+  await nameField.waitFor();
+}
+
 /** Synthetic account only. Never capture screens containing TOTP/backup credentials. */
 export async function exerciseAuthMethod({
   scenario,
@@ -43,7 +56,7 @@ export async function exerciseAuthMethod({
     );
   const accountReady = async () => {
     await page.waitForURL(base + account);
-    await page.locator("#acct-display-name").waitFor();
+    await accountPanelReady(page);
     assert.ok(
       (await currentSession())?.user?.id === userId,
       "method preserves the original account identity",
