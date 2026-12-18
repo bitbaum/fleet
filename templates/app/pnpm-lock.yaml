@@ -27,8 +27,8 @@ importers:
         specifier: ^0.45.0
         version: 0.45.0(react@19.3.0)
       '@bitbaum/design-tokens':
-        specifier: ^1.7.1
-        version: 1.7.1
+        specifier: ^1.9.1
+        version: 1.9.1
       '@bitbaum/langkit':
         specifier: ^0.2.0
         version: 0.2.0(@types/react@19.3.0)(react@19.3.0)
@@ -36,8 +36,8 @@ importers:
         specifier: ^0.4.0
         version: 0.4.0
       '@bitbaum/sitekit':
-        specifier: ^0.7.0
-        version: 0.7.0(react@19.3.0)
+        specifier: ^0.12.0
+        version: 0.12.0(react@19.3.0)
       better-auth:
         specifier: ^1.7.7
         version: 1.7.7(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/pg@8.23.1)(kysely@0.29.6)(pg@8.23.1))(next@16.5.1(@babel/core@7.29.7)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@4.1.12(@types/node@26.6.5)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
@@ -307,8 +307,8 @@ packages:
     peerDependencies:
       react: '>=18'
 
-  '@bitbaum/design-tokens@1.7.1':
-    resolution: {integrity: sha512-ejJOZyaN043LTTXkokpCR8kwU6wBt4SNxepUY0cnFX/1ilZRdZwkxnB+vlSlz75DtrMc1pF3KjyOt8C3o5rIqA==}
+  '@bitbaum/design-tokens@1.9.1':
+    resolution: {integrity: sha512-A+75hdBQG2os6uo9WQBJ6pY2PhBQNQIH2VvJZe3Gbj/R6/Lb1JXDoFyJwMrsmDlzaoZGC5orzx5s63UYrj6vFQ==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -331,8 +331,8 @@ packages:
       nodemailer:
         optional: true
 
-  '@bitbaum/sitekit@0.7.0':
-    resolution: {integrity: sha512-FG1CzAvhR1yXGKPtKbQdpHhK44r2ULClhWY8A5zXf94k/ub/+Mfhyb0lk/vBTdJmROu+sOM6f0xXiEFhmZHkzg==}
+  '@bitbaum/sitekit@0.12.0':
+    resolution: {integrity: sha512-lB+qS7s0ouV3KP1jN4NFyJtVxoYV2zQsVUd8gPg6mQ94cLGWavM8AwwDAvJ4Mhsn9IiDnZGm6rpSrneaeHb/Fg==}
     engines: {node: '>=20'}
     peerDependencies:
       react: '>=18'
@@ -3992,7 +3992,7 @@ snapshots:
       pdfjs-dist: 6.4.299
       react: 19.3.0
 
-  '@bitbaum/design-tokens@1.7.1': {}
+  '@bitbaum/design-tokens@1.9.1': {}
 
   '@bitbaum/langkit@0.2.0(@types/react@19.3.0)(react@19.3.0)':
     dependencies:
@@ -4005,7 +4005,7 @@ snapshots:
 
   '@bitbaum/mail-kit@0.4.0': {}
 
-  '@bitbaum/sitekit@0.7.0(react@19.3.0)':
+  '@bitbaum/sitekit@0.12.0(react@19.3.0)':
     dependencies:
       react: 19.3.0
       zod: 4.6.7
