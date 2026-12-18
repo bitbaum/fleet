@@ -1,17 +1,17 @@
 {
-  "generatedAt": "2026-11-15T19:00:47.681Z",
+  "generatedAt": "2026-12-18T10:55:47.991Z",
   "packages": [
     {
       "slug": "design-tokens",
       "name": "@bitbaum/design-tokens",
       "repo": "https://github.com/bitbaum/design-tokens",
-      "description": "Design SSOT for OrangeCat, Loki and Solon — tokens, self-hosted faces, the Tailwind preset that maps them, next/font/local calls for every face the fleet's apps use, and every product's mark.",
+      "description": "Design SSOT for OrangeCat, Loki and Solon — tokens, self-hosted faces, the Tailwind preset that maps them, next/font/local calls for every face the fleet's apps use, and every product's mark, and the bitbaum-design agent skill that makes screens look designed rather than generated.",
       "version": "1.7.1",
       "install": {
         "source": "npm",
         "command": "pnpm add @bitbaum/design-tokens@^1.7.1"
       },
-      "adopters": 27,
+      "adopters": 29,
       "adopterNames": [
         "accountkit",
         "aoz-begleitung",
@@ -27,12 +27,14 @@
         "fleet",
         "heidi",
         "hirnli",
+        "kits",
         "kivvi",
         "loki",
         "morulia",
         "orangecat",
         "printcraft",
         "s-ink",
+        "sites",
         "skif",
         "solon",
         "substrata",
@@ -51,12 +53,12 @@
       "name": "@bitbaum/chatkit",
       "repo": "https://github.com/bitbaum/chatkit",
       "description": "One chat for every product: a composer with a microphone that always works, a thread that does not fight the reader, messages with copy and retry, LLM markdown, and a messenger for people and the agents among them — the fleet's chat standard as a package.",
-      "version": "0.45.0",
+      "version": "0.51.0",
       "install": {
-        "source": "npm",
-        "command": "pnpm add @bitbaum/chatkit@^0.45.0"
+        "source": "git",
+        "command": "pnpm add github:bitbaum/chatkit#99e80c6040d1b0319f6d433cc25cf71753194631"
       },
-      "adopters": 23,
+      "adopters": 28,
       "adopterNames": [
         "aoz-begleitung",
         "biaslens",
@@ -69,35 +71,42 @@
         "fleet",
         "heidi",
         "hirnli",
+        "kits",
         "kivvi",
         "loki",
         "orangecat",
         "petvity",
         "printcraft",
         "reparaturbonus-zh",
+        "s-ink",
+        "sbb-fundbuero",
         "skif",
         "solon",
         "substrata",
         "surf-your-life",
+        "truthseeker",
         "vitareba",
-        "writingkit"
+        "writingkit",
+        "zeitkastli"
       ],
       "release": {
-        "source": "npm",
-        "version": "0.45.0"
-      }
+        "source": "git",
+        "tag": "v0.51.0",
+        "commit": "99e80c6040d1b0319f6d433cc25cf71753194631"
+      },
+      "npmVersion": "0.50.0"
     },
     {
       "slug": "mail-kit",
       "name": "@bitbaum/mail-kit",
       "repo": "https://github.com/bitbaum/mail-kit",
       "description": "The fleet's one email layer: Resend over raw fetch by default, or the app's own mail server over SMTP, one HTML layout with dark mode and a plain-text twin, signed one-click unsubscribe, honest never-throwing results, sandbox/placeholder guards, and the shared-sender convention encoded once.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/mail-kit@^0.4.0"
+        "command": "pnpm add @bitbaum/mail-kit@^0.4.1"
       },
-      "adopters": 23,
+      "adopters": 25,
       "adopterNames": [
         "accountkit",
         "aoz-begleitung",
@@ -110,6 +119,7 @@
         "fleet",
         "heidi",
         "hirnli",
+        "kits",
         "kivvi",
         "loki",
         "orangecat",
@@ -117,6 +127,7 @@
         "printcraft",
         "reparaturbonus-zh",
         "s-ink",
+        "sites",
         "skif",
         "solon",
         "substrata",
@@ -125,7 +136,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.4.0"
+        "version": "0.4.1"
       }
     },
     {
@@ -133,12 +144,12 @@
       "name": "@bitbaum/accountkit",
       "repo": "https://github.com/bitbaum/accountkit",
       "description": "One account for every bitbaum product: the account menu, accounts themselves (better-auth: password, magic link, passkeys, 2FA, OIDC) and Sign in with OrangeCat. Styled from @bitbaum/design-tokens.",
-      "version": "0.32.1",
+      "version": "0.35.0",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/accountkit@^0.32.1"
+        "command": "pnpm add @bitbaum/accountkit@^0.35.0"
       },
-      "adopters": 22,
+      "adopters": 23,
       "adopterNames": [
         "aoz-begleitung",
         "biaslens",
@@ -150,6 +161,7 @@
         "fleet",
         "heidi",
         "hirnli",
+        "kits",
         "kivvi",
         "loki",
         "morulia",
@@ -165,7 +177,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.32.1"
+        "version": "0.35.0"
       }
     },
     {
@@ -173,12 +185,12 @@
       "name": "@bitbaum/ai-kit",
       "repo": "https://github.com/bitbaum/ai-kit",
       "description": null,
-      "version": "1.31.0",
+      "version": "1.38.0",
       "install": {
-        "source": "npm",
-        "command": "pnpm add @bitbaum/ai-kit@^1.31.0"
+        "source": "git",
+        "command": "pnpm add github:bitbaum/ai-kit#92bfc8eaccbdbdb5234669b5aa638fe2ed2e9df8"
       },
-      "adopters": 20,
+      "adopters": 21,
       "adopterNames": [
         "aoz-begleitung",
         "biaslens",
@@ -190,6 +202,7 @@
         "fleet",
         "heidi",
         "hirnli",
+        "kits",
         "kivvi",
         "loki",
         "orangecat",
@@ -202,21 +215,23 @@
         "vitareba"
       ],
       "release": {
-        "source": "npm",
-        "version": "1.31.0"
-      }
+        "source": "git",
+        "tag": "v1.38.0",
+        "commit": "92bfc8eaccbdbdb5234669b5aa638fe2ed2e9df8"
+      },
+      "npmVersion": "1.37.1"
     },
     {
       "slug": "limitkit",
       "name": "@bitbaum/limitkit",
       "repo": "https://github.com/bitbaum/limitkit",
       "description": "Rate limiting as a decision, not a middleware: fixed and sliding windows over an injectable store, a bounded in-memory store, standard RateLimit headers, and client-IP extraction. No HTTP client, no framework.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/limitkit@^0.2.1"
+        "command": "pnpm add @bitbaum/limitkit@^0.2.2"
       },
-      "adopters": 18,
+      "adopters": 21,
       "adopterNames": [
         "accountkit",
         "aoz-begleitung",
@@ -227,11 +242,14 @@
         "evig",
         "fleet",
         "heidi",
+        "hirnli",
+        "kits",
         "kivvi",
         "loki",
         "morulia",
         "orangecat",
         "petvity",
+        "sites",
         "skif",
         "solon",
         "surf-your-life",
@@ -239,7 +257,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.2.1"
+        "version": "0.2.2"
       }
     },
     {
@@ -247,12 +265,12 @@
       "name": "@bitbaum/bip-kit",
       "repo": "https://github.com/bitbaum/bip-kit",
       "description": "Building in Public, as a content contract: parse markdown into typed blocks and render them with a reference React renderer (@bitbaum/bip-kit/react) — blog, roadmap, changelog on your product site, bring your own design tokens.",
-      "version": "0.10.0",
+      "version": "0.12.1",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/bip-kit@^0.10.0"
+        "command": "pnpm add @bitbaum/bip-kit@^0.12.1"
       },
-      "adopters": 17,
+      "adopters": 18,
       "adopterNames": [
         "aoz-begleitung",
         "biaslens",
@@ -264,6 +282,7 @@
         "evig",
         "fleet",
         "heidi",
+        "hirnli",
         "kivvi",
         "loki",
         "orangecat",
@@ -274,7 +293,67 @@
       ],
       "release": {
         "source": "npm",
+        "version": "0.12.1"
+      }
+    },
+    {
+      "slug": "chartkit",
+      "name": "@bitbaum/chartkit",
+      "repo": "https://github.com/bitbaum/chartkit",
+      "description": "One chart for every product: token-driven SVG charts that render on the server, read as a table, and never cut a label — line, ranked bars, share bars, sparkline, meter, timeline, stat tiles.",
+      "version": "0.10.0",
+      "install": {
+        "source": "npm",
+        "command": "pnpm add @bitbaum/chartkit@^0.10.0"
+      },
+      "adopters": 12,
+      "adopterNames": [
+        "aoz-begleitung",
+        "biaslens",
+        "evig",
+        "hirnli",
+        "kits",
+        "kivvi",
+        "orangecat",
+        "petvity",
+        "solon",
+        "substrata",
+        "vitareba",
+        "writingkit"
+      ],
+      "release": {
+        "source": "npm",
         "version": "0.10.0"
+      }
+    },
+    {
+      "slug": "sitekit",
+      "name": "@bitbaum/sitekit",
+      "repo": "https://github.com/bitbaum/sitekit",
+      "description": "A website as data: a closed union of section shapes validated at runtime, one set of React renderers, and per-field provenance so a generated site can prove it fabricated nothing.",
+      "version": "0.9.0",
+      "install": {
+        "source": "npm",
+        "command": "pnpm add @bitbaum/sitekit@^0.9.0"
+      },
+      "adopters": 12,
+      "adopterNames": [
+        "aoz-begleitung",
+        "biaslens",
+        "camille-boulangerie",
+        "diplodoctor",
+        "fleet",
+        "hirnli",
+        "kits",
+        "loki",
+        "sites",
+        "skif",
+        "solon",
+        "substrata"
+      ],
+      "release": {
+        "source": "npm",
+        "version": "0.9.0"
       }
     },
     {
@@ -282,10 +361,10 @@
       "name": "@bitbaum/whenkit",
       "repo": "https://github.com/bitbaum/whenkit",
       "description": "Dates and times people can pick without typing: day chips, time chips, length chips, a readable date field over the native picker, and a low-friction booking request that resolves to {startsAt, endsAt} in the provider's zone.",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/whenkit@^0.3.3"
+        "command": "pnpm add @bitbaum/whenkit@^0.3.4"
       },
       "adopters": 11,
       "adopterNames": [
@@ -303,35 +382,35 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.3.3"
+        "version": "0.3.4"
       }
     },
     {
-      "slug": "chartkit",
-      "name": "@bitbaum/chartkit",
-      "repo": "https://github.com/bitbaum/chartkit",
-      "description": "One chart for every product: token-driven SVG charts that render on the server, read as a table, and never cut a label — line, ranked bars, share bars, sparkline, meter, timeline, stat tiles.",
-      "version": "0.8.0",
+      "slug": "searchkit",
+      "name": "@bitbaum/searchkit",
+      "repo": "https://github.com/bitbaum/searchkit",
+      "description": "Search that finds what was meant: typo budgets by word length, prefix while typing, German spellings without umlauts, joined and split words, Algolia-order tie-break ranking, highlight ranges, query expansion for any database, and a generated typo regression suite. Zero dependencies; React optional.",
+      "version": "0.2.4",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/chartkit@^0.8.0"
+        "command": "pnpm add @bitbaum/searchkit@^0.2.4"
       },
       "adopters": 10,
       "adopterNames": [
         "aoz-begleitung",
-        "biaslens",
+        "bitbaum",
+        "causius",
+        "diplodoctor",
         "evig",
-        "hirnli",
-        "kivvi",
-        "petvity",
+        "heidi",
+        "loki",
+        "orangecat",
         "solon",
-        "substrata",
-        "vitareba",
-        "writingkit"
+        "substrata"
       ],
       "release": {
         "source": "npm",
-        "version": "0.8.0"
+        "version": "0.2.4"
       }
     },
     {
@@ -339,10 +418,10 @@
       "name": "@bitbaum/listkit",
       "repo": "https://github.com/bitbaum/listkit",
       "description": "A list as a query: a closed set of facet kinds, a URL codec that copies rather than rebuilds, a comparator that puts missing values last, and page arithmetic that cannot produce a negative offset. No markup, no React, no HTTP client.",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/listkit@^0.2.2"
+        "command": "pnpm add @bitbaum/listkit@^0.2.3"
       },
       "adopters": 9,
       "adopterNames": [
@@ -354,33 +433,6 @@
         "loki",
         "orangecat",
         "skif",
-        "substrata"
-      ],
-      "release": {
-        "source": "npm",
-        "version": "0.2.2"
-      }
-    },
-    {
-      "slug": "searchkit",
-      "name": "@bitbaum/searchkit",
-      "repo": "https://github.com/bitbaum/searchkit",
-      "description": "Search that finds what was meant: typo budgets by word length, prefix while typing, German spellings without umlauts, joined and split words, Algolia-order tie-break ranking, highlight ranges, query expansion for any database, and a generated typo regression suite. Zero dependencies; React optional.",
-      "version": "0.2.3",
-      "install": {
-        "source": "npm",
-        "command": "pnpm add @bitbaum/searchkit@^0.2.3"
-      },
-      "adopters": 9,
-      "adopterNames": [
-        "aoz-begleitung",
-        "causius",
-        "diplodoctor",
-        "evig",
-        "heidi",
-        "loki",
-        "orangecat",
-        "solon",
         "substrata"
       ],
       "release": {
@@ -398,12 +450,13 @@
         "source": "npm",
         "command": "pnpm add @bitbaum/ai-forms@^0.1.3"
       },
-      "adopters": 7,
+      "adopters": 8,
       "adopterNames": [
         "ai-kit",
         "aoz-begleitung",
         "biaslens",
         "evig",
+        "kits",
         "kivvi",
         "loki",
         "surf-your-life"
@@ -414,24 +467,46 @@
       }
     },
     {
-      "slug": "sitekit",
-      "name": "@bitbaum/sitekit",
-      "repo": "https://github.com/bitbaum/sitekit",
-      "description": "A website as data: a closed union of section shapes validated at runtime, one set of React renderers, and per-field provenance so a generated site can prove it fabricated nothing.",
-      "version": "0.7.0",
+      "slug": "threadkit",
+      "name": "@bitbaum/threadkit",
+      "repo": "https://github.com/bitbaum/threadkit",
+      "description": "Headless multi-participant message threads. Permission is participation, unread is per-person, and an AI can be a participant subject to the same visibility rules as everyone else.",
+      "version": "0.1.3",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/sitekit@^0.7.0"
+        "command": "pnpm add @bitbaum/threadkit@^0.1.3"
       },
       "adopters": 7,
       "adopterNames": [
         "aoz-begleitung",
-        "biaslens",
-        "camille-boulangerie",
-        "fleet",
-        "loki",
+        "chatkit",
+        "heidi",
+        "kits",
         "skif",
-        "substrata"
+        "substrata",
+        "vitareba"
+      ],
+      "release": {
+        "source": "npm",
+        "version": "0.1.3"
+      }
+    },
+    {
+      "slug": "paykit",
+      "name": "@bitbaum/paykit",
+      "repo": "https://github.com/bitbaum/paykit",
+      "description": "Let a website get paid without holding the money. Sell time-boxed passes through a payment provider (Bitcoin through an OrangeCat account; cards, TWINT and wallets through a Stripe account), classify a pasted Bitcoin receive string, and record a shown code (Twint, another currency) the visitor pays in their own app.",
+      "version": "0.7.0",
+      "install": {
+        "source": "npm",
+        "command": "pnpm add @bitbaum/paykit@^0.7.0"
+      },
+      "adopters": 4,
+      "adopterNames": [
+        "heidi",
+        "loki",
+        "orangecat",
+        "solon"
       ],
       "release": {
         "source": "npm",
@@ -439,38 +514,14 @@
       }
     },
     {
-      "slug": "threadkit",
-      "name": "@bitbaum/threadkit",
-      "repo": "https://github.com/bitbaum/threadkit",
-      "description": "Headless multi-participant message threads. Permission is participation, unread is per-person, and an AI can be a participant subject to the same visibility rules as everyone else.",
-      "version": "0.1.2",
-      "install": {
-        "source": "npm",
-        "command": "pnpm add @bitbaum/threadkit@^0.1.2"
-      },
-      "adopters": 6,
-      "adopterNames": [
-        "aoz-begleitung",
-        "chatkit",
-        "heidi",
-        "skif",
-        "substrata",
-        "vitareba"
-      ],
-      "release": {
-        "source": "npm",
-        "version": "0.1.2"
-      }
-    },
-    {
       "slug": "geo-kit",
       "name": "@bitbaum/geo-kit",
       "repo": "https://github.com/bitbaum/geo-kit",
       "description": "Versioned, on-demand geography resources and sourced boundary assertions for web applications, and a Canvas 2D renderer for them (globe or map).",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/geo-kit@^0.8.0"
+        "command": "pnpm add @bitbaum/geo-kit@^0.8.1"
       },
       "adopters": 3,
       "adopterNames": [
@@ -480,28 +531,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.8.0"
-      }
-    },
-    {
-      "slug": "paykit",
-      "name": "@bitbaum/paykit",
-      "repo": "https://github.com/bitbaum/paykit",
-      "description": "Let a website get paid without holding the money. Sell time-boxed passes through a payment provider (Bitcoin through an OrangeCat account), classify a pasted Bitcoin receive string, and record a shown code (Twint, another currency) the visitor pays in their own app.",
-      "version": "0.3.0",
-      "install": {
-        "source": "npm",
-        "command": "pnpm add @bitbaum/paykit@^0.3.0"
-      },
-      "adopters": 3,
-      "adopterNames": [
-        "heidi",
-        "loki",
-        "orangecat"
-      ],
-      "release": {
-        "source": "npm",
-        "version": "0.3.0"
+        "version": "0.8.1"
       }
     },
     {
@@ -509,19 +539,20 @@
       "name": "@bitbaum/writingkit",
       "repo": "https://github.com/bitbaum/writingkit",
       "description": "Revision-safe content operations and the article composer every product shares: title and text with a microphone and writing help, speak-to-write, photos, charts drawn by chartkit, suggestions the writer accepts or rejects, drafts that survive sign-in.",
-      "version": "0.4.0",
+      "version": "0.6.0",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/writingkit@^0.4.0"
+        "command": "pnpm add @bitbaum/writingkit@^0.6.0"
       },
-      "adopters": 2,
+      "adopters": 3,
       "adopterNames": [
         "biaslens",
-        "orangecat"
+        "orangecat",
+        "solon"
       ],
       "release": {
         "source": "npm",
-        "version": "0.4.0"
+        "version": "0.6.0"
       }
     },
     {
@@ -529,10 +560,10 @@
       "name": "@bitbaum/speechkit",
       "repo": "https://github.com/bitbaum/speechkit",
       "description": "Measure how somebody spoke — pauses, rate, where they searched for a word, grammar a listener would notice — and say only what the evidence allows. Language-agnostic; no pronunciation score, on purpose.",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/speechkit@^1.0.1"
+        "command": "pnpm add @bitbaum/speechkit@^1.0.2"
       },
       "adopters": 1,
       "adopterNames": [
@@ -540,7 +571,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "1.0.1"
+        "version": "1.0.2"
       }
     }
   ],
