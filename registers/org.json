@@ -75,7 +75,8 @@
     ],
     "products": {
       "kivvi": "bitbaum product; evig is its first user",
-      "evig": "G's own independent project"
+      "evig": "G's own independent project",
+      "tlonix": "bitbaum product (Cato, 2026-12-19): the NixOS-based distribution and its site, tlonix.orangecat.ch"
     }
   }
 }
