@@ -27,6 +27,10 @@ on:
         description: 'Fail the run when pins are retired'
         type: boolean
         default: false
+      vision_ref:
+        description: 'Instead: show a real picture to every model ai-kit says can see, on this branch of bitbaum/kits'
+        type: string
+        default: ''
   pull_request:
     paths:
       - 'scripts/ci/model-pin-audit.mjs'
@@ -37,7 +41,35 @@ permissions:
   contents: read
 
 jobs:
+  # ai-kit's own probe needs a vendor key, and this repo is where the keys for
+  # checking models live. Run it on a kits branch BEFORE releasing a new claim:
+  # a model that ignores the picture answers fluently about nothing.
+  vision:
+    if: github.event_name == 'workflow_dispatch' && inputs.vision_ref != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: bitbaum/kits
+          ref: ${{ inputs.vision_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build ai-kit
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter "@bitbaum/ai-kit..."
+          pnpm --filter @bitbaum/ai-kit run build
+      - name: Probe with a real picture
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: node packages/ai-kit/scripts/probe-vision.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
   audit:
+    if: github.event_name != 'workflow_dispatch' || inputs.vision_ref == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
