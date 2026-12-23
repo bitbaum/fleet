@@ -108,6 +108,11 @@ for wf in ci deploy live-check codeql secret-scan dependency-audit; do
     bad "$wf.yml is missing or does not parse"
   fi
 done
+# One pull request update is ONE run: above 500 runs a day the organisation's
+# Actions are switched off (loki scripts/ci/actions-run-guard.sh).
+on_pr="$(grep -lE '^  pull_request:' "$APP"/.github/workflows/*.yml | xargs -r -n1 basename | tr '\n' ' ')"
+[ "$on_pr" = "ci.yml " ] && ok "a pull request starts one run (ci.yml, which calls the scans)" \
+  || bad "a pull request starts more than one run: $on_pr— make them jobs of ci.yml"
 [ -f "$APP/.github/dependabot.yml" ] && ok "ships a Dependabot config" || bad "no .github/dependabot.yml"
 grep -q 'sha256sum -c' "$APP/.github/workflows/secret-scan.yml" && ok "the secret scanner is checksum-pinned" \
   || bad "the secret scanner download is not verified"
