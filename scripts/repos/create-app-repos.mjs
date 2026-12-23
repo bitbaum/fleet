@@ -10,8 +10,8 @@
  * repo IS creating it.
  *
  * A repo is created with one commit on main: the files in templates/app-repo,
- * a README. (Until 2026-11-19 it was the auto-merge sweep caller; merging is
- * now the forge merge check's job, and timers are refused at the merge gate.) The sweep ran from the default
+ * a README. (Until 2026-11-19 it was the auto-merge sweep caller; GitHub
+ * Actions is CI and deploy as of 2026-12-23, and timers are refused at the merge gate.) The sweep ran from the default
  * branch, so a repo without it never merges a PR (bitbaum/signin #1 sat green
  * for 50 minutes, 2026-10-30). Everything else arrives by pull request; the
  * first one adds ci.yml. It never touches a repo that exists, except one:

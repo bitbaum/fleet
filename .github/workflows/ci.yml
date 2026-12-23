@@ -127,7 +127,7 @@ jobs:
       - name: The stranded-work guard can go red, and stays quiet when it should
         run: bash scripts/fleet/test-stranded-work.sh
 
-      # Laptop = GitHub = Gitea = box. The failure that matters is a layer it
+      # Laptop = GitHub = optional Gitea mirror = box. The failure that matters is a layer it
       # could not read being reported as fine or as gone: its first real run
       # called six healthy repos "gone" because GitHub throttled a burst. So
       # "unreadable" is pinned as its own verdict, distinct from both.

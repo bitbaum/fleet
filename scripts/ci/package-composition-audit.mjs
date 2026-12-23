@@ -145,12 +145,11 @@ export function auditComposition(
     findings.push(
       "No npm dependency-update path: shared releases cannot propagate.",
     );
-  // The merge path is the forge merge check (forge/verify), which runs the
-  // repo's own `verify` on the merge result — no per-repo sweep file since
-  // fleet#570. Without a verify script the forge cannot check a PR at all.
+  // GitHub Actions is CI and deploy (2026-12-23). CI runs the repo's own
+  // `verify`. Without a verify script a PR cannot be checked.
   if (!manifest.scripts?.verify)
     findings.push(
-      "No checked merge path for shared dependency updates: package.json has no `verify` script for the forge merge check.",
+      "No checked merge path for shared dependency updates: package.json has no `verify` script for GitHub Actions.",
     );
   if (!existsSync(resolve(dir, ".github/workflows/deploy.yml")))
     findings.push("No deployment path for merged shared dependency updates.");

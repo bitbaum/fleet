@@ -100,46 +100,22 @@ lost. That is the same bug as a private copy: put it where the readers are.
 
 ## Where the code lives
 
-**Gitea is the primary git remote; GitHub is a mirror** (decided 2026-11-17).
-Gitea, not Forgejo — that choice is settled, do not re-propose it.
+**GitHub is the git remote. GitHub Actions is the CI and deploy path for every
+project** (decided 2026-12-23 09:03 Zurich).
 
-- Address: `https://git.orangecat.ch`, org `bitbaum`, every repo mirrored.
-- Box: its own Hetzner server `gitea` in Nürnberg, `188.245.155.231`
-  (ssh `root@`). **Never put git hosting on the Falkenstein app box
-  `bitbaum` (167.233.22.31)** — it is overloaded. A `bitbaum-forge` container
-  there (`/opt/bitbaum-forge`) is a stale 2026-11-17 prototype, not the forge.
-- GitHub flagged the `bitbaum` org in 2026-11: it is invisible to search and
-  anonymous visitors. Name a repo exactly and an authenticated client still
-  reaches it. Gitea exists so that flag cannot stop work or deploys.
+- Gitea at `https://git.orangecat.ch` is an optional mirror. It is not CI and
+  it is not deploy. Gitea, not Forgejo — that choice is settled.
+- One big pull request per deployable unit. Batch related work.
+- Merge only when checks are green and the pull request has no hold label.
+- One check per change. No duplicate CI runs.
+- Never force-push a shared branch. Never use `--no-verify`.
+- **Open source by default.** Existing public repos stay public (decided
+  2026-12-23 10:47 Zurich, radical openness). Private data — a legal case,
+  finances, other people's details, secrets — never goes in a repo.
 
-- **GitHub Actions has run nothing in bitbaum since 2026-11-15 ~19:52 UTC**
-  (dispatch returns HTTP 500). CI, the auto-merge sweep and every Deploy
-  stopped with it. `gh pr list` (GraphQL) also returns empty for the org —
-  read PRs over REST (`gh api repos/bitbaum/<r>/pulls`).
-- **Deploys now run on Gitea Actions**: `bitbaum/forge-ops` on Gitea, the
-  ONLY repo there with Actions on (the 73 mirrors have it off, so their
-  GitHub workflows never run on the forge). Its deploy reconciler runs every
-  10 min: any `apps.conf` app whose default branch is ahead of the box gets
-  the repo's own `verify`, then loki's unchanged `deploy.sh`. Runner:
-  `gitea-runner` (host mode, capacity 1) on the Nürnberg box. A commit that
-  fails is not retried until a new one lands (`~runner/failed/<app>`).
-  orangecat and loki deploy through their own pipelines and are not covered.
-- **Merges run on Gitea too**: forge-ops' merge bridge (:05/:25/:45) applies
-  the auto-merge sweep's policy, runs the repo's `verify` on GitHub's merge
-  ref, posts the `forge/verify` status and squash-merges one PR per repo per
-  run. Branch protection on orangecat, loki, heidi and causius requires only
-  `forge/verify` now; the previous checks are in forge-ops
-  `protection-backup.json` — restore them if GitHub Actions comes back. A repo
-  without a `verify` script (fleet, bitbaum) cannot be gated and is not merged.
-- **Conserve hardware and runner resources while GitHub Actions is off
-  (decided 2026-12-09)**: because `bitbaum` cannot use GitHub's runners, every
-  full `verify`, `record-verify`, and deploy runs on our own strained machines
-  (single-slot local verify lock + capacity-1 `gitea-runner`). Batch related
-  changes into fewer, larger squashed PRs instead of opening many small PRs in
-  a row; run only fast targeted tests while iterating; and run the full
-  `verify` / `record-verify` suite once on the final committed tree before
-  opening the PR. Revisit once GitHub unflags `bitbaum` and GitHub Actions
-  returns.
+SUPERSEDED 2026-12-23: Gitea as the primary remote; GitHub Actions off since
+2026-11-15; deploys on Gitea Actions; the Gitea merge bridge as the deploy
+path.
 
 A decision that lives only in a chat is lost to the next session. This one
 was lost twice before it was written here.
@@ -612,18 +588,16 @@ Do not manually merge around a hold. See `docs/package-rollouts.md` for exact
 artifact evidence, observation, blocked versions and recovery. Fix the upstream
 package with a regression test and check the affected consumer journey.
 
-For every pull request, the forge merge check is the merge authority (commit
-status `forge/verify`, run from bitbaum/forge-ops on Gitea since GitHub Actions
-stopped for the org on 2026-11-15). It verifies the PR on its merge result,
-refuses a PR that adds a timer, a merge sweep or a second check on push (say
-why with `schedule-ok: <reason>` in the PR description if a timer does real
-work), and squash-merges. Open the PR and leave it: do not merge by hand, by
-the merge API or by `gh pr merge --auto`. If the check reports a failure, fix
-the branch; if it cannot run, leave the PR open and record the blocker.
+For every pull request, GitHub Actions is the check and deploy path (decided
+2026-12-23). Merge only when those checks are green and the PR has no hold
+label. A PR that adds a timer, a merge sweep or a second check on push is
+refused (say why with `schedule-ok: <reason>` in the PR description if a timer
+does real work). Open the PR and leave it: do not merge by hand, by the merge
+API or by `gh pr merge --auto`. If a check reports a failure, fix the branch;
+if it cannot run, leave the PR open and record the blocker.
 
 The rule it enforces, and the reason it exists: one check per change, before
 it merges; one deploy per merge; nothing wakes up on a timer to look around.
 The hourly auto-merge sweeps, wake chains and checks-run-twice took GitHub runs
-from ~100 to ~2,100 a day (Aug–Nov 2026) and are removed, not just disabled.
-Still to move into the merge check (they ran inside the sweep): the docs-truth,
-CI-freshness and package-rollout gates.
+from ~100 to ~2,100 a day (Aug–Nov 2026) and stay removed. No duplicate CI
+runs. One big PR per deployable unit. Never force-push. Never `--no-verify`.

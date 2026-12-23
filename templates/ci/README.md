@@ -10,11 +10,11 @@ one repo helps one repo; the same check in the template helps all of them.
 
 ## The rule (2026-11-19)
 
-One check per change, before it merges; one deploy per merge (`push` to
-main); nothing on a timer that wakes up to look around. There is no
-`auto-merge.yml` any more: the forge merge check (`forge/verify`) verifies each
-PR on its merge result and merges it, and it refuses a PR that adds a timer, a
-sweep or a second check on push unless the PR text says `schedule-ok: <why>`.
+GitHub Actions is CI and deploy (decided 2026-12-23). One check per change,
+before it merges; one deploy per merge (`push` to main); nothing on a timer
+that wakes up to look around. Merge only when checks are green and the PR has
+no hold label. A PR that adds a timer, a sweep or a second check on push is
+refused unless the PR text says `schedule-ok: <why>`.
 
 ## What the floor guarantees
 

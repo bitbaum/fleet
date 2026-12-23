@@ -41,10 +41,15 @@ into this file.
   `node_modules/@bitbaum/design-tokens/skills/bitbaum-design/SKILL.md`): one
   art direction, built on the tokens, then screenshotted with its `look.mjs`
   and fixed until it holds up. A visual pull request carries its screenshots.
-- **Finished work ships by itself.** Open a non-draft pull request; the fleet
-  forge merge check (`forge/verify`) is the only merge path. Never merge by hand, through the
-  merge API, with `--auto` or with an admin bypass, and never force-push a
-  shared branch.
+- **GitHub Actions is CI and deploy** (decided 2026-12-23). Checks and deploys
+  run on GitHub Actions. Gitea is an optional mirror.
+- **One big PR per deployable unit.** Batch related work. Merge only when
+  checks are green and the PR has no hold label. No duplicate CI runs. Open a
+  non-draft pull request and leave it. Never merge by hand, through the merge
+  API, with `--auto` or with an admin bypass. Never force-push a shared
+  branch. Never use `--no-verify`.
+- **Open source by default.** Existing public repos stay public. Private data
+  (legal case, finances, other people's details, secrets) never goes in a repo.
 - **Nothing made up.** A fact on a page or in a doc needs a source that was
   opened; where there is none, the line is removed or softened. A gap is
   filled with sourced data, never with a guess.
