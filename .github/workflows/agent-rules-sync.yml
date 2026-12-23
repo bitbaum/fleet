@@ -9,14 +9,8 @@
 name: Agent rules
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - templates/agent-rules.md
-      - scripts/ci/agent-rules.mjs
-      - scripts/ci/agent-files-audit.mjs
-      - scripts/ci/agent-files.baseline
-      - scripts/packages/sync-agent-rules.mjs
+  # Not on push: a changed rule goes out with the daily run, a few repositories
+  # at a time (`PER_RUN`), so one line does not use up a day's GitHub runs.
   pull_request:
     paths:
       - templates/agent-rules.md
