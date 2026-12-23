@@ -592,6 +592,16 @@ Every row leads to an action («Every page leads to an action»): a number
 nobody can act on belongs on a chart page, not here. A screen is never a link
 to JSON.
 
+**And one screen that says how the product is doing: Numbers.** Who signs up,
+how they came, how many use it and what for, how many come back
+(`@bitbaum/adminkit/numbers`, admins only). It counts rows the product keeps
+anyway; it never adds a tracker. People come from `accountUsage`
+(`@bitbaum/accountkit/auth/usage`), acts from one query of the product's own.
+The owner and the team are left out. The product's privacy page decides what
+may be shown: where it says the people who run it see how many and not who,
+pass `who: false` and `who={false}` (Tlonix). Add it to every product with
+accounts; never write a second one.
+
 **Where the code lives.** Roles and invitations in `@bitbaum/accountkit`
 (`auth/managers`, `createManagers`). The frame, the five screens and their data
 contracts in `@bitbaum/adminkit`: a page is `defineBackOffice` plus one
