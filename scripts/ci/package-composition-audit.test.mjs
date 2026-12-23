@@ -245,8 +245,8 @@ test("old and scoped names of a migrating package satisfy each other", () => {
 
 test("a product with no verify script has no checked merge path", () =>
   fixture((dir) => {
-    // The forge merge check runs the repo's own `verify`; without one a PR
-    // cannot be checked at all (fleet#570 removed the per-repo sweep file).
+    // GitHub Actions runs the repo's own `verify`; without one a PR
+    // cannot be checked at all.
     writeFileSync(
       join(dir, "package.json"),
       JSON.stringify({ dependencies: { "@bitbaum/sitekit": "^0.4.0" } }),

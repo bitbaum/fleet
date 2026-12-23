@@ -2,12 +2,8 @@
 #
 # fleet's `verify` — what its CI checks, runnable anywhere.
 #
-# GitHub stopped running Actions for the org on 2026-11-15. The forge merge
-# bridge (forge-ops merge-bridge.sh) verifies and merges PRs on Gitea instead,
-# but only for a repo with a `verify` script — and fleet had none, so its PRs
-# could not merge at all while its branch protection waited for Actions jobs
-# that never came. This makes fleet verifiable by the same rule as every
-# product: verify IS CI.
+# GitHub Actions is the CI and deploy path (decided 2026-12-23). This script
+# is the local mirror of what CI checks. verify IS CI.
 #
 # It does not restate the checks. It reads them from .github/workflows/ci.yml:
 # every `run:` of the `verify` job, in order, then the `app-template` job's own
@@ -17,7 +13,7 @@
 # Every step runs even after one fails, so one run shows every red, and the
 # exit status is the verdict.
 #
-#   pnpm run verify                         # what the bridge runs
+#   pnpm run verify                         # what CI runs
 #   VERIFY_SKIP_TEMPLATE=1 pnpm run verify  # the fast half (no template install)
 #   DATABASE_URL=postgres://…/x_test …      # + the template's integration suite
 

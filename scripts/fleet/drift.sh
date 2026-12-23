@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Is the same commit everywhere? Laptop = GitHub = Gitea = what the box serves.
+# Is the same commit everywhere? Laptop = GitHub = optional Gitea mirror = what the box serves.
 #
 # WHY
 #

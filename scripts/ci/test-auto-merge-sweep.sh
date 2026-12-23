@@ -185,13 +185,13 @@ reruns() { grep -c '^run rerun' "$GH_LOG" 2>/dev/null; }
 
 echo "auto-merge sweep — base branch guard"
 
-# Fleet no longer runs a sweep of its own (fleet#570, 2026-11-19): the forge
-# merge check (forge/verify) merges fleet's PRs, by its `verify`. A caller
-# coming back would bring the timer runs that went ~100 -> ~2,100/day with it.
+# Fleet no longer runs a sweep of its own (fleet#570, 2026-11-19). GitHub
+# Actions is CI and deploy (2026-12-23). A caller coming back would bring the
+# timer runs that went ~100 -> ~2,100/day with it.
 if [ ! -e "$HERE/../../.github/workflows/auto-merge.yml" ]; then
-  ok 'Fleet ships no auto-merge sweep caller (the forge merge check merges it)'
+  ok 'Fleet ships no auto-merge sweep caller'
 else
-  no 'Fleet ships no auto-merge sweep caller (the forge merge check merges it)'
+  no 'Fleet ships no auto-merge sweep caller'
 fi
 
 # 1. A cancelled base run is NOT a verdict about the code. Treating it as one
