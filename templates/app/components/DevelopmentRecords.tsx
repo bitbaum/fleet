@@ -37,7 +37,11 @@ export async function DevelopmentRecords({
   locale: Locale;
 }) {
   const t = await getTranslations("Records");
-  const development = await loadDevelopment();
+  const found = await loadDevelopment();
+  // A product the map has heard of but not yet read has empty records. "Nothing has
+  // changed yet" would be untrue of it, so it is treated as not known, and the page
+  // points at the file.
+  const development = found && (found.roadmap.length || found.changelog.length) ? found : null;
   const at = (href: string) => getPathname({ href, locale });
   const file = section === "roadmap" ? "ROADMAP.md" : "CHANGELOG.md";
 
