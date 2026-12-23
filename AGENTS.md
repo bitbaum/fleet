@@ -512,7 +512,7 @@ never writes its own number. To change the rule, change accountkit and release.
 Every product has one place where the people who run it see what needs them
 and act on it. Written 2026-11-30, after two products had built it apart: evig
 (`/admin`, about 230 pages and routes, staff flag plus section permissions) and
-heidi (`/owner`, three pages and links to JSON). Loki and OrangeCat have none.
+heidi (`/owner`, three pages and links to JSON). Both parts are packages now.
 The owner's words that day: "it has to be scalable, reproducible, modular,
 useful, easy to use … we won't have to do double work."
 
@@ -552,12 +552,23 @@ Every row leads to an action («Every page leads to an action»): a number
 nobody can act on belongs on a chart page, not here. A screen is never a link
 to JSON.
 
-**Where the code lives.** Roles and invitations in `@bitbaum/accountkit`. The
-frame, the five screens and their data contracts in one package (planned:
-`@bitbaum/adminkit`; not in `registers/packages.json` until it is released).
-heidi is the first adopter because it is small; evig adopts access and frame
-and keeps its own screens. Until the package exists a product builds these
-screens behind the same names, so the move is a change of import.
+**Where the code lives.** Roles and invitations in `@bitbaum/accountkit`
+(`auth/managers`, `createManagers`). The frame, the five screens and their data
+contracts in `@bitbaum/adminkit`: a page is `defineBackOffice` plus one
+`backOfficePage` call (`@bitbaum/adminkit/react`) that says where the figures
+come from. Never write one of the five screens in a product.
+
+- **On an SQL database with accountkit's accounts**: copy BiasLens
+  (`src/app/manage`, `src/lib/manage`); Substrata and Tlonix are the same shape.
+- **Where people already work in groups**: the team is a group, named in the
+  environment, and invitations stay the groups feature's. OrangeCat
+  (`src/lib/manage/access.ts`) and Solon do this; there is no second list of
+  people.
+- **An older admin area** adopts the frame and keeps its screens: Loki
+  (`/admin`). evig still has its own frame and section permissions.
+
+A product with nobody named yet (`OWNER_EMAILS`, `OWNER_ACTOR_IDS`) answers 404
+to everybody on `/manage`.
 
 ## Repos you create
 
