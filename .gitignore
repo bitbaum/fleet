@@ -1,2 +1,5 @@
 __pycache__/
 node_modules/
+
+# a compiler's own notes (one was tracked in templates/app until 2026-12-23)
+*.tsbuildinfo

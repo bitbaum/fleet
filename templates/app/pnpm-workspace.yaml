@@ -43,3 +43,9 @@ overrides:
   # on vitest (accountkit > @better-auth/passkey > better-auth > vitest > vite),
   # never served, but `pnpm audit --prod` fails on it.
   vite@8: ^8.3.7
+  # 2026-12-23: domutils <=4.0.2 (high, GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr),
+  # reached through @bitbaum/ai-kit > linkedom; semver 6 <6.3.2 through Babel;
+  # better-auth <1.7.16 (high, GHSA-q747-mqgr-4gh7), also under @better-auth/passkey.
+  domutils: ^4.1.0
+  semver@6: ^6.3.2
+  better-auth@1: ^1.7.16
