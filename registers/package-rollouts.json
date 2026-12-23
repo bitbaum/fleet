@@ -387,6 +387,20 @@
       ],
       "canaryAdmission": "verified-candidate",
       "bootstrapPr": 362
+    },
+    "@bitbaum/adminkit": {
+      "canary": "bitbaum/biaslens",
+      "candidateChecks": [
+        "ci.yml"
+      ],
+      "candidateDependencyChecks": [
+        "ci.yml"
+      ],
+      "canaryChecks": [
+        "ci.yml"
+      ],
+      "canaryAdmission": "verified-candidate",
+      "bootstrapPr": 299
     }
   },
   "blocked": {
