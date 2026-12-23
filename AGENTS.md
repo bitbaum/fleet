@@ -35,6 +35,13 @@ into this file.
   Gemini, Cursor), study how theirs works and take the good parts. Write what
   the next agent needs where it will read it, dated (fleet `AGENTS.md`, "We
   improve as we work").
+- **We only pay when somebody pays us** (the owner, 2026-12-23). A person's own
+  AI key pays for itself: we are the plumbing. A subscriber's models are paid
+  out of what they paid, never more. Everybody else gets free models and a
+  clear offer to subscribe or bring a key. No spending on free users, tools or
+  ads until the owner sets a loss budget in the back office
+  (`@bitbaum/adminkit/spend`, `AiMoney`); do not propose any. Never write a
+  second set of these limits in an app (fleet `AGENTS.md`, "Money").
 - **Every page leads to an action.** What a reader learns, they can act on
   from the same screen: file, pay, apply, compare, ask, contact.
 - **One shape per kind.** Things of the same kind look the same and sit in the
@@ -121,7 +128,7 @@ Each repo keeps a short `AGENTS.md`: the generated org-rules block
 `scripts/packages/sync-agent-rules.mjs`, a pull request per repo), then only
 facts that exist only in that repo (how to run it, where the tests are).
 `CLAUDE.md` is a pointer to `AGENTS.md`; no agent file gets its own essay of the
-org, and none imports a personal `~/.claude` file. `scripts/ci/agent-files-audit.mjs`
+org, and none imports a file from somebody's home folder. `scripts/ci/agent-files-audit.mjs`
 fails on a repo that starts without the shape and lists the ones still to fold.
 
 ## Your context may be stale
@@ -158,7 +165,7 @@ Audits already avoid this by reading default branches over the API rather than
 disk. A local sweep has to choose the same scope deliberately.
 
 Memory is read from the session's working directory
-(`~/.claude/projects/<slug>/memory/`), so a lesson written in one repo is
+(`projects/<slug>/memory/` in the agent's home folder), so a lesson written in one repo is
 invisible from every other. A fleet-wide lesson written into a project silo is
 lost. That is the same bug as a private copy: put it where the readers are.
 
@@ -609,6 +616,39 @@ come from. Never write one of the five screens in a product.
 
 A product with nobody named yet (`OWNER_EMAILS`, `OWNER_ACTOR_IDS`) answers 404
 to everybody on `/manage`.
+
+## Money
+
+The owner's rule, 2026-12-23, for every product that uses AI:
+
+| Who | What answers them | Who pays |
+| --- | --- | --- |
+| Brings their own AI key | Whatever the key provides | They do. We are the plumbing their intelligence runs through |
+| Subscribes | Our paid models, up to a share of what they paid | They do. We break even or make money, never lose it |
+| Everybody else | The free models, as the free plans are today | Nobody. They are asked to subscribe or bring a key |
+
+**Today nothing may be lost.** Be ready, spend nothing: the paid route is built
+and tested, and runs only on money that has come in. Free users' limits are
+solved with free means (more free providers, stored answers, honest messages).
+Do not propose a paid tool, an ad or a paid fallback, however small.
+
+**After raising money the owner may choose to lose some**, to let people use the
+compute first and pay later. That is a setting, not a code change: four numbers
+in the back office (Money), and each has a hard edge.
+
+- how much of every payment is kept (fees, tax, margin): the rest is the most
+  that subscriber's models may cost
+- the most that may be lost in thirty days, 0 until set
+- of that, the most per person
+- the last day it is allowed; after it the loss is 0 again by itself
+
+**Where the code lives.** `@bitbaum/adminkit/spend` (from 0.7.0) decides
+(`aiRoute`, `paidBudget`, `lossBudget`) and `AiMoney` in
+`@bitbaum/adminkit/react` is the screen. `@bitbaum/ai-kit`'s `AI_PAID_DISABLED`
+stays the switch above all of it, on when unset. The product stores the policy,
+counts what was spent, and holds the money before a call. What cannot be
+counted is not billed. Heidi is the first product on it
+(`lib/domain/spend/`).
 
 ## Repos you create
 
