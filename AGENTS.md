@@ -128,7 +128,7 @@ Each repo keeps a short `AGENTS.md`: the generated org-rules block
 `scripts/packages/sync-agent-rules.mjs`, a pull request per repo), then only
 facts that exist only in that repo (how to run it, where the tests are).
 `CLAUDE.md` is a pointer to `AGENTS.md`; no agent file gets its own essay of the
-org, and none imports a personal `~/.claude` file. `scripts/ci/agent-files-audit.mjs`
+org, and none imports a file from somebody's home folder. `scripts/ci/agent-files-audit.mjs`
 fails on a repo that starts without the shape and lists the ones still to fold.
 
 ## Your context may be stale
@@ -165,7 +165,7 @@ Audits already avoid this by reading default branches over the API rather than
 disk. A local sweep has to choose the same scope deliberately.
 
 Memory is read from the session's working directory
-(`~/.claude/projects/<slug>/memory/`), so a lesson written in one repo is
+(`projects/<slug>/memory/` in the agent's home folder), so a lesson written in one repo is
 invisible from every other. A fleet-wide lesson written into a project silo is
 lost. That is the same bug as a private copy: put it where the readers are.
 
