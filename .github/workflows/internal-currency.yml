@@ -101,7 +101,6 @@ jobs:
             console.log("## Internal package currency\n");
             console.log(`${plan.length} repositories have planned updates. Unchecked evidence is reported in the job log.\n`);
             for (const entry of plan) {
-              if (entry.deferredBumps?.length) console.log(`  Deferred ${entry.deferredBumps.length} ordinary updates until this representative is current.`);
               console.log(`- ${entry.repo}: ${entry.bumps.map(b => `${b.name} → ${b.latest}`).join(", ")}`);
             }
           ' "$matrix_file" >> "$GITHUB_STEP_SUMMARY"

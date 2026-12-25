@@ -8,15 +8,25 @@ const policy = { packages: {
   chat: { canary: "bitbaum/chat-app", additionalCanaries: [{ canary: "bitbaum/case-app" }] },
 } };
 const bump = (packageName) => ({ name: packageName, packageName, path: "package.json", sourceSha: "a".repeat(40), from: "^1.0.0", to: "^1.1.0" });
-test("two canaries cannot wait on each other's ordinary dependency bump", () => {
-  const planned = canaryFirst([
+test("a trial product gets all its updates at once, so that it never falls behind", () => {
+  const entries = [
     { repo: "style-app", bumps: [bump("design"), bump("search")] },
     { repo: "search-app", bumps: [bump("design"), bump("search")] },
-  ], policy);
-  assert.deepEqual(planned.map(p => p.bumps.map(b => b.packageName)), [["design"], ["search"]]);
-  assert.deepEqual(planned.map(p => p.deferredBumps.map(b => b.packageName)), [["search"], ["design"]]);
+  ];
+  assert.deepEqual(canaryFirst(entries, policy), entries);
 });
-test("once a canary is current its deferred ordinary updates are planned normally", () => {
+test("two trial products do not wait on each other: what one does not try itself is a tried version", () => {
+  const uses = [
+    { repo: "style-app", packageName: "design", version: "1.0.0", npm: true },
+    { repo: "search-app", packageName: "search", version: "1.0.0", npm: true },
+  ];
+  const tried = triedVersions(uses, policy);
+  const target = { version: "1.1.0", release: { source: "npm" } };
+  const get = (repo, packageName) => offeredRelease({ repo, packageName, from: "^0.9.0", target, tried, policy }).version;
+  assert.deepEqual([get("style-app", "design"), get("style-app", "search")], ["1.1.0", "1.0.0"]);
+  assert.deepEqual([get("search-app", "search"), get("search-app", "design")], ["1.1.0", "1.0.0"]);
+});
+test("a trial product that is current on its own packages is planned like any other", () => {
   const entry = { repo: "style-app", bumps: [bump("search")] };
   assert.deepEqual(canaryFirst([entry], policy), [entry]);
 });
@@ -24,9 +34,8 @@ test("additional representatives, aliases and nested importer leases are preserv
   const chat = { ...bump("chat"), name: "chat-alias", path: "apps/web/package.json" };
   const entry = { repo: "bitbaum/case-app", bumps: [bump("search"), chat] };
   const result = canaryFirst([entry], policy)[0];
-  assert.deepEqual(result.bumps, [chat]);
-  assert.equal(result.bumps[0].sourceSha, chat.sourceSha);
-  assert.equal(entry.bumps.length, 2);
+  assert.deepEqual(result, entry);
+  assert.equal(result.bumps[1].sourceSha, chat.sourceSha);
 });
 test("ordinary consumers and unchanged batches retain all updates", () => {
   const ordinary = { repo: "ordinary-app", bumps: [bump("design"), bump("search")] };
