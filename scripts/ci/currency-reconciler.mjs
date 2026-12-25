@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { currencyRepositories, currencySnapshot } from "./currency-snapshot.mjs";
 import { releaseTargets } from "./package-release-target.mjs";
-import { canaryFirst } from "./canary-currency-plan.mjs";
+import { canaryFirst, offeredRelease, triedVersions } from "./canary-currency-plan.mjs";
 import { managedMirrorFor, verifyMirrorEvidence } from "./currency-managed-mirrors.mjs";
 import { preferredPackageUpdate, immutableGitArtifact } from "./preferred-package-update.mjs";
 import { registeredGitDependency, gitPackageVersion } from "./git-package-currency.mjs";
@@ -233,6 +233,7 @@ async function main() {
   const targets = new Map((await releaseTargets(registry.packages)).map(pkg => [pkg.name, pkg]));
   const npmNames = new Set(registry.packages.map(pkg => pkg.name));
   const rows = [];
+  const uses = [];
   const unreadable = [];
   const gitVersions = new Map();
 
@@ -274,8 +275,8 @@ async function main() {
             if (!gitVersions.has(key)) gitVersions.set(key, gitPackageVersion(lockedGit.repo, lockedGit.sha));
             currentVersion = gitVersions.get(key);
           }
-          const row = preferredPackageUpdate({ repo, path, name, from, identity, currentVersion, target, sourceSha: snapshot.commit });
-          if (row) rows.push(row);
+          uses.push({ repo, path, name, from, identity, currentVersion, target, sourceSha: snapshot.commit,
+            packageName: identity.packageName, version: currentVersion, npm: Boolean(parseVersion(artifact)) });
         }
       }
     } catch (error) {
@@ -292,6 +293,17 @@ async function main() {
   }
   // Never act on a partial census: API/manifest/lock failures are unknown, not current.
   if (unreadable.length) throw new Error(`Currency scan incomplete:\n${unreadable.join("\n")}`);
+
+  // Only now, with every product read, is it known what the trial products run.
+  const tried = triedVersions(uses, policy, owner);
+  const waits = new Set();
+  for (const { packageName, version, npm, ...use } of uses) {
+    const target = offeredRelease({ repo: use.repo, packageName, from: use.from, target: use.target, tried, policy, owner });
+    if (target !== use.target) waits.add(`${packageName} ${use.target.version}: tried up to ${tried.get(packageName).version}`);
+    const row = target && preferredPackageUpdate({ ...use, target });
+    if (row) rows.push(row);
+  }
+  for (const line of waits) console.error(`Waiting for its trial products: ${line}`);
 
   const plan = canaryFirst(byRepo(rows), policy, owner);
 
