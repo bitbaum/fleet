@@ -230,13 +230,14 @@ while exercising their actual page, components, styles and scrolling layout.
 
 ## Avoiding cross-canary dependency cycles
 
-Currency planning first proposes the packages for which a repository is a
-designated representative. Other dependency updates in that repository are
-deferred to the next reconciliation. Once those representative packages are
-current, its ordinary updates are planned normally. Additional representatives
-and nested importers follow the same rule. This changes batching, not admission:
-exact-artifact candidate checks, blocked releases and downstream deployment
-evidence remain required.
+A trial product gets all its updates in one pull request: the newest release of
+the packages it tries, and of every other package the version that was tried.
+So two trial products never wait on each other's untried release. Until
+2026-12-25 its other updates were deferred until its own packages were current,
+which for a package released several times a day was never.
+
+This changes batching, not admission: exact-artifact candidate checks, blocked
+releases and downstream deployment evidence remain required.
 
 ## Consumer verification workflows
 
