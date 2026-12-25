@@ -1,5 +1,23 @@
 # Shared package promotion
 
+## What makes the others wait (since 2026-12-25)
+
+`scripts/ci/currency-reconciler.mjs` offers the trial products (the canaries in
+`registers/package-rollouts.json`) the newest release, and every other product
+the newest version that **all** trial products of that package already run on
+their default branch. A version gets there only through a green pull request.
+The run prints what waits: `Waiting for its trial products: …`.
+
+- Releases that keep coming do not stop the others: they get the tried version.
+- A product that is already ahead stays where it is.
+- A trial product that cannot take a release holds it back for everybody. Its
+  open pull request is the place to look.
+- In a hurry (a security fix): raise the version by hand in that product.
+
+This does not prove that the trial product is healthy after its deploy. The
+gate below asks for that proof, but it ran in `auto-merge-sweep.yml`, which is
+switched off, so today nothing calls it before a merge.
+
 Changing a package does not mutate a running consumer. Keep immutable releases,
 committed lockfiles and consumer-specific CI. A green package suite is necessary
 but cannot establish that auth, CSS, navigation and real workflows still work in
