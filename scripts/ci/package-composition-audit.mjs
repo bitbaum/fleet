@@ -3,6 +3,7 @@ import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dependencyIdentity } from "./package-rollout-gate.mjs";
 import { measure, overCeiling } from "./experience-audit.mjs";
+import { reachableFromApp } from "./reachable-from-app.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 // Names mid-migration to @bitbaum/*: a plan may still name the old one until its
 // repository is renamed (scripts/packages/rename-package.mjs). Retire an entry
@@ -41,6 +42,7 @@ export function auditComposition(
     ),
     ...baseline,
   };
+  const shown = reachableFromApp(dir, Array.isArray(plan.entries) ? plan.entries : []);
   for (const [feature, required] of Object.entries(decisions)) {
     const entry = plan.blocks?.[feature];
     if (!entry) {
@@ -106,6 +108,10 @@ export function auditComposition(
       if (!importsPackage)
         findings.push(
           `${feature}: ${binding.file} does not import its declared package`,
+        );
+      if (shown && /\.[jt]sx$/.test(binding.file) && !shown.has(resolve(dir, binding.file)))
+        findings.push(
+          `${feature}: ${binding.file} is on no page: nothing under app/ imports it, so nobody can use it (a page bundled another way is named in "entries")`,
         );
       const usageSources = [];
       for (const file of binding.usageFiles ?? []) {

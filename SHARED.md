@@ -739,6 +739,28 @@ not a copy of the package registry or the product's mission/roadmap.
 
 ---
 
+## What every product starts with
+
+The owner's rule (2026-12-26): the first version of anything is already the best
+version of everything the packages can do. Nobody should have to say "the header
+is bad" about a first attempt. OrangeCat Studio went live with a password form,
+an empty header and a chat that was on no page, while every check was green.
+So `templates/app` ships all of this working, and these checks hold it:
+
+| Part         | The standard                                                                                                                                                                                                 | From                                     | Held by                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------------------------ |
+| Sign-in      | OrangeCat, Google and GitHub as buttons, passkey, password, link by email, Lightning. What is not connected (Apple, Meta, X) is greyed out behind "More ways", never a dead button. Same on sign-up.          | accountkit, Morulia                      | loki `test-sign-in-rows.sh`, `auth-parity.mjs`                     |
+| Header       | Left: the name, then two to five places in the product, then one "About" panel. Right: language, then the account corner or "Sign in". Nothing else: no "beta" beside the name, no bare list of languages.     | sitekit `SiteMasthead`, `AccountControl` | the starter, the navigation contract below                         |
+| Phone        | The same places in a bar under the thumb; the menu holds About and the languages.                                                                                                                            | sitekit `SiteTabBar`                     | the starter                                                        |
+| Footer       | Name, one sentence, roadmap, changelog, privacy, source; the journal only once it has a post.                                                                                                                | sitekit `SiteFooter`                     | the starter                                                        |
+| Chat         | Streaming, with a microphone, on `/chat`.                                                                                                                                                                    | chatkit `ChatApp`, ai-kit                | `package-composition-audit.mjs`: a block on no page is not adopted |
+| What is off  | `/api/health` lists under `off` every part that is built but not switched on.                                                                                                                                | the starter                              | `lib/health.test.ts`                                               |
+
+**The same parts, not the same look.** The structure above is shared; the
+product's own are its tokens (`app/globals.css`: colours, type, radii), its mark,
+its places, its words and its first page. A new product that still wears the
+starter's colours is not finished.
+
 ## The navigation contract
 
 Eight rules, each one a defect actually found — six in the 2026-08-29 audit,

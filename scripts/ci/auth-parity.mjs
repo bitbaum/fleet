@@ -313,6 +313,10 @@ async function serverProbe(app) {
 
 /** Runs in the page: visible clickable texts, visible password inputs, recovery links. */
 const READ_PAGE = String.raw`(() => {
+  // AccountKit keeps Lightning and the providers nobody connected yet behind
+  // "More ways" (default since 0.42). Open it: Lightning is offered there. A
+  // greyed-out provider is not a way in, so a disabled button is not counted.
+  for (const more of document.querySelectorAll("details.acct-auth-more")) more.open = true;
   const seen = (el) => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
@@ -324,7 +328,7 @@ const READ_PAGE = String.raw`(() => {
   // link there is not a sign-in method.
   const chrome = (el) => Boolean(el.closest("header, footer, nav, [role=contentinfo], [role=banner]"));
   const clickables = [...document.querySelectorAll('a, button, [role="button"], [role="tab"], input[type="submit"], summary')]
-    .filter((el) => seen(el) && !chrome(el)).map(label).filter(Boolean);
+    .filter((el) => seen(el) && !chrome(el) && !el.disabled).map(label).filter(Boolean);
   const passwordInputs = [...document.querySelectorAll('input[type="password"]')].filter(seen).length;
   const links = [...document.querySelectorAll("a[href]")].filter((el) => seen(el) && !chrome(el))
     .map((a) => ({ text: label(a), href: a.href }));

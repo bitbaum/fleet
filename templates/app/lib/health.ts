@@ -18,6 +18,11 @@ export interface Health {
   accounts: boolean;
   mail: boolean;
   ai: boolean;
+  /** "Continue with Google…", and with OrangeCat: hidden from people while false. */
+  sharedSignIn: boolean;
+  orangecatSignIn: boolean;
+  /** Everything built here that people cannot use yet, by name. Empty is the goal. */
+  off: string[];
 }
 
 export async function probeDatabase(timeoutMs = 2_000): Promise<DbState> {
@@ -34,8 +39,12 @@ export async function probeDatabase(timeoutMs = 2_000): Promise<DbState> {
   }
 }
 
-export function summarise(input: Omit<Health, "ok">): Health {
-  return { ok: input.db === "up" && input.accounts, ...input };
+export function summarise(input: Omit<Health, "ok" | "off">): Health {
+  const { accounts, mail, ai, sharedSignIn, orangecatSignIn } = input;
+  const off = Object.entries({ accounts, mail, ai, sharedSignIn, orangecatSignIn })
+    .filter(([, on]) => !on)
+    .map(([part]) => part);
+  return { ok: input.db === "up" && accounts, ...input, off };
 }
 
 /** The commit next.config.ts stamped into this build, or null when unknown. */
