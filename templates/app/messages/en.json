@@ -213,12 +213,12 @@
   },
   "Chat": {
     "title": "Chat",
-    "lede": "Ask anything about __TITLE__. An AI answers.",
+    "lede": "Ask anything about {site}. An AI answers.",
     "empty": "What would you like to know?",
     "placeholder": "Ask anything…",
     "footnote": "An AI answers and can be wrong. Chats stay on this device.",
     "starter": {
-      "about": "What is __TITLE__?",
+      "about": "What is {site}?",
       "start": "Where do I start?",
       "privacy": "What do you know about me?"
     },

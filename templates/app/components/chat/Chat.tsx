@@ -58,7 +58,7 @@ export function Chat() {
       locale={locale}
       placeholder={t("placeholder")}
       startersTitle={t("empty")}
-      starters={STARTERS.map((key) => t(`starter.${key}`))}
+      starters={STARTERS.map((key) => t(`starter.${key}`, { site: SITE.title }))}
       footnote={t("footnote")}
       labels={labels.app}
       talk={{ labels: labels.talk }}

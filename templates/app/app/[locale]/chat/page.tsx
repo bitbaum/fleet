@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Chat } from "@/components/chat/Chat";
 import { toLocale } from "@/i18n/routing";
+import { SITE } from "@/lib/site";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -10,7 +11,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     locale: toLocale((await params).locale),
     namespace: "Chat",
   });
-  return { title: t("title"), description: t("lede") };
+  return { title: t("title"), description: t("lede", { site: SITE.title }) };
 }
 
 export default async function ChatPage({ params }: Props) {
