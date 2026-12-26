@@ -1,0 +1,32 @@
+# Nothing private in a public repository, in any commit.
+#
+# The guard on the machines (scripts/git-hooks/README.md) refuses the push. This
+# is for everything that does not pass through it: another computer, a cloud
+# agent, the web editor. The log names the repository and a count, never the
+# file: these logs are public.
+name: Private material audit
+
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-material-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: The guard still detects, and still stays quiet
+        run: node --test scripts/ci/private-material.test.mjs
+      - name: No public repository holds private material
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/ci/private-material.mjs --org

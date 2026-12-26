@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs beside a repository's own hooks, for every repository on this machine.
+# Install: README.md in this folder.
+exec node "$(dirname "$(readlink -f "$0")")/../ci/private-material.mjs" --pre-push "$@"
