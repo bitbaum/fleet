@@ -284,6 +284,17 @@ jobs:
 
       # Served pages held to the registers: retired names, forbidden claims,
       # stale copyright, dead same-site links.
+      # The truth watch is the one timer that checks what our sites and
+      # documents say. It was built after its predecessors sat switched off for
+      # six weeks unnoticed, so its own silence is checked here, on a trigger
+      # that already exists: red when it is switched off or two days stale.
+      - name: The truth watch decides rightly
+        run: node --test scripts/ci/truth-watch.test.mjs
+      - name: The truth watch is still running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/truth-watch.mjs alive
+
       - name: The live-claims audit still detects, and still stays quiet
         run: node scripts/ci/test-live-claims-audit.mjs
 
