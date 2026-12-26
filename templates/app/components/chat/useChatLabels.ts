@@ -1,24 +1,51 @@
 "use client";
 
-import type { ChatAppLabels, ComposerLabelOverrides, ThreadLabels } from "@bitbaum/chatkit/react";
+import type {
+  ChatAppLabels,
+  ComposerLabelOverrides,
+  ThreadLabels,
+  VoiceModeLabels,
+} from "@bitbaum/chatkit/react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
+
+const SPOKEN = [
+  "title",
+  "listening",
+  "thinking",
+  "speaking",
+  "pressListening",
+  "pressSpeaking",
+  "pressThinking",
+  "end",
+  "again",
+] as const;
 
 /** chatkit's words in the reader's language. What it does is chatkit's; what it says is ours. */
 export function useChatLabels(): {
   app: Partial<ChatAppLabels>;
   thread: Partial<ThreadLabels>;
   composer: ComposerLabelOverrides;
+  talk: Partial<VoiceModeLabels>;
 } {
   const t = useTranslations("Chat");
   const said = useTranslations("Dictation.problem");
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const dictation = {
+      mic: said("mic"),
+      silence: said("silence"),
+      unavailable: said("unavailable"),
+      busy: said("busy"),
+      fileTooLarge: said("fileTooLarge"),
+      signIn: said("signIn"),
+    };
+    return {
       app: {
         chats: t("chats"),
         openChats: t("openChats"),
         closeChats: t("closeChats"),
         newChat: t("newChat"),
+        talk: t("talk.title"),
         untitled: t("newChat"),
         more: t("more"),
         temporary: t("temporary"),
@@ -72,15 +99,17 @@ export function useChatLabels(): {
         transcribing: t("transcribing"),
         dismiss: t("dismiss"),
         retryTake: t("retry"),
-        dictation: {
-          mic: said("mic"),
-          silence: said("silence"),
-          unavailable: said("unavailable"),
-          busy: said("busy"),
-          fileTooLarge: said("fileTooLarge"),
-        },
+        dictation,
       },
-    }),
-    [t, said],
-  );
+      talk: {
+        ...Object.fromEntries(SPOKEN.map((key) => [key, t(`talk.${key}`)])),
+        ended: {
+          silence: t("talk.silence"),
+          microphone: t("talk.microphone"),
+          "no-answer": t("talk.noAnswer"),
+        },
+        dictation,
+      },
+    };
+  }, [t, said]);
 }

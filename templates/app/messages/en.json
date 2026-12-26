@@ -263,7 +263,21 @@
     "voice": "Speak instead of typing",
     "voiceStop": "Done",
     "listening": "Listening…",
-    "transcribing": "Writing it down…"
+    "transcribing": "Writing it down…",
+    "talk": {
+      "title": "Talk",
+      "listening": "Listening. Tap when you have finished.",
+      "thinking": "Thinking…",
+      "speaking": "Tap to cut in.",
+      "pressListening": "I have finished speaking",
+      "pressSpeaking": "Stop reading and listen to me",
+      "pressThinking": "Waiting for the answer",
+      "end": "End",
+      "again": "Talk again",
+      "silence": "Nothing was heard, so the microphone is closed.",
+      "microphone": "The microphone stopped.",
+      "noAnswer": "No answer came. Your words are in the chat; try again there."
+    }
   },
   "Dictation": {
     "problem": {
@@ -271,7 +285,8 @@
       "silence": "Nothing was heard. Try again, a little closer.",
       "unavailable": "Speaking does not work here right now. You can type.",
       "busy": "Too much at once. Try again in a moment.",
-      "fileTooLarge": "That was too long. Say it in two parts."
+      "fileTooLarge": "That was too long. Say it in two parts.",
+      "signIn": "Sign in first, then you can speak."
     }
   },
   "Problems": {

@@ -57,8 +57,8 @@ html.dark {
   --ck-muted: hsl(var(--text-muted));
   --ck-line: hsl(var(--border-subtle));
   --ck-line-2: hsl(var(--border-default));
-  --ck-accent: hsl(var(--accent-primary));
-  --ck-on-accent: hsl(var(--on-accent));
+  --ck-accent: hsl(var(--text-primary));
+  --ck-on-accent: hsl(var(--text-inverted));
   --ck-font: var(--font-sans);
   --ck-radius: var(--radius-surface);
   --ck-radius-sm: var(--radius-control);

@@ -263,7 +263,21 @@
     "voice": "Sprechen statt tippen",
     "voiceStop": "Fertig",
     "listening": "Ich höre zu…",
-    "transcribing": "Wird aufgeschrieben…"
+    "transcribing": "Wird aufgeschrieben…",
+    "talk": {
+      "title": "Sprechen",
+      "listening": "Ich höre zu. Tippe, wenn du fertig bist.",
+      "thinking": "Ich denke nach…",
+      "speaking": "Tippe, um dazwischenzureden.",
+      "pressListening": "Ich bin fertig",
+      "pressSpeaking": "Hör auf vorzulesen und hör mir zu",
+      "pressThinking": "Die Antwort kommt gleich",
+      "end": "Beenden",
+      "again": "Nochmals sprechen",
+      "silence": "Es war nichts zu hören, darum ist das Mikrofon zu.",
+      "microphone": "Das Mikrofon hat aufgehört.",
+      "noAnswer": "Es kam keine Antwort. Deine Worte stehen im Chat; versuch es dort nochmals."
+    }
   },
   "Dictation": {
     "problem": {
@@ -271,7 +285,8 @@
       "silence": "Es war nichts zu hören. Versuch es nochmals, etwas näher.",
       "unavailable": "Sprechen geht hier gerade nicht. Du kannst tippen.",
       "busy": "Gerade zu viel auf einmal. Versuch es gleich nochmals.",
-      "fileTooLarge": "Das war zu lang. Sag es in zwei Teilen."
+      "fileTooLarge": "Das war zu lang. Sag es in zwei Teilen.",
+      "signIn": "Melde dich zuerst an, dann kannst du sprechen."
     }
   },
   "Problems": {

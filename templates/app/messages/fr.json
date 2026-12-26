@@ -263,7 +263,21 @@
     "voice": "Parler au lieu d’écrire",
     "voiceStop": "Terminé",
     "listening": "J’écoute…",
-    "transcribing": "Mise par écrit…"
+    "transcribing": "Mise par écrit…",
+    "talk": {
+      "title": "Parler",
+      "listening": "J’écoute. Touche quand tu as fini.",
+      "thinking": "Je réfléchis…",
+      "speaking": "Touche pour intervenir.",
+      "pressListening": "J’ai fini de parler",
+      "pressSpeaking": "Arrête de lire et écoute-moi",
+      "pressThinking": "La réponse arrive",
+      "end": "Terminer",
+      "again": "Parler encore",
+      "silence": "On n’a rien entendu, le micro est donc fermé.",
+      "microphone": "Le micro s’est arrêté.",
+      "noAnswer": "Aucune réponse n’est venue. Tes mots sont dans la discussion ; réessaie là-bas."
+    }
   },
   "Dictation": {
     "problem": {
@@ -271,7 +285,8 @@
       "silence": "On n’a rien entendu. Réessaie, un peu plus près.",
       "unavailable": "La voix ne marche pas ici pour le moment. Tu peux écrire.",
       "busy": "Trop de demandes à la fois. Réessaie dans un instant.",
-      "fileTooLarge": "C’était trop long. Dis-le en deux parties."
+      "fileTooLarge": "C’était trop long. Dis-le en deux parties.",
+      "signIn": "Connecte-toi d’abord, ensuite tu peux parler."
     }
   },
   "Problems": {
