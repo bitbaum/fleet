@@ -1,14 +1,8 @@
 {
   "note": "Product files that name an AI vendor address. May shrink, never grow. A value is the reason a file legitimately stays.",
   "files": {
-    "botsmann/agents/research-agent/src/providers.py": "",
-    "botsmann/lib/constants.ts": "",
-    "botsmann/lib/nlp.ts": "",
+    "botsmann/agents/research-agent/src/providers.py": "a Python research agent: the AI package is JavaScript",
     "botsmann/next.config.js": "content-security policy: the address is allowed, not called",
-    "evig/src/lib/hirn/providers/groq.ts": "",
-    "evig/src/lib/hirn/providers/index.ts": "",
-    "evig/src/lib/hirn/providers/openrouter.ts": "",
-    "evig/src/lib/transcription/transcribe.ts": "",
     "heidi/lib/domain/model/openrouter-key.ts": "the owner's page asks OpenRouter about the key itself",
     "heidi/lib/voice/server-tts.ts": "the spoken voice (Google): ai-kit has no speech output yet",
     "kivvi/apps/web/next.config.js": "content-security policy: the address is allowed, not called",
