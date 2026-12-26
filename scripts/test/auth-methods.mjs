@@ -215,7 +215,10 @@ export async function exerciseAuthMethod({
   const setup = factor.locator('a[href^="otpauth:"]');
   await setup.waitFor();
   const uri = await setup.getAttribute("href");
-  const backups = await factor.locator("code").allTextContents();
+  // The key for typing into an authenticator is a <code> too, and comes first.
+  const backups = await factor
+    .locator("code:not(.acct-auth-secret)")
+    .allTextContents();
   assert.ok(backups.length >= 2, "setup provides independent recovery codes");
   await page.locator("#acct-totp").fill(otpForURI(uri));
   await factor.locator("form").locator('button[type="submit"]').click();
