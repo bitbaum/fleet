@@ -184,9 +184,13 @@ gh_read() {
 # path for throwaway repos (see scripts/local/prune-ephemeral-repos.sh): six
 # scaffolds appeared in two days, and a sweep whose findings are mostly noise
 # gets muted along with everything true inside it.
+# An EMPTY repository is left out: it has no branch and no document that
+# could drift. One such repository (adminkit, created 2026-12-17 and never
+# pushed to) made every run end "default branch unavailable", so from then on
+# this audit looked at nothing while reading as merely red.
 gh_list_repos() {
   local rows
-  rows="$(gh_read repo list "$ORG" --limit 1000 --no-archived --json name,isPrivate,defaultBranchRef --jq '.[] | [.name, (.defaultBranchRef.name // ""), (.isPrivate | tostring)] | @tsv')" || {
+  rows="$(gh_read repo list "$ORG" --limit 1000 --no-archived --json name,isPrivate,isEmpty,defaultBranchRef --jq '.[] | select(.isEmpty != true) | [.name, (.defaultBranchRef.name // ""), (.isPrivate | tostring)] | @tsv')" || {
     echo "gh repo list failed: $GH_READ_FAILURE" >&2
     return 1
   }
