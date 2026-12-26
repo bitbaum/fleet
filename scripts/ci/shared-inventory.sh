@@ -109,6 +109,11 @@ if [ -f "$REGISTER" ]; then
     | select(startswith("https://github.com/" + $o + "/"))
     | sub("^https://github.com/[^/]+/"; "")' "$REGISTER")
 fi
+# The packages live in one repository, `kits`, since December 2026, while the
+# register still names the repository each one came from. Without this line
+# chatkit's own Composer counted as three chat composers and ai-kit's
+# providers as three AI clients (2026-12-26: 5 of the 9 "new" files).
+KITS=$(printf '%s\nkits' "$KITS")
 kits_skipped=""
 
 TMP="$(mktemp -d)"
