@@ -113,14 +113,18 @@ Deleting the sentence without adding the row means the next session writes it
 back. Adding the row is the whole mechanism — do not special-case the sentence
 in a repo.
 
-Four gates hold the rest, mechanically, so no doc or page has to be trusted:
+Three audits hold the rest, mechanically, so no doc or page has to be trusted.
+They run once a day, together, in the truth watch (`truth-watch.yml`), which
+opens the issue "Truth watch is red" and messages the owner when what is red
+changes. Their own schedules were switched off on 2026-11-15; from then until
+2026-12-26 nothing ran them. `ci.yml` goes red on any pull request here when
+the truth watch is switched off or two days stale.
 
 | What could go stale                                                                                     | Gate                                 | When it bites                                                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A doc names a path, link, script or stack major its own repo contradicts, or a retired name             | `scripts/ci/docs-truth-audit.mjs`    | in the auto-merge sweep, on the PR about to merge: a PR may not ADD a finding (deleting a file a doc still names counts); daily over every repo, ratcheted           |
-| A public document contradicts the org register                                                          | `scripts/ci/org-drift-audit.sh`      | on org/retired register or checker changes, and daily                                                                                                                                             |
-| A served page carries a retired name, a forbidden claim, a past copyright year or a dead same-site link | `scripts/ci/live-claims-audit.mjs`   | daily over every live site in Loki's map, ratcheted                                                                                                                  |
-| A GitHub homepage or description disagrees with the registers                                           | `scripts/ci/repo-metadata-audit.mjs` | daily (`repo-metadata.yml`): writes the homepage from Loki's `apps.conf` and a missing or faulted description from the fleet map's "what", then reports what is left |
+| A doc names a path, link, script or stack major its own repo contradicts, or a retired name             | `scripts/ci/docs-truth-audit.mjs`    | daily over every repo, in the truth watch, ratcheted. The check on the pull request about to merge went with the auto-merge sweep                                     |
+| A public document contradicts the org register                                                          | `scripts/ci/org-drift-audit.sh`      | daily, in the truth watch                                                                                                                                             |
+| A served page carries a retired name, a forbidden claim, a past copyright year or a dead same-site link | `scripts/ci/live-claims-audit.mjs`   | daily over every live site in Loki's map, in the truth watch, ratcheted                                                                                                                 |
 
 A finding is fixed by correcting the claim, or by saying on that line that the
 thing is gone ("removed", "retired", "there is no …") — a reader needs that
