@@ -1,0 +1,105 @@
+# The model test, run by hand (scripts/model-eval.ts): each model named is
+# asked the same course lines, and one row per model comes back: how many it
+# answered, how close its Zurich German is to the reference, how often it
+# stayed clean, how fast. The figures decide which model may correct a learner
+# (`lib/variety/packs/gsw-zh-measured.ts`).
+#
+# BY HAND ONLY, never on a timer or a push: every run spends the vendor's free
+# allowance, two requests per line per model (40 lines = 80 requests a model).
+#
+# WHY IT RUNS HERE: the two keys are this repository's secrets (GROQ_API_KEY,
+# OPENROUTER_API_KEY) and Heidi's repository has none. The owner had given
+# them once; asking for them again per product is work nobody should have
+# (2026-12-26). The code that runs is Heidi's own, checked out at its main:
+# this file only lends it the keys. Heidi keeps the same job for the day its
+# repository has keys of its own (heidi .github/workflows/model-eval.yml).
+name: Heidi model test
+
+on:
+  workflow_dispatch:
+    inputs:
+      vendor:
+        description: Whose models
+        type: choice
+        options: [groq, openrouter]
+        default: groq
+      models:
+        description: Model ids, comma-separated (empty on groq = all of them; required on openrouter)
+        type: string
+        default: ""
+      lines:
+        description: Course lines per model (two requests each)
+        type: string
+        default: "40"
+
+concurrency:
+  # One at a time: two runs would share one per-minute allowance and both read worse than the models are.
+  group: heidi-model-eval
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VENDOR: ${{ inputs.vendor }}
+      MODELS: ${{ inputs.models }}
+      LINES: ${{ inputs.lines }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      - name: The key and the inputs are there
+        run: |
+          set -euo pipefail
+          name="$(printf '%s' "$VENDOR" | tr '[:lower:]' '[:upper:]')_API_KEY"
+          if [ -z "${!name:-}" ]; then
+            echo "::error::The secret $name is not set for this repository."
+            exit 1
+          fi
+          case "$LINES" in ''|*[!0-9]*) echo "::error::lines must be a number"; exit 1 ;; esac
+          if [ "$LINES" -gt 80 ]; then echo "::error::at most 80 lines a run"; exit 1; fi
+          if ! printf '%s' "$MODELS" | grep -Eq '^[A-Za-z0-9._:/,-]*$'; then echo "::error::models: ids and commas only"; exit 1; fi
+          # OpenRouter lists hundreds of models: asking all of them would spend the day's allowance.
+          if [ "$VENDOR" = openrouter ] && [ -z "$MODELS" ]; then echo "::error::name the models for openrouter"; exit 1; fi
+
+      - uses: actions/checkout@v7
+        with:
+          repository: bitbaum/heidi
+          ref: main
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Ask the models
+        run: |
+          set -euo pipefail
+          set -- --n "$LINES" --vendor "$VENDOR" --out model-eval.json
+          if [ -n "$MODELS" ]; then set -- "$@" --models "$MODELS"; fi
+          pnpm run --silent model:eval -- "$@" | tee model-eval.txt
+          {
+            echo "## Model test: $VENDOR, $LINES lines"
+            echo
+            sed -n '1p' model-eval.txt
+            echo
+            sed -n '2p' model-eval.txt
+            echo "---|---|---|---|---|---"
+            sed -n '3,$p' model-eval.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: model-eval-${{ inputs.vendor }}
+          path: |
+            model-eval.json
+            model-eval.txt
+          retention-days: 30
