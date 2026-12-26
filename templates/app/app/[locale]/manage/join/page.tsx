@@ -1,11 +1,11 @@
 import { backOfficeLang } from "@bitbaum/adminkit";
 import { invitationPage } from "@bitbaum/adminkit/react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { setRequestLocale } from "next-intl/server";
+import { Link } from "@/i18n/navigation";
 import { toLocale } from "@/i18n/routing";
 import { access, signedIn } from "@/lib/manage/access";
-import { localPath, ROUTES } from "@/lib/routes";
+import { ROUTES } from "@/lib/routes";
 import { SITE } from "@/lib/site";
 import { accept } from "../actions";
 
@@ -30,8 +30,8 @@ export default async function Join({ params, searchParams }: Props) {
     token,
     peek: (value) => access.peek(value).catch(() => null),
     user: await signedIn(),
-    homeHref: localPath(ROUTES.home, locale),
-    signInHref: `${localPath(ROUTES.signIn, locale)}?next=${encodeURIComponent(here)}`,
+    homeHref: ROUTES.home,
+    signInHref: `${ROUTES.signIn}?next=${encodeURIComponent(here)}`,
     accept: accept.bind(null, locale, token),
     Link,
   });

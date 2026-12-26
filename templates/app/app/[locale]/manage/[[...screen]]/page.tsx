@@ -10,9 +10,9 @@ import { Numbers } from "@bitbaum/adminkit/numbers/react";
 import { backOfficePage } from "@bitbaum/adminkit/react";
 import { accountUsage } from "@bitbaum/accountkit/auth/usage";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
+import { Link } from "@/i18n/navigation";
 import { toLocale } from "@/i18n/routing";
 import { freeAvailable } from "@/lib/ai";
 import { buildCommit, probeDatabase } from "@/lib/health";
@@ -48,7 +48,6 @@ export default async function Manage({ params, searchParams }: Props) {
   setRequestLocale(locale);
   const lang = backOfficeLang(locale);
   const say = (en: string, de: string) => (lang === "de" ? de : en);
-  const base = localPath(ROUTES.manage, locale);
 
   const mail: Provider = async () =>
     mailConfigured()
@@ -74,7 +73,7 @@ export default async function Manage({ params, searchParams }: Props) {
     office,
     screen: screenOf(screen),
     who: await caller(),
-    base,
+    base: ROUTES.manage,
     lang,
     Link,
     overview: async () => {
@@ -122,7 +121,12 @@ export default async function Manage({ params, searchParams }: Props) {
     }),
     own: {
       numbers: async () => (
-        <Numbers report={await report().catch(() => null)} base={base} lang={lang} Link={Link} />
+        <Numbers
+          report={await report().catch(() => null)}
+          base={ROUTES.manage}
+          lang={lang}
+          Link={Link}
+        />
       ),
     },
   });
