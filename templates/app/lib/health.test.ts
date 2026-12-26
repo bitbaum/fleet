@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { buildCommit, probeDatabase, summarise } from "./health";
 
 describe("summarise", () => {
-  const base = { commit: null, accounts: true, mail: false, ai: false } as const;
+  const base = {
+    commit: null,
+    accounts: true,
+    mail: false,
+    ai: false,
+    sharedSignIn: false,
+    orangecatSignIn: false,
+  } as const;
 
   it("is healthy only when the database answers and accounts work", () => {
     expect(summarise({ ...base, db: "up" }).ok).toBe(true);
@@ -13,6 +20,12 @@ describe("summarise", () => {
 
   it("does not need mail or a model to be healthy", () => {
     expect(summarise({ ...base, db: "up", mail: false, ai: false }).ok).toBe(true);
+  });
+
+  it("names what is built but switched off", () => {
+    const on = { ...base, mail: true, ai: true, orangecatSignIn: true, db: "up" } as const;
+    expect(summarise(on).off).toEqual(["sharedSignIn"]);
+    expect(summarise({ ...on, sharedSignIn: true }).off).toEqual([]);
   });
 
   it("carries no secret-shaped field", () => {

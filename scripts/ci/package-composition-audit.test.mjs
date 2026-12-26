@@ -132,7 +132,7 @@ test("required feature surfaces are checked against the product tree", () =>
     assert.equal(findings.filter((x) => x.includes("required product surface")).length, 2);
     mkdirSync(join(dir, "src/app/roadmap"), { recursive: true });
     mkdirSync(join(dir, "src/app/changelog"), { recursive: true });
-    writeFileSync(join(dir, "src/app/roadmap/page.tsx"), "export default function Roadmap() {}");
+    writeFileSync(join(dir, "src/app/roadmap/page.tsx"), 'import { Page } from "../../../shell"; export default Page;');
     writeFileSync(join(dir, "src/app/changelog/page.tsx"), "export default function Changelog() {}");
     assert.deepEqual(auditComposition(dir, baseline), []);
   }));
@@ -242,6 +242,23 @@ test("old and scoped names of a migrating package satisfy each other", () => {
       );
     });
 });
+
+test("a block that no page imports is not in the product", () =>
+  fixture((dir) => {
+    mkdirSync(join(dir, "app"));
+    writeFileSync(join(dir, "app/page.tsx"), "export default () => null;");
+    const unused = auditComposition(dir, baseline);
+    assert.ok(unused.some((f) => /shell\.tsx is on no page/.test(f)), unused.join("\n"));
+    const plan = JSON.parse(readFileSync(join(dir, "package-plan.json"), "utf8"));
+    writeFileSync(join(dir, "islands.tsx"), 'import "./shell";');
+    writeFileSync(join(dir, "package-plan.json"), JSON.stringify({ ...plan, entries: ["islands.tsx"] }));
+    assert.deepEqual(auditComposition(dir, baseline), []);
+    writeFileSync(join(dir, "package-plan.json"), JSON.stringify(plan));
+    writeFileSync(join(dir, "tsconfig.json"), '{"compilerOptions":{"paths":{"@/*":["./*"]}}}');
+    writeFileSync(join(dir, "frame.ts"), 'export { Page } from "./shell";');
+    writeFileSync(join(dir, "app/page.tsx"), 'import { Page } from "@/frame"; export default Page;');
+    assert.deepEqual(auditComposition(dir, baseline), []);
+  }));
 
 test("a product with no verify script has no checked merge path", () =>
   fixture((dir) => {
