@@ -14,7 +14,7 @@ import {
   redSet,
 } from './truth-watch.mjs'
 
-const r = (id, k) => ({ id, says: `${id} is wrong`, kind: k, tail: `${id} output` })
+const r = (id, k) => ({ id, says: `${id} is wrong`, kind: k })
 const HOUR = 3_600_000
 const NOW = Date.parse('2026-12-27T06:00:00Z')
 
@@ -35,20 +35,39 @@ test('the first red opens an issue and sends one message', () => {
 })
 
 test('the same red the next day updates the issue and sends nothing', () => {
-  const body = issueBody([r('a', 'red')], 'https://run', 'now')
+  const body = issueBody([r('a', 'red')], 'https://run', 'now', true)
   assert.deepEqual(recordedSet(body), ['a'])
   assert.deepEqual(decide([r('a', 'red')], body), { issue: 'update', message: false })
 })
 
 test('a further red, or one fewer, is news', () => {
-  const body = issueBody([r('a', 'red')], 'https://run', 'now')
+  const body = issueBody([r('a', 'red')], 'https://run', 'now', true)
   assert.equal(decide([r('a', 'red'), r('b', 'blind')], body).message, true)
-  const two = issueBody([r('a', 'red'), r('b', 'red')], 'https://run', 'now')
+  const two = issueBody([r('a', 'red'), r('b', 'red')], 'https://run', 'now', true)
   assert.equal(decide([r('a', 'red'), r('b', 'green')], two).message, true)
 })
 
+test('a message that did not arrive is sent again the next day', () => {
+  const untold = issueBody([r('a', 'red')], 'https://run', 'now', false)
+  assert.deepEqual(recordedSet(untold), [])
+  assert.deepEqual(decide([r('a', 'red')], untold), { issue: 'update', message: true })
+  // And green still closes an issue whose message never went.
+  assert.equal(decide([r('a', 'green')], untold).issue, 'close')
+})
+
+test('the public issue never carries what an audit printed', () => {
+  const body = issueBody(
+    [{ id: 'a', says: 'a is wrong', kind: 'red', tail: 'SECRET NAME' }],
+    'https://run',
+    'now',
+    true
+  )
+  assert.doesNotMatch(body, /SECRET NAME/)
+  assert.match(body, /\*\*a\*\*: a is wrong/)
+})
+
 test('green closes the issue quietly, and does nothing when none is open', () => {
-  const body = issueBody([r('a', 'red')], 'https://run', 'now')
+  const body = issueBody([r('a', 'red')], 'https://run', 'now', true)
   assert.deepEqual(decide([r('a', 'green')], body), { issue: 'close', message: false })
   assert.deepEqual(decide([r('a', 'green')], undefined), { issue: 'none', message: false })
 })

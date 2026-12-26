@@ -51,8 +51,6 @@ export const AUDITS = [
 // One audit may take this long. The slowest, org-drift, reads every public
 // repository's documents through the API: 4 to 6 minutes on a runner.
 const AUDIT_TIMEOUT_MS = 12 * 60 * 1000
-// The lines of an audit's output kept for the issue: its verdict is last.
-const TAIL_LINES = 25
 // The watch runs once a day. Two missed days is a stopped watch, not a late
 // one; less than that would turn one slow morning into an alarm.
 export const STALE_HOURS = 48
@@ -78,23 +76,26 @@ export function recordedSet(body) {
   return m ? m[1].split(',').filter(Boolean).sort() : null
 }
 
-export function issueBody(results, runUrl, now) {
+// The issue names WHICH audits are red and links the run; it never quotes an
+// audit's output. The first version did, and on 2026-12-26 it copied into a
+// public issue the very name live-claims exists to keep off public pages: an
+// audit reports a forbidden thing by printing it.
+//
+// `told` is whether the owner was reached about THIS red set. Only then is the
+// set recorded, so a message that failed is sent again by the next run and
+// not mistaken for old news. The same drill found that one: the secrets were
+// missing, the issue recorded the set, and the next day would have been quiet.
+export function issueBody(results, runUrl, now, told) {
   const red = results.filter((r) => r.kind !== 'green')
   const lines = [
-    `Checked ${now}. [The run](${runUrl}).`,
+    `Checked ${now}. What each audit found is in [the run](${runUrl}).`,
     '',
-    ...red.flatMap((r) => [
-      `### ${r.id}: ${r.kind === 'blind' ? 'could not look' : r.says}`,
-      '',
-      '```',
-      r.tail,
-      '```',
-      '',
-    ]),
-    'Fix what is named above, or the register that names it. Raising a',
+    ...red.map((r) => `- **${r.id}**: ${r.kind === 'blind' ? 'could not look' : r.says}`),
+    '',
+    'Fix what the run names, or the register that names it. Raising a',
     'baseline is a decision a person sees in a pull request, not a fix.',
     '',
-    `<!-- red: ${redSet(results).join(',')} -->`,
+    `<!-- red: ${told ? redSet(results).join(',') : ''} -->`,
   ]
   return lines.join('\n')
 }
@@ -202,8 +203,7 @@ function runAudits(drill) {
       id: a.id,
       says: a.says,
       kind: kind(code),
-      tail: out.split('\n').slice(-TAIL_LINES).join('\n'),
-    }
+        }
   })
   writeFileSync('truth-watch.json', JSON.stringify({ drill, results }, null, 2))
 }
@@ -215,6 +215,13 @@ async function report() {
   const open = (await gh(`/issues?state=open&labels=${LABEL}&per_page=20`)) ?? []
   const issue = open.find((i) => i.title === ISSUE_TITLE)
   const plan = decide(results, issue?.body)
+  // Written as "not told yet" first, and as told only after the message went.
+  const write = (number, told) =>
+    gh(`/issues/${number}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ body: issueBody(results, runUrl, now, told) }),
+    })
+  let number = issue?.number
   let url = issue?.html_url
   if (plan.issue === 'open') {
     const made = await gh('/issues', {
@@ -222,15 +229,13 @@ async function report() {
       body: JSON.stringify({
         title: ISSUE_TITLE,
         labels: [LABEL],
-        body: issueBody(results, runUrl, now),
+        body: issueBody(results, runUrl, now, false),
       }),
     })
+    number = made.number
     url = made.html_url
   } else if (plan.issue === 'update') {
-    await gh(`/issues/${issue.number}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ body: issueBody(results, runUrl, now) }),
-    })
+    await write(number, !plan.message)
   } else if (plan.issue === 'close') {
     await gh(`/issues/${issue.number}`, {
       method: 'PATCH',
@@ -245,7 +250,10 @@ async function report() {
       'Test of the truth watch. Nothing new is wrong; this proves the message reaches you.',
       { text: 'See the run', url: runUrl }
     )
-  else if (plan.message) await tell(messageText(results), { text: 'See what is wrong', url })
+  else if (plan.message) {
+    await tell(messageText(results), { text: 'See what is wrong', url })
+    await write(number, true)
+  }
   if (redSet(results).length) process.exit(1)
 }
 
