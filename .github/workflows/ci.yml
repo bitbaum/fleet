@@ -240,6 +240,9 @@ jobs:
       - name: Required app check policy regression tests
         run: node --test scripts/ci/app-required-checks.test.mjs
 
+      - name: The direct-vendor-call ratchet can still go red
+        run: node --test scripts/ci/direct-vendor-calls.test.mjs
+
       # The daily auth parity check's verdicts: configured-but-missing and
       # shown-but-broken fail, not-configured-yet does not.
       - name: Auth parity verdicts
