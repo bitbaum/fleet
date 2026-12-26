@@ -2,8 +2,8 @@
 #
 # The guard on the machines (scripts/git-hooks/README.md) refuses the push. This
 # is for everything that does not pass through it: another computer, a cloud
-# agent, the web editor. The log names the repository and a count, never the
-# file: these logs are public.
+# agent, the web editor. The log names neither the file nor the repository:
+# these logs are public.
 name: Private material audit
 
 on:

@@ -14,9 +14,9 @@
  * Two signals: where a file lives (a folder that says it is private, a recording),
  * and what it says (a transcript of people talking, a "do not share" line).
  *
- * THE REPORT NEVER NAMES THE FILE IN CI. The logs of a public repository are
- * public, so a red run that printed the path would point at the very thing. CI
- * prints the repository and a count; run it locally to see paths.
+ * THE REPORT NAMES NOTHING IN CI, neither file nor repository. The logs of a public repository are
+ * public, so a red run that named it would point at the very thing. CI says only
+ * that something was found; run it locally to see where.
  *
  * A false alarm: add `<repo> <path>` to private-material.allow. A person decides
  * that, in a pull request. It is for files that are meant to be public.
@@ -133,8 +133,7 @@ function prePush(remote, url) {
 }
 
 function report(repo, paths) {
-  if (process.env.CI) console.log(`::error::${repo}: ${paths.length} file(s) look private. Run this locally to see which.`);
-  else console.log(`${repo}\n${paths.map((path) => `  ${path}`).join("\n")}`);
+  if (!process.env.CI) console.log(`${repo}\n${paths.map((path) => `  ${path}`).join("\n")}`);
 }
 
 function org() {
@@ -165,7 +164,8 @@ function org() {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  console.log(`${list.length - unread} of ${list.length} public repositories read, ${bad} with private-looking files`);
+  console.log(`${list.length - unread} of ${list.length} public repositories read`);
+  if (bad) console.log(process.env.CI ? "::error::Something needs a look. Run this locally: private-material.mjs --org" : `${bad} with private-looking files`);
   return bad || unread > list.length / 10 ? 1 : 0;
 }
 
