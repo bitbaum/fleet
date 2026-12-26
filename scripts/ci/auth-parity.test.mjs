@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  probeTwice,
   APPS_PATH,
   authorizeAccepted,
   mounted,
@@ -168,4 +169,17 @@ test("an app that is not served is listed, not probed", () => {
   const md = renderReport([{ name: "keller", runtime: "accountkit", notServed: "keller#9", failures: [] }], "2026-11-02");
   assert.match(md, /\| keller \| accountkit \|.*not served \(keller#9\)/);
   assert.match(md, /No failures/);
+});
+
+test("an app that could not be read is asked once more; one that was read is not", async () => {
+  const asked = [];
+  const answers = {
+    fine: [{ failures: [] }],
+    deploying: [{ error: "answered 503", failures: ["answered 503"] }, { failures: [] }],
+    down: [{ error: "answered 503", failures: ["x"] }, { error: "answered 503", failures: ["x"] }],
+    bare: [{ failures: ["MOR is configured but not shown"] }],
+  };
+  const rows = await probeTwice(Object.keys(answers), async (app) => (asked.push(app), answers[app].shift()), 0);
+  assert.deepEqual(asked, ["fine", "deploying", "down", "bare", "deploying", "down"]);
+  assert.deepEqual(rows.map((r) => r.failures.length), [0, 0, 1, 1]);
 });
