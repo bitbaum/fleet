@@ -156,8 +156,14 @@ fi
 grep -q 'createAuthRuntime' "$APP/lib/auth/server.ts" && grep -q '@bitbaum/accountkit/auth/next' "$APP/lib/auth/server.ts" \
   && ok "accountkit owns role input, explicit linking, OIDC and authentication limits" || bad "authentication runtime is duplicated locally"
 grep -q '@bitbaum/accountkit/auth/schema' "$APP/lib/db/schema.ts" && ok "account tables use the shared schema" || bad "account schema is duplicated"
-grep -q '@bitbaum/chatkit/react' "$APP/components/chat/SharedChat.tsx" && grep -q '"@bitbaum/chatkit"' "$APP/package.json" \
+grep -q '@bitbaum/chatkit/react' "$APP/components/chat/Chat.tsx" && grep -q '"@bitbaum/chatkit"' "$APP/package.json" \
   && ok "chat behavior and presentation use chatkit" || bad "chat behavior is duplicated or package is absent"
+if ls "$APP"/app/*/chat/page.tsx >/dev/null 2>&1 && ls "$APP"/app/*/privacy/page.tsx >/dev/null 2>&1 \
+   && [ -f "$APP/lib/wired.test.ts" ] && ! grep -q 'navItems={\[\]}' -r "$APP/components" "$APP/app"; then
+  ok "starts with a chat, a privacy page, a header with somewhere to go, and a test that every component is on a page"
+else
+  bad "the starter lost its chat, its privacy page, its header's places or lib/wired.test.ts"
+fi
 grep -q '@bitbaum/accountkit' "$APP/AGENTS.md" && grep -q '@bitbaum/chatkit' "$APP/AGENTS.md" && grep -q '@bitbaum/ai-kit' "$APP/AGENTS.md" \
   && ok "agent rules route shared auth, chat and model fixes to their owning packages" \
   || bad "agent rules omit shared-package ownership instructions"
