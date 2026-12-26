@@ -622,6 +622,8 @@ contracts in `@bitbaum/adminkit`: a page is `defineBackOffice` plus one
 `backOfficePage` call (`@bitbaum/adminkit/react`) that says where the figures
 come from. Never write one of the five screens in a product.
 
+- **A new product has it from the start**: `templates/app` ships `/manage`; name
+  the owner in `OWNER_EMAILS`.
 - **On an SQL database with accountkit's accounts**: copy BiasLens
   (`src/app/manage`, `src/lib/manage`); Substrata and Tlonix are the same shape.
 - **Where people already work in groups**: the team is a group, named in the
