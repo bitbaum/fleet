@@ -196,10 +196,11 @@ printf 'workflow admission\n'
 workflow="$HERE/../../.github/workflows/shared-inventory.yml"
 automatic_gate="github.event_name != 'workflow_dispatch' || inputs.strict != false"
 gate_count=$(grep -Fc "$automatic_gate" "$workflow" || true)
-if [ "$gate_count" -eq 2 ]; then
-  ok 'both ratchets admit schedule and release events without workflow_dispatch inputs'
+# Three ratchets: duplication, the registry, and direct AI vendor calls.
+if [ "$gate_count" -eq 3 ]; then
+  ok 'all three ratchets admit schedule and release events without workflow_dispatch inputs'
 else
-  no "both ratchets admit automatic events (found $gate_count guarded steps)"
+  no "all three ratchets admit automatic events (found $gate_count guarded steps, expected 3)"
 fi
 
 should_check() {
