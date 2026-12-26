@@ -46,8 +46,8 @@ importers:
         specifier: ^0.4.1
         version: 0.4.1
       '@bitbaum/sitekit':
-        specifier: ^0.13.6
-        version: 0.13.6(react@19.3.0)
+        specifier: ^0.14.0
+        version: 0.14.0(react@19.3.0)
       better-auth:
         specifier: ^1.7.7
         version: 1.7.7(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/pg@8.23.1)(kysely@0.29.6)(pg@8.23.1))(next@16.5.1(@babel/core@7.29.7)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@4.1.12(@types/node@26.6.5)(vite@8.4.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
@@ -371,8 +371,8 @@ packages:
       nodemailer:
         optional: true
 
-  '@bitbaum/sitekit@0.13.6':
-    resolution: {integrity: sha512-hBli8MV7wRUI48VoTE4nnhFhLEvP23ibIdyY1t/IVwYnKUUMJf8CCasy4THDt1D8HJvZzpZZHT634vpTy22xug==}
+  '@bitbaum/sitekit@0.14.0':
+    resolution: {integrity: sha512-b5uLnkPrO3NtbeQALo170dYHisHHixfx8w09p9RbBa/2KfwdX/2GwEzvJ37N4PJyQe0JUZvEFoPgUN0Uq8dJPQ==}
     engines: {node: '>=20'}
     peerDependencies:
       react: '>=18'
@@ -4056,7 +4056,7 @@ snapshots:
 
   '@bitbaum/mail-kit@0.4.1': {}
 
-  '@bitbaum/sitekit@0.13.6(react@19.3.0)':
+  '@bitbaum/sitekit@0.14.0(react@19.3.0)':
     dependencies:
       react: 19.3.0
       zod: 4.6.7
