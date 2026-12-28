@@ -31,6 +31,7 @@ on:
     paths:
       - 'scripts/ci/model-pin-audit.mjs'
       - 'scripts/ci/test-model-pin-audit.mjs'
+      - 'scripts/ci/ai-offers-age*.mjs'
       - '.github/workflows/model-pins.yml'
 
 permissions:
@@ -97,3 +98,30 @@ jobs:
 
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+  # The other thing that changes at a vendor without a word to us: what it
+  # costs. Every product shows ai-kit's plans and prices; when a page was not
+  # read for 45 days, this run is red and names it. Its own job: a retired
+  # model id above must not hide it.
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Self-test
+        run: node --test scripts/ci/ai-offers-age.test.mjs
+
+      - name: Which plans and prices are due to be read again?
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p "$RUNNER_TEMP/offers" && cd "$RUNNER_TEMP/offers"
+          npm init -y >/dev/null
+          npm i --no-audit --no-fund --ignore-scripts @bitbaum/ai-kit@latest >/dev/null
+          cd "$GITHUB_WORKSPACE"
+          set -o pipefail
+          AI_KIT_FROM="$RUNNER_TEMP/offers" node scripts/ci/ai-offers-age.mjs | tee -a "$GITHUB_STEP_SUMMARY"
