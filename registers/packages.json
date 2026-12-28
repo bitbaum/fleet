@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-26T10:38:13.909Z",
+  "generatedAt": "2026-12-28T11:29:24.228Z",
   "packages": [
     {
       "slug": "chatkit",
       "name": "@bitbaum/chatkit",
       "repo": "https://github.com/bitbaum/chatkit",
       "description": "One chat for every product: a composer with a microphone that always works, a thread that does not fight the reader, messages with copy and retry, LLM markdown, and a messenger for people and the agents among them — the fleet's chat standard as a package.",
-      "version": "0.64.0",
+      "version": "0.67.1",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/chatkit@^0.64.0"
+        "command": "pnpm add @bitbaum/chatkit@^0.67.1"
       },
       "adopters": 32,
       "adopterNames": [
@@ -48,7 +48,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.64.0"
+        "version": "0.67.1"
       }
     },
     {
@@ -153,10 +153,10 @@
       "name": "@bitbaum/accountkit",
       "repo": "https://github.com/bitbaum/accountkit",
       "description": "One account for every bitbaum product: the account menu, accounts themselves (better-auth: password, magic link, passkeys, 2FA, OIDC) and Sign in with OrangeCat. Styled from @bitbaum/design-tokens.",
-      "version": "0.41.1",
+      "version": "0.45.0",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/accountkit@^0.41.1"
+        "command": "pnpm add @bitbaum/accountkit@^0.45.0"
       },
       "adopters": 27,
       "adopterNames": [
@@ -190,7 +190,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.41.1"
+        "version": "0.45.0"
       }
     },
     {
@@ -198,10 +198,10 @@
       "name": "@bitbaum/ai-kit",
       "repo": "https://github.com/bitbaum/ai-kit",
       "description": null,
-      "version": "1.43.0",
+      "version": "1.44.1",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/ai-kit@^1.43.0"
+        "command": "pnpm add @bitbaum/ai-kit@^1.44.1"
       },
       "adopters": 25,
       "adopterNames": [
@@ -233,7 +233,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "1.43.0"
+        "version": "1.44.1"
       }
     },
     {
@@ -284,12 +284,12 @@
       "name": "@bitbaum/bip-kit",
       "repo": "https://github.com/bitbaum/bip-kit",
       "description": "Building in Public, as a content contract: parse markdown into typed blocks and render them with a reference React renderer (@bitbaum/bip-kit/react) — blog, roadmap, changelog on your product site, bring your own design tokens.",
-      "version": "0.15.0",
+      "version": "0.17.0",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/bip-kit@^0.15.0"
+        "command": "pnpm add @bitbaum/bip-kit@^0.17.0"
       },
-      "adopters": 21,
+      "adopters": 22,
       "adopterNames": [
         "aoz-begleitung",
         "biaslens",
@@ -311,11 +311,12 @@
         "skif",
         "solon",
         "studio",
-        "substrata"
+        "substrata",
+        "tlonix"
       ],
       "release": {
         "source": "npm",
-        "version": "0.15.0"
+        "version": "0.17.0"
       }
     },
     {
@@ -323,10 +324,10 @@
       "name": "@bitbaum/sitekit",
       "repo": "https://github.com/bitbaum/sitekit",
       "description": "A website as data: a closed union of section shapes validated at runtime, one set of React renderers, and per-field provenance so a generated site can prove it fabricated nothing.",
-      "version": "0.13.6",
+      "version": "0.14.0",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/sitekit@^0.13.6"
+        "command": "pnpm add @bitbaum/sitekit@^0.14.0"
       },
       "adopters": 17,
       "adopterNames": [
@@ -350,7 +351,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.13.6"
+        "version": "0.14.0"
       }
     },
     {
@@ -363,12 +364,13 @@
         "source": "npm",
         "command": "pnpm add @bitbaum/chartkit@^0.10.2"
       },
-      "adopters": 15,
+      "adopters": 16,
       "adopterNames": [
         "aoz-begleitung",
         "biaslens",
         "diplodoctor",
         "evig",
+        "fleet",
         "hirnli",
         "kits",
         "kivvi",
@@ -391,10 +393,10 @@
       "name": "@bitbaum/searchkit",
       "repo": "https://github.com/bitbaum/searchkit",
       "description": "Search that finds what was meant: typo budgets by word length, prefix while typing, German spellings without umlauts, joined and split words, Algolia-order tie-break ranking, highlight ranges, query expansion for any database, and a generated typo regression suite. Zero dependencies; React optional.",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/searchkit@^0.2.4"
+        "command": "pnpm add @bitbaum/searchkit@^0.2.5"
       },
       "adopters": 11,
       "adopterNames": [
@@ -412,7 +414,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.2.4"
+        "version": "0.2.5"
       }
     },
     {
