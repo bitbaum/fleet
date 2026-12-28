@@ -673,6 +673,25 @@ counts what was spent, and holds the money before a call. What cannot be
 counted is not billed. Heidi is the first product on it
 (`lib/domain/spend/`).
 
+**The free AI is one small pool for every product** (the owner, 2026-12-28).
+One free key serves them all, and a vendor counts a model's day for the key,
+not for a product. Three lines settle what follows from that:
+
+- **Free AI is a taste, and every product shows the way on.** When the free
+  answers are used up, the screen says so and says when they are back, and
+  offers the person's own AI or a plan ("No dead ends").
+- **No product is cut off for another.** A shared free model is not kept for
+  one product, and one product is not limited to favour another.
+  `@bitbaum/ai-kit` can keep a model for an app (`AI_RESERVED_MODELS`); on the
+  fleet's shared key that needs the owner's own yes to exactly that, each time.
+- **A person who is waiting comes before a job nobody waits for,** in every
+  product. A scheduled or queued job says so (`priority: "background"` on the
+  turn) and steps back while the free answers are short.
+
+So that these are applied in one place and not once per product, a model call
+says who asks, what for and whether a person waits: `app` and `feature` on
+`complete()`, `priority` on the turn.
+
 ## Repos you create
 
 The fleet creates repos automatically now — Loki provisions one per
