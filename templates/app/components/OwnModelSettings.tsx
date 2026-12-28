@@ -216,10 +216,7 @@ export function OwnModelSettings() {
           </div>
         )}
       </section>
-      <AiChoices
-        vendor={saved?.vendor ?? null}
-        onAddKey={() => document.getElementById("model-key")?.focus()}
-      />
+      <AiChoices saved={saved} onAddKey={() => document.getElementById("model-key")?.focus()} />
     </>
   );
 }

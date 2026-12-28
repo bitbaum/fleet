@@ -14,29 +14,44 @@ import { card } from "@/components/ui";
  * says the same. "hosted": a website may use a person's key, never the plan
  * they have with a company; so no plan is offered here.
  */
-export function AiChoices({ vendor, onAddKey }: { vendor: string | null; onAddKey: () => void }) {
+export function AiChoices({
+  saved,
+  onAddKey,
+}: {
+  saved: { vendor: string; hint: string } | null;
+  onAddKey: () => void;
+}) {
   const t = useTranslations("AiChoices");
   const format = useFormatter();
-  const [balance, setBalance] = useState<Balance | null>(null);
+  const vendor = saved?.vendor ?? null;
+  // Which key was asked about: a balance is shown only beside the key it belongs to.
+  const key = saved ? `${saved.vendor} ${saved.hint}` : null;
+  const [read, setRead] = useState<{ key: string; balance: Balance | null } | null>(null);
+  const balance = read && read.key === key ? read.balance : null;
 
   useEffect(() => {
-    setBalance(null);
-    if (!vendor) return;
+    if (!key) return;
+    let current = true;
     void fetch("/api/settings/model/balance")
       .then((r) => (r.ok ? (r.json() as Promise<{ balance: Balance | null }>) : null))
-      .then((body) => setBalance(body?.balance ?? null))
-      .catch(() => setBalance(null));
-  }, [vendor]);
+      .then((body) => {
+        if (current) setRead({ key, balance: body?.balance ?? null });
+      })
+      .catch(() => undefined); // no answer: the page says so by showing no balance
+    return () => {
+      current = false;
+    };
+  }, [key]);
 
   const accounts = aiAccounts({
     keys: vendor ? [vendor] : [],
     balances: vendor && balance ? { [vendor]: balance } : {},
   });
   // The package's notes are English: this product says them in its own words, or not at all.
-  const offers = alternatives(accounts, "hosted").map(({ note: _, ...offer }) => ({
-    ...offer,
-    ...(t.has(`notes.${offer.id}`) ? { note: t(`notes.${offer.id}`) } : {}),
-  }));
+  const offers = alternatives(accounts, "hosted").map((offer) => {
+    const note = `notes.${offer.id}`;
+    return { ...offer, note: t.has(note) ? t(note) : undefined };
+  });
   const dollars = (usd: number, digits: number) =>
     format.number(usd, { style: "currency", currency: "USD", maximumSignificantDigits: digits });
 
