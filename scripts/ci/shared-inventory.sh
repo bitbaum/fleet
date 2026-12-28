@@ -20,6 +20,9 @@
 # checkout: clones drift, and a stale clone has already produced a redundant PR
 # and a nearly-dropped gate in this fleet.
 #
+# A file is found by its NAME. Where a shared package owns the concern (OWNERS
+# below), the file is then read: one that calls the package is not a copy.
+#
 # Usage:
 #   shared-inventory.sh                 # report
 #   shared-inventory.sh --check         # ratchet: exit 1 if any count ROSE
@@ -44,6 +47,7 @@ esac
 
 command -v gh >/dev/null 2>&1 || { echo "gh CLI not found" >&2; exit 2; }
 command -v jq >/dev/null 2>&1 || { echo "jq not found" >&2; exit 2; }
+command -v node >/dev/null 2>&1 || { echo "node not found" >&2; exit 2; }
 
 # ── The concerns we track ────────────────────────────────────────────────────
 #
@@ -63,6 +67,12 @@ command -v jq >/dev/null 2>&1 || { echo "jq not found" >&2; exit 2; }
 # date-utils is anchored to a path segment: unanchored, `(dates)\.ts` matched
 # ballot-updates.ts, auto-updates.ts and useActivityUpdates.ts (grep -i), and
 # three files about UPDATES read as a rise in date helpers (2026-10-14).
+# There is no line for AI clients any more (`ai-provider-client`, files named
+# provider(s).ts, until 2026-12-28). Of the 15 files it counted that day, 8
+# were about payments, sign-in, wallets and machines, and it had missed the one
+# file every model call in Loki went through. direct-vendor-calls.mjs measures
+# that concern by what a file SAYS (an AI vendor's address) and is its ratchet,
+# in the same workflow. One measure for one fact.
 CONCERNS='
 automerge-script|scripts/ci/auto-merge-sweep\.sh$
 rate-limit|(lib|src|app|apps|packages)/.*rate-?limit(er)?\.(ts|js)$
@@ -72,11 +82,39 @@ api-envelope|(lib|src)/.*(route-helpers|api-response|apiResponse)\.(ts|js)$
 health-route|.*api/health/route\.(ts|js)$
 slug-util|(lib|src)/.*slug(ify)?\.(ts|js)$
 date-utils|(lib|src)/(.*/)?(dates|date-utils)\.(ts|js)$
-ai-provider-client|(lib|src|packages|apps)/.*(provider|call-provider)s?\.(ts|js)$
 messaging-threads|(lib|src)/.*(message-utils|conversation-helpers|messages-view|thread-(utils|helpers))\.(ts|js)$
 list-query|(lib|src|hooks)/.*([uU]se-?[fF]ilter(s|ing)?|[uU]se-?[dD]ebounce|filter-?state|pagination)\.(ts|js)$
 chat-composer|(^|/)([cC]omposer|[cC]hat-?[iI]nput|chat-input)\.(tsx|ts|jsx|js)$
 '
+
+# ── Who owns a concern ───────────────────────────────────────────────────────
+#
+# Each line: name|the import that means "this file uses the shared
+# implementation". A counted file that imports it, or imports one file of its
+# own repository that does, is not a copy and is not counted
+# (shared-adoption.mjs has the rule and its tests).
+#
+# Why: a name cannot tell a copy from the file that calls the package. Next.js
+# needs api/health/route.ts to exist in every product, so every product made
+# from the template read as one more copy (18 files on 2026-10-26, 26 on
+# 2026-12-28), and a product could move onto @bitbaum/sitekit/health without
+# the number ever falling. All six files named as a composer that day draw
+# chatkit's Composer, which is what "Chat — the standard" asks of them. A
+# concern gets a line here once a package owns it and a product has to keep a
+# file of that name anyway. Whether a product that calls the package still
+# behaves as the standard says is experience-audit.mjs's question, not this
+# file's.
+OWNERS='
+health-route|@bitbaum/sitekit/health
+chat-composer|@bitbaum/chatkit
+'
+owner_of() {
+  local line
+  for line in $OWNERS; do
+    [ "${line%%|*}" = "$1" ] && { printf '%s' "${line#*|}"; return 0; }
+  done
+  return 0
+}
 
 # ── Collect ──────────────────────────────────────────────────────────────────
 #
@@ -166,6 +204,11 @@ while IFS=$'\t' read -r name branch; do
     | grep -viE "$EXCLUDE_PATHS" \
     | grep -vE '^templates/app/|^scripts/site-template/' \
     > "$TMP/$name.files"
+  # Every file with its blob, unfiltered: the adoption check reads a counted
+  # file's text, and that of the files it imports, by these.
+  printf '%s' "$body" \
+    | jq -r '.tree[]? | select(.type=="blob") | "\(.path)\t\(.sha)"' 2>/dev/null \
+    > "$TMP/$name.tree"
   inspected=$((inspected + 1))
 done <<< "$repos"
 
@@ -177,25 +220,43 @@ for line in $CONCERNS; do
   [ -n "$line" ] || continue
   concern="${line%%|*}"
   re="${line#*|}"
+  owner_import="$(owner_of "$concern")"
   repos_with=0
   copies=0
+  adopted=0
   who=""
   for f in "$TMP"/*.files; do
     [ -e "$f" ] || continue
     r="$(basename "$f" .files)"
-    n=$(grep -icE "$re" "$f" 2>/dev/null || true)
-    n=${n:-0}
-    if [ "$n" -gt 0 ]; then
-      grep -iE "$re" "$f" | sed "s|^|    $r: |" >> "$TMP/$concern.where"
-      repos_with=$((repos_with + 1))
-      copies=$((copies + n))
-      who="$who $r($n)"
+    found="$(grep -iE "$re" "$f" 2>/dev/null || true)"
+    [ -n "$found" ] || continue
+    if [ -n "$owner_import" ]; then
+      named=$(printf '%s\n' "$found" | grep -c .)
+      # A file that could not be read must never read as adoption. Its repo is
+      # named as unreadable, which refuses the judgement below, and its files
+      # stay counted so that the report shows no fall either.
+      if kept="$(printf '%s\n' "$found" \
+                 | node "$HERE/shared-adoption.mjs" "$OWNER/$r" "$owner_import" "$TMP/$r.tree")"; then
+        adopted=$((adopted + named - $(printf '%s' "$kept" | grep -c . || true)))
+        found="$kept"
+      else
+        unreadable="$unreadable $r"
+      fi
+      [ -n "$found" ] || continue
     fi
+    n=$(printf '%s\n' "$found" | grep -c .)
+    printf '%s\n' "$found" | sed "s|^|    $r: |" >> "$TMP/$concern.where"
+    repos_with=$((repos_with + 1))
+    copies=$((copies + n))
+    who="$who $r($n)"
   done
   printf '%s\t%s\t%s\n' "$concern" "$repos_with" "$copies" >> "$current"
   if [ "$MODE" = report ]; then
     printf '%-20s %2d repos  %3d files %s\n' "$concern" "$repos_with" "$copies" \
       "$(echo "$who" | cut -c1-80)"
+    if [ -n "$owner_import" ]; then
+      printf '%-20s %s\n' "" "+ $adopted more of that name call $owner_import: not copies, not counted"
+    fi
   fi
 done
 

@@ -25,6 +25,7 @@
     "surf-your-life/lib/constants.ts": "embeddings: ai-kit has no embeddings call yet",
     "tlonix/guide/server/compare.mjs": "runs on the person's own computer with their own keys, no server of ours",
     "tlonix/guide/server/model/anthropic.mjs": "runs on the person's own computer with their own keys, no server of ours",
+    "tlonix/guide/server/model/chatgpt.mjs": "runs on the person's own computer with their own ChatGPT plan (OpenAI's sign-in for open-source programs), no server of ours",
     "tlonix/guide/server/model/openai-compat.mjs": "runs on the person's own computer with their own keys, no server of ours",
     "vitareba/lib/ai/index.ts": "the client's own vendor, named in a comment as the example for AI_BASE_URL; the request goes through ai-kit"
   }
