@@ -188,7 +188,7 @@ test('missing lockfile is unknown evidence rather than an assumed manifest versi
 });
 
 test('pnpm Git aliases normalize both codeload and git transport prefixes', async () => {
-  const { lockedDependencies } = await import('./package-rollout-gate.mjs');
+  const { lockedDependencies } = await import('./locked-dependencies.mjs');
   for (const artifact of [`https://codeload.github.com/bitbaum/design-tokens/tar.gz/${sha}`, `git+https://github.com/bitbaum/design-tokens.git#${sha}`]) {
     const manifest = { dependencies: { '@fleet/tokens': `github:bitbaum/design-tokens#${sha}` } };
     const lock = `importers:\n  .:\n    dependencies:\n      '@fleet/tokens':\n        specifier: github:bitbaum/design-tokens#${sha}\n        version: '@bitbaum/design-tokens@${artifact}'\n`;

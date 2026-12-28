@@ -10,7 +10,7 @@
  * --include-private is a local report only and cannot emit a public matrix.
  * Missing trees/manifests/locks abort the scan; partial coverage is not health.
  *
- * node scripts/ci/currency-reconciler.mjs [--json [--waiting=<file>] | --include-private]
+ * node scripts/ci/currency-reconciler.mjs [--json [--waiting=<file>] [--vendored=<file>] | --include-private]
  *
  * What becomes of a pull request once it is open (merged, armed, replaced,
  * told) is currency-settle.mjs.
@@ -179,6 +179,36 @@ export function planForManifest(repo, path, pkg, latestByName, npmNames = new Se
 }
 
 /**
+ * A package carried as a file (`file:vendor/bitbaum-sitekit-0.16.0.tgz`) that
+ * npm has a newer version of. Null when it is not a tarball with a version in
+ * its name, or is not behind.
+ *
+ * This workflow never rewrites a `file:` entry: somebody chose it, usually
+ * because a release could not be published yet, and the file is in their
+ * repository. But a file never moves by itself, and nothing listed them: on
+ * 2026-12-28 aoz-begleitung still carried sitekit 0.16.0 while npm had 0.16.1,
+ * and a survey of floors counted it as fine. So they are named, in the run
+ * summary and in the issue, and nothing in the repository is changed.
+ */
+export function vendoredBehind(spec, latest) {
+  if (typeof spec !== "string" || !spec.startsWith("file:")) return null;
+  const have = /-(\d+\.\d+\.\d+)\.tgz$/.exec(spec.trim())?.[1];
+  const want = parseVersion(latest);
+  if (!have || !want || compareVersions(parseVersion(have), want) >= 0) return null;
+  return { version: have, latest };
+}
+
+/**
+ * Is this release withdrawn (`blocked` in registers/package-rollouts.json)?
+ * The list holds versions, and for a Git release the artifact, which ends in
+ * its commit. A withdrawn release is offered to nobody, trial products
+ * included; the next release is.
+ */
+export function isBlocked(policy, packageName, version, commit = null) {
+  return (policy?.blocked?.[packageName] ?? []).some((entry) => entry === version || (commit && entry.endsWith(commit)));
+}
+
+/**
  * One branch per repo, named for what it does rather than for when it ran.
  *
  * Stable on purpose. A re-run finds its own open PR and updates that branch
@@ -238,6 +268,7 @@ async function main() {
   const rows = [];
   const uses = [];
   const unreadable = [];
+  const vendored = [];
   const gitVersions = new Map();
 
   for (const repo of repos) {
@@ -252,6 +283,16 @@ async function main() {
         }
         const pkg = snapshot.manifest(path);
         const entries = Object.entries({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies });
+        for (const [name, from] of entries) {
+          if (typeof from !== "string" || !from.startsWith("file:")) continue;
+          if (!(name.startsWith(INTERNAL_SCOPE) || npmNames.has(name))) continue;
+          const known = targets.get(name);
+          // What npm has, also where a Git release is ahead of the publish. A
+          // package the register does not list yet (soundkit) is asked of npm.
+          const published = known ? (known.release?.source === "npm" ? known.version : known.npmVersion) : latestOf(name);
+          const gap = vendoredBehind(from, published);
+          if (gap) vendored.push({ repo, path, name, from, ...gap });
+        }
         const interested = entries.map(([name, from]) => {
           const git = registeredGitDependency(from, registry);
           const identity = git ? { packageName: git.name } : internalDependency(name, from, npmNames);
@@ -300,13 +341,20 @@ async function main() {
   // Only now, with every product read, is it known what the trial products run.
   const tried = triedVersions(uses, policy, owner);
   const waits = new Set();
+  const withdrawn = new Set();
   for (const { packageName, version, npm, ...use } of uses) {
     const target = offeredRelease({ repo: use.repo, packageName, from: use.from, target: use.target, tried, policy, owner });
     if (target !== use.target) waits.add(`${packageName} ${use.target.version}: tried up to ${tried.get(packageName).version}`);
+    if (target && isBlocked(policy, packageName, target.version, target.release?.commit)) {
+      withdrawn.add(`${packageName} ${target.version}`);
+      continue;
+    }
     const row = target && preferredPackageUpdate({ ...use, target });
     if (row) rows.push(row);
   }
   for (const line of waits) console.error(`Waiting for its trial products: ${line}`);
+  for (const line of withdrawn) console.error(`Withdrawn, offered to nobody: ${line}`);
+  for (const v of vendored) console.error(`Carried as a file, behind npm: ${v.repo} ${v.path}: ${v.name} ${v.version} (npm has ${v.latest})`);
 
   const plan = canaryFirst(byRepo(rows), policy, owner);
 
@@ -319,6 +367,8 @@ async function main() {
     // "nothing is planned any more" before it closes a conflicting pull request.
     const waitingFile = process.argv.find((a) => a.startsWith("--waiting="))?.slice("--waiting=".length);
     if (waitingFile) writeFileSync(waitingFile, JSON.stringify(waiting));
+    const vendoredFile = process.argv.find((a) => a.startsWith("--vendored="))?.slice("--vendored=".length);
+    if (vendoredFile) writeFileSync(vendoredFile, JSON.stringify(vendored));
     if (waiting.length)
       console.error(`${plan.length} repository updates planned, cap is ${MAX_PRS}: ${waiting.length} wait for the next run (${waiting.join(", ")}).`);
     console.log(JSON.stringify(run));
@@ -341,6 +391,11 @@ async function main() {
           `\n  receive a fix even by running \`pnpm update\`. Only a deliberate bump moves them.`,
       );
     }
+  }
+
+  if (vendored.length) {
+    console.log("\n  Carried as a file and behind npm (not touched; somebody replaces the file):");
+    for (const v of vendored) console.log(`      ${v.repo} ${v.path}: ${v.name} ${v.version} → ${v.latest}`);
   }
 
   if (unreadable.length) {

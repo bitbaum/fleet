@@ -344,6 +344,12 @@ jobs:
       - name: The currency reconciler merges its own green pull requests, and no others
         run: node scripts/ci/test-currency-settle.mjs
 
+      # bitbaum commits a bundle built from chatkit, so a floor raise alone was
+      # red there on every release and waited for a person. A repository now
+      # declares what to rebuild, and the update job runs it before pushing.
+      - name: A repository's own rebuild runs where it is declared, once
+        run: node scripts/ci/test-after-floor-bump.mjs
+
       # This one guards a fix that ALREADY reverted once: petvity's
       # NEXTAUTH_URL was fixed in Aug and was wrong again in Sep, advertising
       # https://localhost:4013 in public JSON for weeks. So the detector's own
@@ -475,7 +481,7 @@ jobs:
       # The app-template job below installs, verifies and signs people in.
       - name: The app starter holds the fleet's contract
         run: |
-          node --test scripts/ci/package-composition-audit.test.mjs scripts/ci/package-rollout-gate.test.mjs scripts/ci/runs-for-sha.test.mjs scripts/ci/package-rollout-cli.test.mjs scripts/ci/package-canary-audit.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
+          node --test scripts/ci/package-composition-audit.test.mjs scripts/ci/locked-dependencies.test.mjs scripts/ci/runs-for-sha.test.mjs scripts/ci/package-canary-audit.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
           node --test scripts/test/auth-journey.test.mjs scripts/test/auth-browser.test.mjs scripts/test/auth-totp.test.mjs
           node --test scripts/ci/release-receipt.test.mjs scripts/ci/verify-live-release-receipt.test.mjs
           bash scripts/templates/test-app-template.sh

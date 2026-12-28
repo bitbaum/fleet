@@ -25,6 +25,7 @@ import {
   mergeMethod,
   ownership,
   refusal,
+  vendoredTold,
 } from "./currency-settle.mjs";
 import { BUMP_SUBJECT } from "./currency-branch-policy.mjs";
 
@@ -245,6 +246,23 @@ check("and nothing where the repository allows nothing", mergeMethod(repo({ squa
   check("nothing stuck and no issue → nothing", issuePlan([], null).op === "none");
   check("each kind has its own heading", issuePlan([red, held], null).body.includes("A check failed") && issuePlan([red, held], null).body.includes("Held by a person"));
 }
+// A package carried as a file, behind npm: no pull request, the same issue.
+{
+  const file = vendoredTold({ repo: "aoz-begleitung", path: "package.json", name: "@bitbaum/sitekit", from: "file:vendor/bitbaum-sitekit-0.16.0.tgz", version: "0.16.0", latest: "0.16.1" });
+  check("a carried file is named by repository, package and version", file.id === "bitbaum/aoz-begleitung:@bitbaum/sitekit@0.16.0" && file.tell === "vendored");
+  check("it says both versions and that nothing was touched", file.why.includes("0.16.0") && file.why.includes("0.16.1") && /does not replace files/.test(file.why));
+  const plan = issuePlan([file], null);
+  check("it opens the issue under its own heading", plan.op === "open" && plan.body.includes("Carried as a file, and behind npm"));
+  check("it links the manifest, not a pull request that does not exist", plan.body.includes("https://github.com/bitbaum/aoz-begleitung/blob/HEAD/package.json") && !plan.body.includes("/pull/"));
+  check("its record has no comma inside one entry", /<!-- red: bitbaum\/aoz-begleitung:@bitbaum\/sitekit@0\.16\.0:vendored -->/.test(plan.body));
+  check("the same file tomorrow is not news", issuePlan([file], { body: plan.body }).op === "none");
+  check("a newer file that is behind again is news", issuePlan([vendoredTold({ repo: "aoz-begleitung", path: "package.json", name: "@bitbaum/sitekit", version: "0.16.1", latest: "0.17.0" })], { body: plan.body }).op === "update");
+  const red = { repo: "bitbaum/bitbaum", number: 327, tell: "red", why: "red: preview-check (failure)" };
+  const both = issuePlan([file, red], null).body;
+  check("a red pull request and a carried file stand in one issue", both.includes("bitbaum/bitbaum#327") && both.includes("@bitbaum/sitekit@0.16.0"));
+  check("a repository given with its owner is not given it twice", vendoredTold({ repo: "bitbaum/klangy", path: "package.json", name: "@bitbaum/soundkit", version: "0.31.0", latest: "0.33.0" }).repo === "bitbaum/klangy");
+}
+
 check("a refusal for want of a right names the right", /FLEET_PAT needs Contents: write/.test(refusal({ stderr: "gh: Resource not accessible by personal access token (HTTP 403)" }, "bitbaum/nerd", "merge")));
 check("arming names both rights", /Pull requests: write and Contents: write/.test(refusal({ stderr: "HTTP 403" }, "bitbaum/nerd", "arm")));
 check("another refusal is passed on as GitHub said it", /GitHub refused to merge in bitbaum\/nerd: .*Head branch was modified/.test(refusal({ stderr: "gh: Head branch was modified. Review and try the merge again. (HTTP 409)" }, "bitbaum/nerd", "merge")));

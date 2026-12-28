@@ -728,11 +728,17 @@ at creation and it is the only reason an abandoned experiment is findable later:
 The pruner refuses to touch anything that is not marked — "it is obviously a
 test repo" is the reasoning that eventually deletes something real.
 
-Shared-package updates must pass the central staged rollout gate before merging,
-including owner/agent PRs: run `node scripts/ci/package-rollout-gate.mjs owner/repo PR`.
-Do not manually merge around a hold. See `docs/package-rollouts.md` for exact
-artifact evidence, observation, blocked versions and recovery. Fix the upstream
-package with a regression test and check the affected consumer journey.
+Shared-package updates reach a product through the pull request
+`internal-currency.yml` opens there (branch `fleet/internal-currency`), and that
+workflow merges it when its checks are green. Trial products get a release
+first; the others get it one run later, once every trial product has merged it
+(`docs/package-rollouts.md`). There is no other gate to run by hand: the
+central rollout gate this paragraph used to name was removed on 2026-12-28,
+because nothing called it and nothing could pass it. To stop a bad release, add
+it to `blocked` in `registers/package-rollouts.json`; fix the upstream package
+with a regression test and check the affected consumer journey. A repository
+that commits files built from the packages declares an `after-floor-bump`
+script, so that pull request arrives with them rebuilt.
 
 For every pull request, GitHub Actions is the check and deploy path (decided
 2026-12-23). Merge only when those checks are green and the PR has no hold

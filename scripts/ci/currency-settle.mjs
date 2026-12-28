@@ -27,7 +27,9 @@
  *           those versions another way. (A conflicting one that IS planned was
  *           replaced by the update job just before.)
  *   tell    for a red one, a blocked one, and one a person holds: the run
- *           summary and ONE issue in this repository name them.
+ *           summary and ONE issue in this repository name them. The same
+ *           issue names a package a repository carries as a file that npm
+ *           has a newer version of; that one is never touched.
  *
  * WHAT IT WILL NOT DO, each because the opposite would be a way around a rule:
  *   - Merge a pull request with a failed, cancelled or unfinished check, or
@@ -43,15 +45,16 @@
  *     fork, another account.
  *   - Read or name a private repository. The run log is public.
  *
- * It does not call package-rollout-gate.mjs. What makes the other products
- * wait for the trial products is offeredRelease() in the plan
- * (docs/package-rollouts.md, "What makes the others wait"); the gate asks for
- * a browser-smoke run on the trial product, and that workflow is switched off
- * there, so the gate holds every pull request it is asked about.
+ * It asks nothing more of a pull request than its own checks. What makes the
+ * other products wait for the trial products is offeredRelease() in the plan
+ * (docs/package-rollouts.md, "What makes the others wait"), and a withdrawn
+ * release is never offered at all. A second gate that asked for a deploy and
+ * a browser run on the trial product was removed on 2026-12-28: nothing
+ * called it and nothing could pass it.
  *
  *   node scripts/ci/currency-settle.mjs --phase=before|opened|after
  *        [--repo=owner/name] [--plan=<matrix.json>] [--waiting=<waiting.json>]
- *        [--wait-minutes=20] [--dry-run]
+ *        [--vendored=<vendored.json>] [--wait-minutes=20] [--dry-run]
  */
 
 import { execFileSync } from "node:child_process";
@@ -190,7 +193,9 @@ export function decide(pr, repo, { login, phase = "after", planned = null, waiti
  * without the issue changing shape. An unchanged set is not written again.
  */
 export function issuePlan(told, open, runUrl = "") {
-  const ids = told.map((t) => `${t.repo}#${t.number}:${t.tell}`).sort();
+  const idOf = (t) => t.id ?? `${t.repo}#${t.number}`;
+  const linkOf = (t) => (t.url ? `[${idOf(t)}](${t.url})` : `[${t.repo}#${t.number}](https://github.com/${t.repo}/pull/${t.number})`);
+  const ids = told.map((t) => `${idOf(t)}:${t.tell}`).sort();
   if (!ids.length) return open ? { op: "close" } : { op: "none" };
   const before = /<!-- red: ([^>]*) -->/.exec(open?.body ?? "")?.[1] ?? null;
   if (open && before === ids.join(",")) return { op: "none" };
@@ -201,21 +206,38 @@ export function issuePlan(told, open, runUrl = "") {
     "no-checks": "No check ever ran",
     person: "Held by a person",
     refused: "This workflow was refused",
+    vendored: "Carried as a file, and behind npm",
   };
   const lines = [
-    "Package updates this workflow opened and cannot finish. Each stays behind on the shared packages until somebody acts.",
+    "Package updates this workflow cannot finish, or may not make. Each stays behind on the shared packages until somebody acts.",
     "",
   ];
   for (const [kind, title] of Object.entries(heading)) {
     const rows = told.filter((t) => t.tell === kind).sort((a, b) => a.repo.localeCompare(b.repo));
     if (!rows.length) continue;
     lines.push(`**${title}**`, "");
-    for (const t of rows) lines.push(`- [${t.repo}#${t.number}](https://github.com/${t.repo}/pull/${t.number}): ${t.why}`);
+    for (const t of rows) lines.push(`- ${linkOf(t)}: ${t.why}`);
     lines.push("");
   }
   if (runUrl) lines.push(`Written by ${runUrl}. It closes itself when the list is empty.`, "");
   lines.push(`<!-- red: ${ids.join(",")} -->`);
   return { op: open ? "update" : "open", body: lines.join("\n") };
+}
+
+/**
+ * A package carried as a file and behind npm (currency-reconciler.mjs,
+ * vendoredBehind), as a line for the same issue. No pull request stands
+ * behind it: this workflow does not replace somebody's file.
+ */
+export function vendoredTold(entry, owner = "bitbaum") {
+  const repo = entry.repo.includes("/") ? entry.repo : `${owner}/${entry.repo}`;
+  return {
+    repo,
+    tell: "vendored",
+    id: `${repo}:${entry.name}@${entry.version}`,
+    url: `https://github.com/${repo}/blob/HEAD/${entry.path}`,
+    why: `${entry.name} ${entry.version} is a file in the repository (${entry.path}); npm has ${entry.latest}. This workflow does not replace files: somebody puts in the newer one, or the published range.`,
+  };
 }
 
 /** Why GitHub said no, in words that name the missing right when that is it. */
@@ -379,6 +401,7 @@ async function main() {
   const matrix = list(arg("plan", null));
   const planned = matrix ? matrix.map((entry) => shortName(entry.repo ?? entry)) : null;
   const waiting = list(arg("waiting", null)) ?? [];
+  const vendored = list(arg("vendored", null)) ?? [];
   const runUrl = process.env.GITHUB_RUN_ID
     ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
     : "";
@@ -461,6 +484,13 @@ async function main() {
     if (one) told.push(one);
   }
   if (!last.size) say("- no open floor pull request");
+  if (phase === "after" && !only) {
+    for (const entry of vendored) {
+      const one = vendoredTold(entry, owner);
+      say(`- ${one.id}: not touched — ${one.why}`);
+      told.push(one);
+    }
+  }
 
   let issue = "not written in this phase";
   if (phase === "after" && !only) {

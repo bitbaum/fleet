@@ -7,8 +7,8 @@
 //   [BROWSER_EXECUTABLE=/usr/bin/google-chrome] [OUT=browser-smoke-artifacts] \
 //   node static-browser-smoke.mjs
 //
-// It is the browser evidence the package rollout gate asks of a consumer
-// (`browser-smoke.yml`) for sites with no account, database or journey of
+// It is browser evidence (`browser-smoke.yml`, a required check where the
+// site makes it one) for sites with no account, database or journey of
 // their own: content sites whose CI is a build. A shared package that changes
 // how such a site looks — tokens, faces — still reaches it with a page that
 // was actually drawn, and screenshots a person can look at.
