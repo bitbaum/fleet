@@ -260,6 +260,14 @@ test('automatic currency events are not suppressed by the manual dry-run input',
   assert.match(workflow, /finish:\n\s+needs: \[plan, bump\]\n\s+if:\s*\$\{\{\s*!cancelled\(\) && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.go == true\)\s*\}\}/);
 });
 
+test('the update job builds on the default branch, also for this repository', async () => {
+  // 2026-12-28: a run started from a branch built fleet's own floor raise on
+  // that branch, and the pull request carried the branch's commits.
+  const { readFileSync } = await import('node:fs');
+  const workflow = readFileSync(new URL('../../.github/workflows/internal-currency.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /repository: bitbaum\/\$\{\{ matrix\.target\.repo \}\}\n(?:\s+#[^\n]*\n)*\s+ref: \$\{\{ format\('bitbaum\/\{0\}', matrix\.target\.repo\) == github\.repository && github\.event\.repository\.default_branch \|\| '' \}\}/);
+});
+
 test('an npm consumer of a package that is on npm stays on npm while Git leads the publish', () => {
   // 2026-11-13: bip-kit's Git release (0.7.1) led npm (0.6.1); `^0.6.1` was
   // rewritten to github:bitbaum/bip-kit#<sha>, pnpm refused to build it, and

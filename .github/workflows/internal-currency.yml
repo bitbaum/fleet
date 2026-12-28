@@ -211,6 +211,14 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: bitbaum/${{ matrix.target.repo }}
+          # For another repository this is its default branch. For THIS one,
+          # checkout would take the ref the run was started from: a run
+          # started from a branch (how a change to this file is tried out)
+          # then built the floor raise on that branch, and the pull request
+          # carried the branch's commits (fleet#646, 2026-12-28, closed).
+          # Empty means "the default": on a timer or a release's dispatch the
+          # run is on the default branch anyway.
+          ref: ${{ format('bitbaum/{0}', matrix.target.repo) == github.repository && github.event.repository.default_branch || '' }}
           # Needs push. The default GITHUB_TOKEN is scoped to THIS repo and
           # cannot write to a sibling — and a PAT-pushed branch is also what
           # makes the target's CI actually run on it, which a GITHUB_TOKEN push
