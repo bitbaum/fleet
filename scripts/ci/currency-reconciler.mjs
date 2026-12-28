@@ -10,11 +10,14 @@
  * --include-private is a local report only and cannot emit a public matrix.
  * Missing trees/manifests/locks abort the scan; partial coverage is not health.
  *
- * node scripts/ci/currency-reconciler.mjs [--json | --include-private]
+ * node scripts/ci/currency-reconciler.mjs [--json [--waiting=<file>] | --include-private]
+ *
+ * What becomes of a pull request once it is open (merged, armed, replaced,
+ * told) is currency-settle.mjs.
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { currencyRepositories, currencySnapshot } from "./currency-snapshot.mjs";
 import { releaseTargets } from "./package-release-target.mjs";
 import { canaryFirst, offeredRelease, triedVersions } from "./canary-currency-plan.mjs";
@@ -312,6 +315,10 @@ async function main() {
   if (asJson) {
     // Over the cap, emit the head of the queue; the rest waits for the next run.
     const { run, waiting } = capPlan(plan);
+    // currency-settle.mjs must tell "over the cap, replaced next run" from
+    // "nothing is planned any more" before it closes a conflicting pull request.
+    const waitingFile = process.argv.find((a) => a.startsWith("--waiting="))?.slice("--waiting=".length);
+    if (waitingFile) writeFileSync(waitingFile, JSON.stringify(waiting));
     if (waiting.length)
       console.error(`${plan.length} repository updates planned, cap is ${MAX_PRS}: ${waiting.length} wait for the next run (${waiting.join(", ")}).`);
     console.log(JSON.stringify(run));
