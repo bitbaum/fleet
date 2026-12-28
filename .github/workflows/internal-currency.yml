@@ -35,17 +35,14 @@
 name: Internal package currency
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - registers/packages.json
-      - .github/workflows/internal-currency.yml
+  # Once a night, on purpose. Every run opens or refreshes a pull request in up
+  # to 33 repositories, and each of those costs that repository's whole CI and,
+  # once merged, a deploy. At every six hours, plus once per refresh of
+  # registers/packages.json, that was 118 runs and 509 minutes in one day
+  # (2026-12-26), one repository being tested six times over. A release that
+  # cannot wait: gh workflow run internal-currency.yml
   schedule:
-    # Weekly, and deliberately not on the hour — a cron at :00 competes with
-    # everything else in the org for the same scheduler slot. See
-    # deploy-reconciler.yml for why nothing here may DEPEND on this firing;
-    # workflow_dispatch is the reliable trigger and the box can tick it.
-    - cron: "41 */6 * * *"
+    - cron: "41 1 * * *"
   repository_dispatch:
     types: [shared-package-release]
   workflow_dispatch:
