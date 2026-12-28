@@ -1063,8 +1063,10 @@ you have not investigated: that erases the only signal there was.
 
 ## Safe package promotion
 
-Shared fixes reach consumers through the staged rollout gate, not simultaneous
-fleet merges. See [the promotion and recovery contract](docs/package-rollouts.md)
-and [the canary/blocked-artifact policy](registers/package-rollouts.json).
-Consumer CI and browser checks are required; unknown evidence holds automatic
-merging. Follow the gate for agent-authored dependency updates too.
+Shared fixes reach consumers in two steps, not in simultaneous fleet merges:
+the trial products of a package first, every other product one run later, once
+all trial products have merged the release through their own green checks. See
+[what makes the others wait, and what that does not prove](docs/package-rollouts.md)
+and [the trial products and withdrawn releases](registers/package-rollouts.json).
+A product's own required checks are the only check on its update; a withdrawn
+release is offered to nobody.

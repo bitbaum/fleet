@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { everyRunForSha, runsForShaPath, RUNS_PAGE_SIZE } from "./runs-for-sha.mjs";
-import { successfulConsumerChecks } from "./package-rollout-gate.mjs";
+
+/** The workflows whose newest run on the commit succeeded: what a reader of this list asks. */
+const greenWorkflows = (runs) => {
+  const newest = new Map();
+  for (const r of runs) {
+    const file = r.path.split("/").pop();
+    if (r.head_sha === sha && (!newest.has(file) || r.id > newest.get(file).id)) newest.set(file, r);
+  }
+  return [...newest].filter(([, r]) => r.status === "completed" && r.conclusion === "success").map(([file]) => file);
+};
 
 const sha = "e64eaec69fd013e078e4a6c114e2507cb1508e53";
 const run = (file, event, conclusion, n) => ({
@@ -40,9 +49,9 @@ test("reads past the first hundred runs, keeping the newest first", () => {
 
 test("a commit's green CI counts when sweeps have buried it under a hundred newer runs", () => {
   const firstPageOnly = buried.slice(0, RUNS_PAGE_SIZE);
-  const before = successfulConsumerChecks(firstPageOnly, [], sha, () => []);
+  const before = greenWorkflows(firstPageOnly);
   assert.ok(!before.includes("ci.yml") && !before.includes("browser-smoke.yml"));
-  const after = successfulConsumerChecks(everyRunForSha(pages(buried).readPage), [], sha, () => []);
+  const after = greenWorkflows(everyRunForSha(pages(buried).readPage));
   assert.ok(after.includes("ci.yml"));
   assert.ok(after.includes("browser-smoke.yml"));
 });
@@ -69,9 +78,9 @@ test("a run created while pages are read repeats one, and a newer failure still 
   };
   const runs = everyRunForSha(readPage);
   assert.ok(runs.length >= buried.length);
-  assert.ok(successfulConsumerChecks(runs, [], sha, () => []).includes("ci.yml"));
+  assert.ok(greenWorkflows(runs).includes("ci.yml"));
   // Read whole, the newest ci.yml run is the failure and decides.
-  assert.ok(!successfulConsumerChecks(everyRunForSha(pages(shifted).readPage), [], sha, () => []).includes("ci.yml"));
+  assert.ok(!greenWorkflows(everyRunForSha(pages(shifted).readPage)).includes("ci.yml"));
 });
 
 test("refuses to answer from a cut list or an unreadable page", () => {
