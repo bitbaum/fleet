@@ -74,7 +74,7 @@ jobs:
 
       # The same clock wakes the merge sweeps. Each repo's own hourly cron is the
       # unreliable one (heidi: 15:28, 18:29, 20:45 and nothing between), so a PR
-      # the rollout gate has since cleared would wait for it. This tick is the
+      # that has since gone green would wait for it. This tick is the
       # backstop; the canaries' own deploy events (sweep-wake.yml) are the fast
       # path. A failed wake never fails the deploy reconciliation above.
       - name: Wake sweeps that have a green dependency PR waiting

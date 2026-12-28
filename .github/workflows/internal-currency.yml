@@ -113,6 +113,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       any: ${{ steps.plan.outputs.any }}
       waiting: ${{ steps.plan.outputs.waiting }}
+      vendored: ${{ steps.plan.outputs.vendored }}
     steps:
       - uses: actions/checkout@v7
 
@@ -126,6 +127,7 @@ jobs:
         run: |
           node scripts/ci/test-currency-reconciler.mjs
           node scripts/ci/test-currency-settle.mjs
+          node scripts/ci/test-after-floor-bump.mjs
           node --test scripts/ci/currency-branch-policy.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
 
       - name: What is behind?
@@ -140,8 +142,12 @@ jobs:
           # One scan, one set of release targets. Repeating the network census
           # for the summary doubles API work and can choose different targets.
           waiting_file="$RUNNER_TEMP/internal-package-waiting.json"
-          node scripts/ci/currency-reconciler.mjs --json --waiting="$waiting_file" > "$matrix_file"
+          # Packages a repository carries as a file that npm has a newer
+          # version of. Never rewritten; named here and in the issue.
+          vendored_file="$RUNNER_TEMP/internal-package-vendored.json"
+          node scripts/ci/currency-reconciler.mjs --json --waiting="$waiting_file" --vendored="$vendored_file" > "$matrix_file"
           echo "waiting=$(cat "$waiting_file")" >> "$GITHUB_OUTPUT"
+          echo "vendored=$(cat "$vendored_file")" >> "$GITHUB_OUTPUT"
           node -e '
             const fs = require("node:fs");
             const plan = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
@@ -150,7 +156,12 @@ jobs:
             for (const entry of plan) {
               console.log(`- ${entry.repo}: ${entry.bumps.map(b => `${b.name} → ${b.latest}`).join(", ")}`);
             }
-          ' "$matrix_file" >> "$GITHUB_STEP_SUMMARY"
+            const vendored = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+            if (vendored.length) {
+              console.log("\nCarried as a file and behind npm (not touched):\n");
+              for (const v of vendored) console.log(`- ${v.repo} ${v.path}: ${v.name} ${v.version}, npm has ${v.latest}`);
+            }
+          ' "$matrix_file" "$vendored_file" >> "$GITHUB_STEP_SUMMARY"
           matrix="$(cat "$matrix_file")"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
           if [ "$matrix" = "[]" ]; then
@@ -345,6 +356,16 @@ jobs:
             fi
           done
 
+      # A repository that commits something built FROM these packages (a
+      # bundle, generated files) declares a script named `after-floor-bump`.
+      # It runs here, after the install and before the commit, so the pull
+      # request arrives whole and is still this workflow's one commit. Without
+      # it bitbaum's was red on every chatkit release (after-floor-bump.mjs).
+      - name: Rebuild what the repository builds from these packages
+        env:
+          BUMPS: ${{ toJSON(matrix.target.bumps) }}
+        run: node "$RUNNER_TEMP/fleet-currency-tooling/scripts/ci/after-floor-bump.mjs"
+
       - name: Open or update the pull request
         env:
           GH_TOKEN: ${{ secrets.FLEET_PAT }}
@@ -493,6 +514,7 @@ jobs:
           ISSUE_TOKEN: ${{ github.token }}
           MATRIX: ${{ needs.plan.outputs.matrix }}
           WAITING: ${{ needs.plan.outputs.waiting }}
+          VENDORED: ${{ needs.plan.outputs.vendored }}
         run: |
           set -euo pipefail
           args=(--phase=after --wait-minutes=20)
@@ -500,6 +522,7 @@ jobs:
           if [ -n "$MATRIX" ]; then
             printf '%s' "$MATRIX" > "$RUNNER_TEMP/plan.json"
             printf '%s' "${WAITING:-[]}" > "$RUNNER_TEMP/waiting.json"
-            args+=(--plan="$RUNNER_TEMP/plan.json" --waiting="$RUNNER_TEMP/waiting.json")
+            printf '%s' "${VENDORED:-[]}" > "$RUNNER_TEMP/vendored.json"
+            args+=(--plan="$RUNNER_TEMP/plan.json" --waiting="$RUNNER_TEMP/waiting.json" --vendored="$RUNNER_TEMP/vendored.json")
           fi
           node scripts/ci/currency-settle.mjs "${args[@]}"
