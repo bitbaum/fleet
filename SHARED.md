@@ -675,6 +675,65 @@ test `scripts/test/own-model.ts`.
 | evig                                                                                  | provider key is admin-only (not reader BYOK)                                                                                                         |
 | aoz-begleitung, datacat, hirnli, sbb-fundbuero, surf-your-life, truthseeker, vitareba | no reader keys yet — adopt this section when one is added                                                                                            |
 
+## A model call — the standard every call meets
+
+**Every call to a model says who asks, what for and whether a person is
+waiting, through one function: `ask()` of `@bitbaum/ai-kit` (≥ 1.48.1).** The
+free models are one small pool for every product ([AGENTS.md](AGENTS.md),
+"Money"), so the rules for them live in the package and not once per feature.
+Seen 2026-12-28 in the first two products moved: most calls carried no purpose
+in the usage log, and each asked every model from the top, whatever another
+call had just been told.
+
+- `app` — the name the call is counted and logged under, one spelling per
+  product.
+- `feature` — what it is for, in the product's own words. Never a prompt or a
+  person.
+- `priority` — `"waiting"`: a person started it and looks at the screen.
+  `"background"`: nobody does (a scheduled or queued job). A background call
+  steps back while the links are at their limit, or were just refused to
+  another app on the same machine: it asks nobody and ends as `TurnUnanswered`
+  with `reason: "deferred"`. The job treats that as "later", not as an error.
+
+**What `ask()` does with it.** It keeps the order of the chain the product
+hands in, leaves out a link that is at its limit, and asks the rest. When
+every link is out, somebody waiting still gets them asked, the one that is
+back first before the others. One memory per process (`sharedTurnMemory()`)
+holds what every call learned, so a link that just told one call to try again
+in 30 s is not asked by the next. A person's own key is asked whatever the
+deployment's link of the same name just did. When nobody answered it throws
+`TurnUnanswered` (a `ChainExhaustedError`): `reason` says whether the
+allowance is taken (`crowded`), the call stepped back (`deferred`) or the
+links failed (`failed`), and `retryAt` when the first link is back, which is
+what the screen says ("No dead ends").
+
+**`remember`, the one choice a product makes.** By default a failed link is
+remembered for its limits only: the wait a rate limit named, the day's free
+requests being spent, a model that is gone. `remember: "faults"` also sets a
+link aside that answered empty, too late or with an error. That fits a product
+whose calls are alike (long answers with room to think) and is wrong for one
+with short checks beside a chat: an empty answer to a 40-token check would
+take the model away from the chat. Decide it once per product, in one place.
+
+**What a product writes:** one place where it calls `ask` (its name, its
+memory, its `remember`), and one test that fails when another file imports
+`complete` or `completeStream` from the package. A chat turn that streams is
+the exception: it walks the chain itself (`runTurn`, `walkWithBudget`) on the
+same memory.
+
+**Reference implementations:** heidi `lib/domain/model/ask.ts` with
+`ask.test.ts` beside it (a wrapper every call goes through,
+`remember: "limits"`, two background calls); biaslens `src/lib/ai/app.ts` with
+`src/lib/ai/one-door.test.ts` (`ask` called directly, `remember: "faults"`).
+
+### Where each app stands (2026-12-28)
+
+| App                             | State                                                                                    |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| biaslens                        | live (#329, #330)                                                                        |
+| heidi                           | live (#645); the chat turn stays on its own walk                                         |
+| every other adopter of `ai-kit` | not moved yet: move when next touched, one pull request per product, with a parity table |
+
 ## What is worth extracting next
 
 Ranked by (copies × how identical the logic is). Counts from
