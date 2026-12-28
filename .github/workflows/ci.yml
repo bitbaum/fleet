@@ -296,6 +296,10 @@ jobs:
       # that already exists: red when it is switched off or two days stale.
       - name: The truth watch decides rightly
         run: node --test scripts/ci/truth-watch.test.mjs
+      # One issue and one message when what is wrong changes: shared by the
+      # truth watch and by any job elsewhere that must not fail in silence.
+      - name: Telling the owner decides rightly
+        run: node --test scripts/ci/owner-alert.test.mjs
       - name: The truth watch is still running
         env:
           GH_TOKEN: ${{ github.token }}
