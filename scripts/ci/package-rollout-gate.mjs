@@ -509,9 +509,10 @@ export function successfulConsumerChecks(runs, requirements, sha, readJobs) {
   }
   return passed;
 }
-function greenWorkflows(repo, sha) {
-  // Every page: a long-lived tip buries its own CI under sweep dispatches.
-  const runs = everyRunForSha((page) => api(runsForShaPath(repo, sha, page)));
+// Every page: a long-lived tip buries its own CI under sweep dispatches.
+const runsFor = (repo, sha) =>
+  everyRunForSha((page) => api(runsForShaPath(repo, sha, page)));
+function greenWorkflows(repo, sha, runs = runsFor(repo, sha)) {
   return successfulConsumerChecks(
     runs,
     policy.consumerChecks?.[repo] ?? [],
@@ -581,11 +582,63 @@ export function canaryChecksWithDocsOnlyAncestors({
   }
   return [...checks];
 }
+/**
+ * Green checks for a merged commit, taken also from its own pull request when
+ * both hold exactly the same files (one git tree). Our products run their
+ * checks on pull requests and not again on main, so a canary that was tested
+ * and live had no proof on its live commit until somebody started the checks
+ * by hand, and after every nightly raise again (2026-12-28: loki#2012 was
+ * green and held all afternoon). One different byte and nothing is taken over;
+ * a check that did run on the commit itself keeps its own answer, red included.
+ */
+export function checksWithSameContent({
+  sha,
+  requiredChecks,
+  green,
+  ran,
+  pulls,
+  treeOf,
+  greenAt,
+}) {
+  const checks = new Set(green);
+  const missing = () =>
+    requiredChecks.filter(
+      (check) => !checks.has(check) && !ran.includes(check.split("#")[0]),
+    );
+  if (!missing().length) return [...checks];
+  const heads = pulls()
+    .filter((pull) => pull.merged_at && pull.merge_commit_sha === sha)
+    .map((pull) => pull.head.sha);
+  if (!heads.length) return [...checks];
+  const tree = treeOf(sha);
+  for (const head of heads) {
+    if (!tree || treeOf(head) !== tree) continue;
+    const theirs = greenAt(head);
+    for (const check of missing()) if (theirs.includes(check)) checks.add(check);
+  }
+  return [...checks];
+}
+function canaryChecksAt(canary, sha, requiredChecks) {
+  const runs = runsFor(canary, sha);
+  return checksWithSameContent({
+    sha,
+    requiredChecks,
+    green: greenWorkflows(canary, sha, runs),
+    ran: runs
+      .filter((run) =>
+        ["push", "pull_request", "workflow_dispatch"].includes(run.event),
+      )
+      .map((run) => run.path?.split("/").at(-1)),
+    pulls: () => api(`repos/${canary}/commits/${sha}/pulls`),
+    treeOf: (commit) => api(`repos/${canary}/git/commits/${commit}`).tree?.sha,
+    greenAt: (head) => greenWorkflows(canary, head),
+  });
+}
 function canaryTipChecks(canary, tip, requiredChecks) {
   return canaryChecksWithDocsOnlyAncestors({
     tip,
     requiredChecks,
-    checksAt: (sha) => greenWorkflows(canary, sha),
+    checksAt: (sha) => canaryChecksAt(canary, sha, requiredChecks),
     history: () =>
       api(`repos/${canary}/commits?sha=${tip}&per_page=11`).map(
         (commit) => commit.sha,

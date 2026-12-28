@@ -13,6 +13,7 @@ import {
   lockedNpmDependencies,
   canaryDeploymentEvidence,
   canaryChecksWithDocsOnlyAncestors,
+  checksWithSameContent,
   isDocsOnlyChange,
   deployedCanaryCommit,
 } from "./package-rollout-gate.mjs";
@@ -640,6 +641,32 @@ test("a docs-only canary tip keeps the checks of the commit before it", () => {
     }).sort(),
     ["browser-smoke.yml", "ci.yml"],
   );
+});
+test("a merged commit takes the checks of its pull request only when every file is the same", () => {
+  const both = ["ci.yml", "browser-smoke.yml"];
+  const ask = (over = {}) =>
+    checksWithSameContent({
+      sha: "live",
+      requiredChecks: both,
+      green: [],
+      ran: ["deploy.yml"],
+      pulls: () => [{ merged_at: "2026-12-28", merge_commit_sha: "live", head: { sha: "head" } }],
+      treeOf: () => "same",
+      greenAt: () => both,
+      ...over,
+    }).sort();
+  assert.deepEqual(ask(), ["browser-smoke.yml", "ci.yml"]);
+  assert.deepEqual(ask({ treeOf: (sha) => sha }), [], "another byte, no proof");
+  assert.deepEqual(ask({ treeOf: () => undefined }), [], "no answer is no proof");
+  assert.deepEqual(ask({ greenAt: () => ["ci.yml"] }), ["ci.yml"], "red there stays missing");
+  assert.deepEqual(
+    ask({ ran: ["deploy.yml", "browser-smoke.yml"] }),
+    ["ci.yml"],
+    "red on the live commit itself is not painted over",
+  );
+  const other = { merged_at: "2026-12-28", merge_commit_sha: "older", head: { sha: "head" } };
+  assert.deepEqual(ask({ pulls: () => [other] }), []);
+  assert.deepEqual(ask({ pulls: () => [{ ...other, merge_commit_sha: "live", merged_at: null }] }), []);
 });
 test("a code change between canary commits stops the walk back", () => {
   const checks = { tip: [], base: ["ci.yml", "browser-smoke.yml"] };

@@ -34,7 +34,9 @@ canaries have almost no traffic (owner, 2026-10-26): a day on a site nobody uses
 observes nothing and only delays every other product by a day. Raise it again
 once a canary has real users, so the wait actually watches something. The
 latest canary default-branch commit must be the deployed commit. Another
-deployment restarts the observation period. Each consumer must still pass all of its own checks, including successful
+deployment restarts the observation period. The checks of the merged pull request count for
+the deployed commit when both hold exactly the same files; a check that ran on
+the deployed commit itself keeps its own result. Each consumer must still pass all of its own checks, including successful
 `ci.yml` and `browser-smoke.yml` workflows on the candidate commit.
 
 Known first-party packages without a designated canary wait for configuration;
