@@ -209,7 +209,7 @@ try {
     "registration cannot grant admin",
   );
   const consumerRequire = createRequire(resolve("package.json"));
-  const { authLabelsFor, signinButtonLabel } = await import(
+  const { authLabelsFor, signinButtonLabel, signinButtons } = await import(
     consumerRequire.resolve("@bitbaum/accountkit/auth")
   );
   const labels = authLabelsFor(signIn.split("/").filter(Boolean)[0]);
@@ -221,10 +221,15 @@ try {
   // every published provider, in order — not by the kit's default sentence.
   // The exact default made Heidi's journey red while its button was right.
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const signinLabel =
-    typeof signinButtonLabel === "function"
-      ? new RegExp(SIGNIN_PROVIDERS.map(escape).join(".*"))
-      : labels.withSignin;
+  //
+  // AccountKit 0.43+ has one button for each provider (`signinButtons`): each
+  // must be there and start the shared sign-in. Before that, one named all.
+  const signinLabels =
+    typeof signinButtons === "function"
+      ? SIGNIN_PROVIDERS.map((name) => new RegExp(escape(name)))
+      : typeof signinButtonLabel === "function"
+        ? [new RegExp(SIGNIN_PROVIDERS.map(escape).join(".*"))]
+        : [labels.withSignin];
   if (scenario === "recovery" && process.env.AUTH_TEST_INTEGRATION_CHECK) {
     browser = await authChromium(consumerRequire).launch({
       ...(process.env.BROWSER_EXECUTABLE
@@ -271,7 +276,11 @@ try {
     const signUp = signIn.replace(/sign-in$/, "sign-up");
     const buttons = [
       ["orangecat", labels.withOrangecat, "journey-orangecat"],
-      ["bitbaum-signin", signinLabel, "journey-signin"],
+      ...signinLabels.map((label) => [
+        "bitbaum-signin",
+        label,
+        "journey-signin",
+      ]),
     ];
     for (const path of [signIn, signUp]) {
       // The provider list is read in the background on first use, so the
