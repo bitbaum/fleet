@@ -109,6 +109,12 @@ jobs:
       - name: The duplication ratchet can still go red
         run: bash scripts/ci/test-shared-inventory.sh
 
+      # A name cannot tell a copy from the file that calls the shared package,
+      # so the ratchet reads a counted file before it calls it a copy. What
+      # counts as calling the package is pure text, and proved here.
+      - name: A file that calls the shared package is not a copy
+        run: node --test scripts/ci/shared-adoption.test.mjs
+
       # The hygiene ratchet decides from workflow TEXT, so its deciding half is
       # provable with fixtures and no network — which is what makes it safe to
       # run on every PR. Both directions are asserted: it must flag a deploy

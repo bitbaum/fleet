@@ -7,13 +7,15 @@
  *   node scripts/ci/direct-vendor-calls.mjs --check    fail on a file that is not in the baseline
  *   node scripts/ci/direct-vendor-calls.mjs --update   rewrite the baseline (in a pull request)
  *
- * WHY THIS AND NOT shared-inventory's `ai-provider-client`. That concern
- * counts files NAMED provider(s).ts. On 2026-12-25 it counted 13 files in 8
- * repositories and missed Loki's `src/lib/groq.ts`, the one file every direct
- * model call in Loki went through. A file's name says nothing; the vendor's
- * address in its text does. A product that writes `api.groq.com` has its own
- * order of models, its own timeouts and its own memory of what just failed,
- * and a fix made in ai-kit never reaches it.
+ * WHY THIS AND NOT A COUNT OF FILE NAMES. shared-inventory.sh counted files
+ * NAMED provider(s).ts (its `ai-provider-client` concern) until 2026-12-28,
+ * when this script became the one measure. On 2026-12-25 that count was 13
+ * files in 8 repositories and missed Loki's `src/lib/groq.ts`, the one file
+ * every direct model call in Loki went through; three days later 8 of its 15
+ * files were about payments, sign-in, wallets and machines. A file's name
+ * says nothing; the vendor's address in its text does. A product that writes
+ * `api.groq.com` has its own order of models, its own timeouts and its own
+ * memory of what just failed, and a fix made in ai-kit never reaches it.
  *
  * Not every hit is a fault, which is why the baseline is a list of files with
  * room for a reason, and not a number: a content-security policy, a key
