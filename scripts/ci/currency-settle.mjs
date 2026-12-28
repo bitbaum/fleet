@@ -192,12 +192,18 @@ export function decide(pr, repo, { login, phase = "after", planned = null, waiti
  * the day that file is on main this function's caller can hand over to it
  * without the issue changing shape. An unchanged set is not written again.
  */
-export function issuePlan(told, open, runUrl = "") {
+const VENDORED_HEADING = "Carried as a file, and behind npm";
+
+export function issuePlan(told, open, runUrl = "", { vendoredKnown = true } = {}) {
   const idOf = (t) => t.id ?? `${t.repo}#${t.number}`;
   const linkOf = (t) => (t.url ? `[${idOf(t)}](${t.url})` : `[${t.repo}#${t.number}](https://github.com/${t.repo}/pull/${t.number})`);
-  const ids = told.map((t) => `${idOf(t)}:${t.tell}`).sort();
-  if (!ids.length) return open ? { op: "close" } : { op: "none" };
   const before = /<!-- red: ([^>]*) -->/.exec(open?.body ?? "")?.[1] ?? null;
+  // Without a plan (it failed) the files carried are not known this time.
+  // Not known is not gone: what the issue says about them stands, word for word.
+  const kept = vendoredKnown ? [] : (before ?? "").split(",").filter((id) => id.endsWith(":vendored"));
+  const keptLines = kept.length ? (open.body.split(`**${VENDORED_HEADING}**\n\n`)[1] ?? "").split("\n\n")[0].split("\n").filter(Boolean) : [];
+  const ids = [...told.map((t) => `${idOf(t)}:${t.tell}`), ...kept].sort();
+  if (!ids.length) return open ? { op: "close" } : { op: "none" };
   if (open && before === ids.join(",")) return { op: "none" };
   const heading = {
     red: "A check failed",
@@ -206,7 +212,7 @@ export function issuePlan(told, open, runUrl = "") {
     "no-checks": "No check ever ran",
     person: "Held by a person",
     refused: "This workflow was refused",
-    vendored: "Carried as a file, and behind npm",
+    vendored: VENDORED_HEADING,
   };
   const lines = [
     "Package updates this workflow cannot finish, or may not make. Each stays behind on the shared packages until somebody acts.",
@@ -214,10 +220,11 @@ export function issuePlan(told, open, runUrl = "") {
   ];
   for (const [kind, title] of Object.entries(heading)) {
     const rows = told.filter((t) => t.tell === kind).sort((a, b) => a.repo.localeCompare(b.repo));
-    if (!rows.length) continue;
+    const stand = kind === "vendored" ? keptLines : [];
+    if (!rows.length && !stand.length) continue;
     lines.push(`**${title}**`, "");
     for (const t of rows) lines.push(`- ${linkOf(t)}: ${t.why}`);
-    lines.push("");
+    lines.push(...stand, "");
   }
   if (runUrl) lines.push(`Written by ${runUrl}. It closes itself when the list is empty.`, "");
   lines.push(`<!-- red: ${ids.join(",")} -->`);
@@ -376,12 +383,12 @@ export function armNotNeeded(message) {
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-function writeIssue(told, { dryRun, fleet, runUrl }) {
+function writeIssue(told, { dryRun, fleet, runUrl, vendoredKnown }) {
   const env = { ...process.env, GH_TOKEN: process.env.ISSUE_TOKEN || process.env.GH_TOKEN || "" };
   const run = (args) => execFileSync("gh", args, { encoding: "utf8", timeout: 60_000, env, stdio: ["ignore", "pipe", "pipe"] });
   const open = JSON.parse(run(["issue", "list", "--repo", fleet, "--state", "open", "--search", `in:title "${ISSUE_TITLE}"`, "--json", "number,title,body"]))
     .find((issue) => issue.title === ISSUE_TITLE) ?? null;
-  const plan = issuePlan(told, open, runUrl);
+  const plan = issuePlan(told, open, runUrl, { vendoredKnown });
   if (dryRun || plan.op === "none") return plan.op;
   if (plan.op === "open") run(["issue", "create", "--repo", fleet, "--title", ISSUE_TITLE, "--body", plan.body]);
   if (plan.op === "update") run(["issue", "edit", String(open.number), "--repo", fleet, "--body", plan.body]);
@@ -401,7 +408,7 @@ async function main() {
   const matrix = list(arg("plan", null));
   const planned = matrix ? matrix.map((entry) => shortName(entry.repo ?? entry)) : null;
   const waiting = list(arg("waiting", null)) ?? [];
-  const vendored = list(arg("vendored", null)) ?? [];
+  const vendored = list(arg("vendored", null));
   const runUrl = process.env.GITHUB_RUN_ID
     ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
     : "";
@@ -485,7 +492,7 @@ async function main() {
   }
   if (!last.size) say("- no open floor pull request");
   if (phase === "after" && !only) {
-    for (const entry of vendored) {
+    for (const entry of vendored ?? []) {
       const one = vendoredTold(entry, owner);
       say(`- ${one.id}: not touched — ${one.why}`);
       told.push(one);
@@ -495,7 +502,7 @@ async function main() {
   let issue = "not written in this phase";
   if (phase === "after" && !only) {
     try {
-      issue = writeIssue(told, { dryRun, fleet: process.env.GITHUB_REPOSITORY || `${owner}/fleet`, runUrl });
+      issue = writeIssue(told, { dryRun, fleet: process.env.GITHUB_REPOSITORY || `${owner}/fleet`, runUrl, vendoredKnown: vendored !== null });
     } catch (error) {
       failed++;
       issue = `could not be written: ${refusal(error, "the fleet repository", "write the issue")}`;

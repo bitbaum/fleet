@@ -260,6 +260,13 @@ check("and nothing where the repository allows nothing", mergeMethod(repo({ squa
   const red = { repo: "bitbaum/bitbaum", number: 327, tell: "red", why: "red: preview-check (failure)" };
   const both = issuePlan([file, red], null).body;
   check("a red pull request and a carried file stand in one issue", both.includes("bitbaum/bitbaum#327") && both.includes("@bitbaum/sitekit@0.16.0"));
+  // The plan failed: the finish job has no list of files. Not known is not gone.
+  const unknown = issuePlan([], { body: plan.body }, "", { vendoredKnown: false });
+  check("no plan this time: the carried file stays in the issue, which is not closed", unknown.op === "none");
+  const withRed = issuePlan([red], { body: plan.body }, "", { vendoredKnown: false });
+  check("no plan, and a new red one: the issue gains it and keeps the file's line as it stood", withRed.op === "update" && withRed.body.includes("bitbaum/bitbaum#327") && withRed.body.includes("@bitbaum/sitekit 0.16.0 is a file in the repository") && /<!-- red: [^>]*@0\.16\.0:vendored/.test(withRed.body));
+  check("with a plan that lists no file, the file is gone and the issue closes", issuePlan([], { body: plan.body }).op === "close");
+  check("no plan and nothing carried before: nothing is invented", issuePlan([], null, "", { vendoredKnown: false }).op === "none");
   check("a repository given with its owner is not given it twice", vendoredTold({ repo: "bitbaum/klangy", path: "package.json", name: "@bitbaum/soundkit", version: "0.31.0", latest: "0.33.0" }).repo === "bitbaum/klangy");
 }
 
