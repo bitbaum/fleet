@@ -11,8 +11,16 @@ The run prints what waits: `Waiting for its trial products: …`.
 - Releases that keep coming do not stop the others: they get the tried version.
 - A product that is already ahead stays where it is.
 - A trial product that cannot take a release holds it back for everybody. Its
-  open pull request is the place to look.
+  open pull request is the place to look, and the issue "Package updates that
+  need a person" in this repository names it.
 - In a hurry (a security fix): raise the version by hand in that product.
+
+The same workflow finishes the pull requests it opens
+(`scripts/ci/currency-settle.mjs`): it merges its own when every check is green
+and GitHub calls it clean, arms GitHub's auto-merge where a required check is
+still running, replaces a conflicting one, and names a red, blocked or held one
+in that issue. It never merges a draft, a pull request with a hold label, or
+one a person pushed a commit to.
 
 This does not prove that the trial product is healthy after its deploy. The
 gate below asks for that proof, but it ran in `auto-merge-sweep.yml`, which is

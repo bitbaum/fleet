@@ -17,13 +17,32 @@
 # cheapest work in this file and nobody schedules it" since before the spread
 # was measured. Both sentences were true. Neither moved a version.
 #
-# Everything downstream of a PR already works and needs no human:
+# WHY IT ALSO FINISHES WHAT IT OPENS
 #
-#     this workflow → branch + PR → the repo's CI → auto-merge-sweep → CD → box
+#     this workflow → branch + PR → the repo's CI → this workflow → CD → box
 #
-# A green bump merges and deploys itself. A red bump sits as an open PR naming
-# the repo that cannot take the new version — which is the most useful thing a
-# package author can be told, and nothing tells them today.
+# The last step used to be auto-merge-sweep, and that has been off since
+# 2026-12-23. Since then a pull request merges only where something arms
+# GitHub's auto-merge on it, and that reaches some repositories and not others.
+# On 2026-12-28 eight of this workflow's pull requests were open: four green
+# and mergeable with nothing left to take them (one since 23 December), one in
+# conflict for two days, one red for two days, and nobody had been told.
+#
+# So the same run does it, in three places (scripts/ci/currency-settle.mjs):
+#   settle  before planning, merge what an earlier run left green, so the plan
+#           is made against the new main and a green branch is not replaced.
+#   bump    right after the push, arm GitHub's auto-merge where the repository
+#           has a required check: GitHub merges it when green, nothing returns.
+#   finish  after the last push: arm what was missed, wait a bounded while for
+#           those GitHub cannot arm (no required check, or auto-merge off) and
+#           merge them when green, close a conflicting one nothing is planned
+#           for, and name every red, blocked or held one in the run summary and
+#           in ONE issue here. Telling the owner's phone is owner-alert.mjs,
+#           once it is on main.
+#
+# It merges only its own pull request, only green on every check and clean by
+# GitHub's own word; never a draft, a held one, or one a person pushed to. This
+# adds no timer: it is the nightly run and the release's own dispatch.
 #
 # WHY `pnpm update` AND NOT A PATCHED package.json
 #
@@ -60,12 +79,40 @@ permissions:
   contents: read
 
 jobs:
+  # What an earlier run left green is merged first. Planned afterwards, a
+  # merged repository is read at its new main; planned before, the update job
+  # would meet a declaration that changed under it and fail ("Stale
+  # declaration"), or replace a green branch and start its checks again, which
+  # is how a repository GitHub cannot arm would never merge at all.
+  settle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Self-test first
+        run: node scripts/ci/test-currency-settle.mjs
+
+      - name: Merge what an earlier run left green
+        env:
+          GH_TOKEN: ${{ secrets.FLEET_PAT }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.go != true && '--dry-run' || '' }}
+        run: node scripts/ci/currency-settle.mjs --phase=before $DRY
+
   plan:
+    needs: settle
+    # A merge that was refused is told by that job; it is no reason to plan nothing.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       any: ${{ steps.plan.outputs.any }}
+      waiting: ${{ steps.plan.outputs.waiting }}
     steps:
       - uses: actions/checkout@v7
 
@@ -78,6 +125,7 @@ jobs:
       - name: Self-test the reconciler first
         run: |
           node scripts/ci/test-currency-reconciler.mjs
+          node scripts/ci/test-currency-settle.mjs
           node --test scripts/ci/currency-branch-policy.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
 
       - name: What is behind?
@@ -91,7 +139,9 @@ jobs:
           matrix_file="$RUNNER_TEMP/internal-package-plan.json"
           # One scan, one set of release targets. Repeating the network census
           # for the summary doubles API work and can choose different targets.
-          node scripts/ci/currency-reconciler.mjs --json > "$matrix_file"
+          waiting_file="$RUNNER_TEMP/internal-package-waiting.json"
+          node scripts/ci/currency-reconciler.mjs --json --waiting="$waiting_file" > "$matrix_file"
+          echo "waiting=$(cat "$waiting_file")" >> "$GITHUB_OUTPUT"
           node -e '
             const fs = require("node:fs");
             const plan = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
@@ -140,7 +190,9 @@ jobs:
     # `inputs` only exists for workflow_dispatch; comparing its absent value
     # with `false` also suppresses schedule and repository_dispatch runs.
     # Keep the manual dry-run switch, and allow every automatic trigger to act.
-    if: ${{ needs.plan.outputs.any == 'true' && (github.event_name != 'workflow_dispatch' || inputs.go == true) }}
+    # !cancelled() and the plan's own result: without a status function a
+    # refused merge in `settle` would skip every update behind it.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.any == 'true' && (github.event_name != 'workflow_dispatch' || inputs.go == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # One repo failing to bump must not stop the others. A repo whose install
@@ -393,3 +445,53 @@ jobs:
             --head "$BRANCH" \
             --title "chore(deps): raise shared package floors to published versions" \
             --body-file /tmp/pr-body.md
+
+      # Where the repository has a required check, GitHub can finish this by
+      # itself: armed now, it merges the moment that check is green, and no run
+      # has to come back for it. Where GitHub refuses (no required check, or
+      # auto-merge is off) the `finish` job waits for it instead. A failure
+      # here is not a failed update: `finish` tries again and tells.
+      - name: Ask GitHub to merge it when its required check is green
+        env:
+          GH_TOKEN: ${{ secrets.FLEET_PAT }}
+          REPO: ${{ matrix.target.repo }}
+        run: |
+          node "$RUNNER_TEMP/fleet-currency-tooling/scripts/ci/currency-settle.mjs" \
+            --phase=opened --repo="bitbaum/$REPO" \
+            || echo "::warning::Could not arm bitbaum/$REPO; the finish job looks at it again."
+
+  # After the last push. Runs when an update failed too: the others still have
+  # to be finished, and a failed plan still leaves yesterday's to merge or tell.
+  finish:
+    needs: [plan, bump]
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.go == true) }}
+    runs-on: ubuntu-latest
+    # The wait below is bounded at 20 minutes; the rest is reading.
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Merge, arm, wait a bounded while, and say what is stuck
+        env:
+          GH_TOKEN: ${{ secrets.FLEET_PAT }}
+          # The issue is written in this repository with this run's own token.
+          ISSUE_TOKEN: ${{ github.token }}
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          WAITING: ${{ needs.plan.outputs.waiting }}
+        run: |
+          set -euo pipefail
+          args=(--phase=after --wait-minutes=20)
+          # No plan (it failed): nothing is closed as "no longer planned".
+          if [ -n "$MATRIX" ]; then
+            printf '%s' "$MATRIX" > "$RUNNER_TEMP/plan.json"
+            printf '%s' "${WAITING:-[]}" > "$RUNNER_TEMP/waiting.json"
+            args+=(--plan="$RUNNER_TEMP/plan.json" --waiting="$RUNNER_TEMP/waiting.json")
+          fi
+          node scripts/ci/currency-settle.mjs "${args[@]}"
