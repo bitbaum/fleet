@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { otpForURI } from "./auth-totp.mjs";
 
+/**
+ * A device that can keep a passkey. Call it before the account page is loaded:
+ * that page asks once, while loading, whether this device can (accountkit
+ * 0.47), and otherwise offers a phone or a security key instead.
+ */
 async function virtualAuthenticator(page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -146,6 +151,9 @@ export async function exerciseAuthMethod({
     return;
   }
 
+  const closeAuthenticator = scenario.endsWith("passkeys")
+    ? await virtualAuthenticator(page)
+    : null;
   await page.goto(base + signIn + "?next=" + encodeURIComponent(account));
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[autocomplete="current-password"]').fill(password);
@@ -156,7 +164,6 @@ export async function exerciseAuthMethod({
     .click();
   await accountReady();
   if (scenario === "passkeys") {
-    const closeAuthenticator = await virtualAuthenticator(page);
     try {
       const enrolled = page.waitForResponse(
         (response) =>
@@ -226,7 +233,6 @@ export async function exerciseAuthMethod({
     .getByRole("button", { name: labels.account.turnOff, exact: true })
     .waitFor();
   if (scenario === "two-factor-passkeys") {
-    const closeAuthenticator = await virtualAuthenticator(page);
     try {
       const enrolled = page.waitForResponse(
         (response) =>
