@@ -689,8 +689,10 @@ not for a product. Three lines settle what follows from that:
   turn) and steps back while the free answers are short.
 
 So that these are applied in one place and not once per product, a model call
-says who asks, what for and whether a person waits: `app` and `feature` on
-`complete()`, `priority` on the turn.
+says who asks, what for and whether a person waits: `ask({ app, feature,
+priority })` of `@bitbaum/ai-kit`, never a bare `complete()`. A product calls
+it from one place and keeps a test that fails when a file asks a model around
+it ([SHARED.md](SHARED.md), "A model call").
 
 ## Repos you create
 
