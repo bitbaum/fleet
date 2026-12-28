@@ -463,6 +463,21 @@ function loadPlaywright() {
   process.exit(2);
 }
 
+/**
+ * Probe every app, and the ones that could not be read once more at the end: an
+ * app is away for some seconds while it is deployed (Solon answered 503 on
+ * 2026-12-26 and was fine a minute later). A row that was read is never asked
+ * again: a missing button is not a matter of timing.
+ */
+export async function probeTwice(apps, probe, pause = 60_000) {
+  const rows = [];
+  for (const app of apps) rows.push(await probe(app));
+  const unread = rows.flatMap((row, i) => (row.error ? [i] : []));
+  if (unread.length) await new Promise((done) => setTimeout(done, pause));
+  for (const i of unread) rows[i] = await probe(apps[i]);
+  return rows;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const outIdx = args.indexOf("--out");
@@ -478,8 +493,7 @@ async function main() {
   const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY } : undefined;
   const browser = await chromium.launch({ proxy });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: UA });
-  const rows = [];
-  for (const app of chosen) {
+  const probe = async (app) => {
     let row;
     try {
       row = await probeApp(ctx, app, { words });
@@ -488,8 +502,9 @@ async function main() {
     }
     if (row.error) row.failures = [row.error];
     console.log(`${row.failures.length ? "✗" : "✓"} ${app.name}${row.failures.length ? ": " + row.failures.join("; ") : ""}`);
-    rows.push(row);
-  }
+    return row;
+  };
+  const rows = await probeTwice(chosen, probe);
   await browser.close();
   const date = new Date().toISOString().slice(0, 10);
   mkdirSync(outDir, { recursive: true });
