@@ -170,6 +170,84 @@ else
   no 'a rise names the files behind it'
 fi
 
+# ── a file that calls the shared package is not a copy ───────────────────────
+#
+# The rule itself is proved in shared-adoption.test.mjs. Here: the script asks
+# it, for concerns that exist, and what it is told arrives as the count. `gh`
+# is a stand-in that hands out fixture files, so nothing leaves this machine.
+printf 'adoption\n'
+
+block() { sed -n "/^$1='/,/^'/p" "$HERE/shared-inventory.sh" | grep '|' | cut -d'|' -f1; }
+strays=""
+for owned in $(block OWNERS); do
+  grep -qx "$owned" <<<"$(block CONCERNS)" || strays="$strays $owned"
+done
+if [ -n "$(block OWNERS)" ] && [ -z "$strays" ]; then
+  ok 'every concern with an owner is a concern that is counted'
+else
+  no "an owner is named for a concern that is not counted:$strays"
+fi
+
+if grep -q 'node "$HERE/shared-adoption.mjs" "$OWNER/$r" "$owner_import" "$TMP/$r.tree"' "$HERE/shared-inventory.sh"; then
+  ok 'a counted file is read before it is called a copy'
+else
+  no 'a counted file is read before it is called a copy'
+fi
+
+near="$(grep -A8 'shared-adoption.mjs' "$HERE/shared-inventory.sh")"
+if grep -q 'unreadable="$unreadable $r"' <<<"$near"; then
+  ok 'a file that could not be read refuses judgement'
+else
+  no 'a file that could not be read refuses judgement'
+fi
+
+mkdir -p "$TMP/bin" "$TMP/blobs"
+cat > "$TMP/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+# `gh api -H … repos/<repo>/git/blobs/<sha>`: the blob is a fixture file.
+last="${*: -1}"
+cat "$BLOBS/${last##*/}" 2>/dev/null
+STUB
+printf '#!/usr/bin/env bash\n' > "$TMP/bin/sleep"
+chmod +x "$TMP/bin/gh" "$TMP/bin/sleep"
+printf 'import { healthResponse } from "@bitbaum/sitekit/health";\n' > "$TMP/blobs/calls"
+printf 'import { answer } from "@/lib/health";\nexport const GET = answer;\n' > "$TMP/blobs/hop"
+printf 'export async function GET() { return Response.json({ ok: true }); }\n' > "$TMP/blobs/own"
+route=app/api/health/route.ts
+copies_in() {
+  BLOBS="$TMP/blobs" PATH="$TMP/bin:$PATH" \
+    node "$HERE/shared-adoption.mjs" bitbaum/fixture @bitbaum/sitekit/health "$1" <<<"$route" 2>/dev/null
+}
+
+printf '%s\tcalls\n' "$route" > "$TMP/calls.tree"
+if out=$(copies_in "$TMP/calls.tree") && [ -z "$out" ]; then
+  ok 'a route that calls the package is not counted'
+else
+  no "a route that calls the package is not counted: got '$out'"
+fi
+
+printf '%s\thop\nlib/health.ts\tcalls\n' "$route" > "$TMP/hop.tree"
+if out=$(copies_in "$TMP/hop.tree") && [ -z "$out" ]; then
+  ok 'a route one step from the package is not counted'
+else
+  no "a route one step from the package is not counted: got '$out'"
+fi
+
+printf '%s\thop\nlib/health.ts\town\n' "$route" > "$TMP/own.tree"
+if out=$(copies_in "$TMP/own.tree") && [ "$out" = "$route" ]; then
+  ok 'a route with its own answer is counted'
+else
+  no "a route with its own answer is counted: got '$out'"
+fi
+
+printf '%s\tgone\n' "$route" > "$TMP/gone.tree"
+copies_in "$TMP/gone.tree" >/dev/null
+if [ $? -eq 2 ]; then
+  ok 'a file that cannot be read is an error, not adoption'
+else
+  no 'a file that cannot be read is an error, not adoption'
+fi
+
 # ── the baseline in the repo must match the script's concerns ────────────────
 printf 'baseline integrity\n'
 BASE="$HERE/shared-inventory.baseline"

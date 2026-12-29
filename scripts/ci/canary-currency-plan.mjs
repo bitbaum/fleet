@@ -36,7 +36,7 @@ export function representativesOf(packageName, policy) {
  * on any of their default branches, where only a green pull request gets it.
  *
  * WHY. Trial products used to be only FIRST IN LINE. What made the others wait
- * was the rollout gate in auto-merge-sweep.sh, and that workflow is off. On
+ * was a rollout gate in auto-merge-sweep.sh (removed 2026-12-28); that workflow is off. On
  * 2026-12-25 chatkit 0.58.0 merged in petvity 13 seconds after kivvi, so a
  * broken release would have been everywhere before anyone could see it fail.
  *

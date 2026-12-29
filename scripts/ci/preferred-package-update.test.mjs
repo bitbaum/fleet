@@ -188,7 +188,7 @@ test('missing lockfile is unknown evidence rather than an assumed manifest versi
 });
 
 test('pnpm Git aliases normalize both codeload and git transport prefixes', async () => {
-  const { lockedDependencies } = await import('./package-rollout-gate.mjs');
+  const { lockedDependencies } = await import('./locked-dependencies.mjs');
   for (const artifact of [`https://codeload.github.com/bitbaum/design-tokens/tar.gz/${sha}`, `git+https://github.com/bitbaum/design-tokens.git#${sha}`]) {
     const manifest = { dependencies: { '@fleet/tokens': `github:bitbaum/design-tokens#${sha}` } };
     const lock = `importers:\n  .:\n    dependencies:\n      '@fleet/tokens':\n        specifier: github:bitbaum/design-tokens#${sha}\n        version: '@bitbaum/design-tokens@${artifact}'\n`;
@@ -253,7 +253,19 @@ test('currency workflow formats pnpm workspace files after lock regeneration', a
 test('automatic currency events are not suppressed by the manual dry-run input', async () => {
   const { readFileSync } = await import('node:fs');
   const workflow = readFileSync(new URL('../../.github/workflows/internal-currency.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /if:\s*\$\{\{\s*needs\.plan\.outputs\.any == 'true' && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.go == true\)\s*\}\}/);
+  // The update job's condition may say more in front (it now also says that a
+  // refused merge in `settle` does not skip it); this clause has to stay whole.
+  assert.match(workflow, /if:\s*\$\{\{[^}\n]*needs\.plan\.outputs\.any == 'true' && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.go == true\)\s*\}\}/);
+  // And the job that finishes the pull requests follows the same switch.
+  assert.match(workflow, /finish:\n\s+needs: \[plan, bump\]\n\s+if:\s*\$\{\{\s*!cancelled\(\) && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.go == true\)\s*\}\}/);
+});
+
+test('the update job builds on the default branch, also for this repository', async () => {
+  // 2026-12-28: a run started from a branch built fleet's own floor raise on
+  // that branch, and the pull request carried the branch's commits.
+  const { readFileSync } = await import('node:fs');
+  const workflow = readFileSync(new URL('../../.github/workflows/internal-currency.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /repository: bitbaum\/\$\{\{ matrix\.target\.repo \}\}\n(?:\s+#[^\n]*\n)*\s+ref: \$\{\{ format\('bitbaum\/\{0\}', matrix\.target\.repo\) == github\.repository && github\.event\.repository\.default_branch \|\| '' \}\}/);
 });
 
 test('an npm consumer of a package that is on npm stays on npm while Git leads the publish', () => {

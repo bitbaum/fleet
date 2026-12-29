@@ -1,0 +1,67 @@
+# Loki builds every new site from its own copy of templates/app. This brings
+# the copy along as soon as the starter changes here.
+#
+# WHY FROM HERE. Loki had a daily job for it (starter-sync.yml) that pushed the
+# branch and then failed: "GitHub Actions is not permitted to create or approve
+# pull requests". It was red every day from at least 2026-12-24 to 2026-12-28,
+# and new sites were made from an old starter. This repo has the token that may
+# open pull requests in its siblings, and it knows the moment the starter moves.
+name: Starter to Loki
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - templates/app/**
+      - .github/workflows/starter-to-loki.yml
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: starter-to-loki
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: bitbaum/loki
+          token: ${{ secrets.FLEET_PAT }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Copy the starter as it is at this commit
+        run: bash scripts/templates/sync-starter.sh --ref "$GITHUB_SHA"
+
+      - name: Open or update the one pull request
+        env:
+          GH_TOKEN: ${{ secrets.FLEET_PAT }}
+          BRANCH: fleet/starter-sync
+        run: |
+          set -euo pipefail
+          git add -A scripts/site-template src/lib/starter-app.generated.ts
+          if git diff --cached --quiet; then
+            echo "Loki already has this starter."
+            exit 0
+          fi
+          git config user.name "fleet-reconciler"
+          git config user.email "fleet@bitbaum.invalid"
+          title="chore(starter): sync to bitbaum/fleet@${GITHUB_SHA:0:12}"
+          git commit -q -m "$title"
+          # One branch, replaced each time: only this job writes to it.
+          remote_oid="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
+          HUSKY=0 git push -q --force-with-lease="refs/heads/$BRANCH:$remote_oid" origin "HEAD:refs/heads/$BRANCH"
+          number="$(gh pr list --repo bitbaum/loki --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --repo bitbaum/loki --title "$title"
+          else
+            gh pr create --repo bitbaum/loki --base main --head "$BRANCH" --title "$title" \
+              --body "Copies bitbaum/fleet templates/app at ${GITHUB_SHA} into scripts/site-template and regenerates the kickoff's file map. Opened by bitbaum/fleet starter-to-loki.yml."
+          fi
