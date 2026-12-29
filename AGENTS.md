@@ -620,6 +620,16 @@ may be shown: where it says the people who run it see how many and not who,
 pass `who: false` and `who={false}` (Tlonix). Add it to every product with
 accounts; never write a second one.
 
+**Promoting it and writing to people happens there too: Growth.** The owner,
+2026-12-29: "anything administrative that has to do with promoting and running
+the app and external communication should be in the portal". Asked for an
+invitation, a call or an interview, put it into the product's Growth screen
+(`@bitbaum/adminkit/growth`), not into a chat: letters with a reminder, a guide
+for the phone and for a conversation with a demo, notes, dates, what everybody
+said. Organisations are made of people (`byOrganisation`). Real names go into
+the product's database, never into a repository. Copy aoz-begleitung
+(`src/components/office/GrowthScreen.tsx`) or Heidi (`/manage/growth`).
+
 **Where the code lives.** Roles and invitations in `@bitbaum/accountkit`
 (`auth/managers`, `createManagers`). The frame, the five screens and their data
 contracts in `@bitbaum/adminkit`: a page is `defineBackOffice` plus one
@@ -673,6 +683,27 @@ counts what was spent, and holds the money before a call. What cannot be
 counted is not billed. Heidi is the first product on it
 (`lib/domain/spend/`).
 
+**The free AI is one small pool for every product** (the owner, 2026-12-28).
+One free key serves them all, and a vendor counts a model's day for the key,
+not for a product. Three lines settle what follows from that:
+
+- **Free AI is a taste, and every product shows the way on.** When the free
+  answers are used up, the screen says so and says when they are back, and
+  offers the person's own AI or a plan ("No dead ends").
+- **No product is cut off for another.** A shared free model is not kept for
+  one product, and one product is not limited to favour another.
+  `@bitbaum/ai-kit` can keep a model for an app (`AI_RESERVED_MODELS`); on the
+  fleet's shared key that needs the owner's own yes to exactly that, each time.
+- **A person who is waiting comes before a job nobody waits for,** in every
+  product. A scheduled or queued job says so (`priority: "background"` on the
+  turn) and steps back while the free answers are short.
+
+So that these are applied in one place and not once per product, a model call
+says who asks, what for and whether a person waits: `ask({ app, feature,
+priority })` of `@bitbaum/ai-kit`, never a bare `complete()`. A product calls
+it from one place and keeps a test that fails when a file asks a model around
+it ([SHARED.md](SHARED.md), "A model call").
+
 ## Repos you create
 
 The fleet creates repos automatically now — Loki provisions one per
@@ -709,11 +740,17 @@ at creation and it is the only reason an abandoned experiment is findable later:
 The pruner refuses to touch anything that is not marked — "it is obviously a
 test repo" is the reasoning that eventually deletes something real.
 
-Shared-package updates must pass the central staged rollout gate before merging,
-including owner/agent PRs: run `node scripts/ci/package-rollout-gate.mjs owner/repo PR`.
-Do not manually merge around a hold. See `docs/package-rollouts.md` for exact
-artifact evidence, observation, blocked versions and recovery. Fix the upstream
-package with a regression test and check the affected consumer journey.
+Shared-package updates reach a product through the pull request
+`internal-currency.yml` opens there (branch `fleet/internal-currency`), and that
+workflow merges it when its checks are green. Trial products get a release
+first; the others get it one run later, once every trial product has merged it
+(`docs/package-rollouts.md`). There is no other gate to run by hand: the
+central rollout gate this paragraph used to name was removed on 2026-12-28,
+because nothing called it and nothing could pass it. To stop a bad release, add
+it to `blocked` in `registers/package-rollouts.json`; fix the upstream package
+with a regression test and check the affected consumer journey. A repository
+that commits files built from the packages declares an `after-floor-bump`
+script, so that pull request arrives with them rebuilt.
 
 For every pull request, GitHub Actions is the check and deploy path (decided
 2026-12-23). Merge only when those checks are green and the PR has no hold

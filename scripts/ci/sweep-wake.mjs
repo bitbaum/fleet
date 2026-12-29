@@ -2,9 +2,14 @@
 /**
  * Wake the auto-merge sweeps that have something to merge.
  *
- * WHY THIS EXISTS
+ * NOT IN USE: the sweeps it wakes are switched off (2026-12-23), and the
+ * rollout gate it speaks of was removed (2026-12-28). internal-currency.yml
+ * merges its own pull requests (currency-settle.mjs). What follows is why it
+ * was written.
  *
- * A shared-package PR is held by the rollout gate until its canary has deployed
+ * WHY THIS EXISTED
+ *
+ * A shared-package PR was held by the rollout gate until its canary has deployed
  * the artifact and passed its checks. Nothing wakes the held PR's sweep when
  * that happens: a sweep runs on a CI completion in its OWN repo, or on its
  * hourly `schedule:`, and GitHub does not honour schedules (heidi's sweeps ran
