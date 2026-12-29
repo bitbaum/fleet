@@ -185,7 +185,7 @@ if [ "$FULL" = 1 ]; then
   else
     bad "verify failed:"; tail -60 "$WORK/verify.log" | sed 's/^/      /'
   fi
-  if [ -n "${LANGKIT_RENDERED_SOURCE:-}" ]; then
+  if [ -n "${LANGKIT_RENDERED_SOURCE:-}" ] && [ -f "$APP/.next/BUILD_ID" ]; then
     if (cd "$APP" && pnpm exec playwright install --with-deps chromium && bash scripts/check-rendered-language.sh) >"$WORK/language.log" 2>&1; then
       ok "the homepage renders in each configured language"
     else

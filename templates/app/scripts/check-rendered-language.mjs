@@ -36,9 +36,9 @@ try {
         sources: snapshots.filter((snapshot) => snapshot.locale === defaultLocale),
       });
       if (findings.length) process.exitCode = 1;
-      console.log(`${route}: ${findings.length} language finding(s)`);
+      process.stdout.write(`${route}: ${findings.length} language finding(s)\n`);
       for (const { kind, text } of findings.slice(0, 10)) {
-        console.log(`  ${kind}: ${text.slice(0, 160)}`);
+        process.stdout.write(`  ${kind}: ${text.slice(0, 160)}\n`);
       }
     }
   }
