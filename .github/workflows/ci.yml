@@ -524,8 +524,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: templates/app/.nvmrc
+      - name: Check out the shared language audit
+        uses: actions/checkout@v7
+        with:
+          repository: bitbaum/kits
+          ref: 789ad5077a23b1cc27b8136e3d5e6ee651e99637
+          sparse-checkout: packages/langkit/src
+          path: .ci-langkit
+          persist-credentials: false
       - name: Render, install, verify, sign in
         env:
+          LANGKIT_RENDERED_SOURCE: ${{ github.workspace }}/.ci-langkit/packages/langkit/src/rendered.ts
           DATABASE_URL: postgres://app:app@localhost:5432/starter_test
           NEXT_TELEMETRY_DISABLED: "1"
         run: bash scripts/templates/test-app-template.sh --full
