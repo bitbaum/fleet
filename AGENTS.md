@@ -620,6 +620,16 @@ may be shown: where it says the people who run it see how many and not who,
 pass `who: false` and `who={false}` (Tlonix). Add it to every product with
 accounts; never write a second one.
 
+**Promoting it and writing to people happens there too: Growth.** The owner,
+2026-12-29: "anything administrative that has to do with promoting and running
+the app and external communication should be in the portal". Asked for an
+invitation, a call or an interview, put it into the product's Growth screen
+(`@bitbaum/adminkit/growth`), not into a chat: letters with a reminder, a guide
+for the phone and for a conversation with a demo, notes, dates, what everybody
+said. Organisations are made of people (`byOrganisation`). Real names go into
+the product's database, never into a repository. Copy aoz-begleitung
+(`src/components/office/GrowthScreen.tsx`) or Heidi (`/manage/growth`).
+
 **Where the code lives.** Roles and invitations in `@bitbaum/accountkit`
 (`auth/managers`, `createManagers`). The frame, the five screens and their data
 contracts in `@bitbaum/adminkit`: a page is `defineBackOffice` plus one
