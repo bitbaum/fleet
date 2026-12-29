@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const BUMP_SUBJECT = "chore(deps): raise shared package floors to published versions";
+export const BUMP_SUBJECT = "chore(deps): raise shared package floors to published versions";
 
 /**
  * A merge of the default branch into the bump branch, as GitHub's "Update

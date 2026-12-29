@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dependencyIdentity } from "./package-rollout-gate.mjs";
+import { dependencyIdentity } from "./locked-dependencies.mjs";
 import { measure, overCeiling } from "./experience-audit.mjs";
 import { reachableFromApp } from "./reachable-from-app.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");

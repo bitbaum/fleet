@@ -11,70 +11,76 @@ The run prints what waits: `Waiting for its trial products: …`.
 - Releases that keep coming do not stop the others: they get the tried version.
 - A product that is already ahead stays where it is.
 - A trial product that cannot take a release holds it back for everybody. Its
-  open pull request is the place to look.
+  open pull request is the place to look, and the issue "Package updates that
+  need a person" in this repository names it.
 - In a hurry (a security fix): raise the version by hand in that product.
 
-This does not prove that the trial product is healthy after its deploy. The
-gate below asks for that proof, but it ran in `auto-merge-sweep.yml`, which is
-switched off, so today nothing calls it before a merge.
+The same workflow finishes the pull requests it opens
+(`scripts/ci/currency-settle.mjs`): it merges its own when every check is green
+and GitHub calls it clean, arms GitHub's auto-merge where a required check is
+still running, replaces a conflicting one, and names a red, blocked or held one
+in that issue. It never merges a draft, a pull request with a hold label, or
+one a person pushed a commit to.
+
+A repository that commits something built from the packages (bitbaum's
+`site/dist` bundles) declares a script named `after-floor-bump` in its
+`package.json`. The update job runs it after the install and before the commit
+(`scripts/ci/after-floor-bump.mjs`), so the pull request arrives with the
+bundle rebuilt and is still that job's one commit.
+
+A package carried as a file (`file:vendor/bitbaum-sitekit-0.16.0.tgz`) is never
+rewritten. When npm has a newer version, the run summary and the same issue
+name it.
+
+Private repositories are not read: the workflow's logs are public.
+
+## What this does not prove
+
+That is the whole gate: a release reaches the other products after every trial
+product has merged it through its own green checks. Nothing checks that the
+trial product was deployed with it, that it is healthy afterwards, or that a
+browser drew its pages. A product's own required checks are what stand between
+a release and its default branch, so a journey that matters belongs in those
+checks.
+
+Until 2026-12-28 this page described a second gate, since removed: the
+release deployed on the trial product, CI and a browser smoke run green on
+that exact commit, a live receipt, an observation period. It ran in the merge
+sweep, which has been off since 23 December, and the browser smoke workflow
+has been off on the trial product since 15 November. So nothing called it, and
+it held every pull request it was asked about. It was removed together with
+its settings in the register (the observation hours, the deployment workflows
+and receipts, the per-product and per-package check lists), rather than left
+as a rule nobody could keep. If deploy proof is wanted again, it is built into
+`scripts/ci/currency-settle.mjs`, where merges happen.
 
 Changing a package does not mutate a running consumer. Keep immutable releases,
 committed lockfiles and consumer-specific CI. A green package suite is necessary
 but cannot establish that auth, CSS, navigation and real workflows still work in
 an app.
 
-The automatic merge sweep enforces `registers/package-rollouts.json` for shared
-root dependencies in application consumers. Package repositories retain their
-own verify/publish gates; downstream apps provide deployment evidence. BiasLens is the initial canary for the seven packages it
-actually consumes. A canary dependency PR must pass both `ci.yml` and
-`browser-smoke.yml` on its exact head. Every other consumer waits for the same
-locked artifact to be deployed on the canary, with successful CI and browser
-checks, and an observation period of `soakHours`. That period is **0** while the
-canaries have almost no traffic (owner, 2026-10-26): a day on a site nobody uses
-observes nothing and only delays every other product by a day. Raise it again
-once a canary has real users, so the wait actually watches something. The
-latest canary default-branch commit must be the deployed commit. Another
-deployment restarts the observation period. The checks of the merged pull request count for
-the deployed commit when both hold exactly the same files; a check that ran on
-the deployed commit itself keeps its own result. Each consumer must still pass all of its own checks, including successful
-`ci.yml` and `browser-smoke.yml` workflows on the candidate commit.
+## Withdrawing a release
 
-Known first-party packages without a designated canary wait for configuration;
-they do not silently promote. Lock-only pnpm root dependency changes are checked,
-including pinned Git artifacts; npm lockfile v2/v3 direct dependencies are also
-supported. A pull request's change is measured from its merge base, so a branch
-that forked before the base moved a dependency is not read as reverting it.
-Unsupported lock formats, unavailable API evidence and checker errors
-hold automatic merging. Changed shared artifacts in nested pnpm importers hold automatic promotion
-until workspace-specific canary evidence is supported. Standalone nested dependency manifest changes and nested lockfile updates
-with shared dependencies likewise hold automatic promotion. The gate does not
-infer compatibility for an integration it cannot evaluate. Manual merges are not constrained by this script.
+Add the version (for a Git release, the exact locked artifact) to
+`blocked[package]` in `registers/package-rollouts.json`. The reconciler then
+offers it to nobody, trial products included, and prints
+`Withdrawn, offered to nobody: …`. Fix the package with a regression test and
+release a new version; do not move a published tag. Revert the affected
+consumer's dependency and lockfile pull request to its previous artifact and
+redeploy with its own deployment workflow. Verify public routes and the
+affected journey. Database migrations need a separate compatibility and
+recovery plan; never automatically undo data.
 
-The first-party `templates/app` starter has a narrow supported path: its full
-`ci.yml` must pass on the candidate commit (including clean install, package
-verification, production build and the auth integration journey). Shared package
-changes in that template still require the exact artifact to deploy on the
-designated canary and complete the same observation period. Other nested
-manifests remain held until they provide equivalent importer-specific evidence.
-
-For a regression: add the exact locked artifact to `blocked[package]` in the
-policy register, fix the package with a regression test and release a new version.
-Do not move a published tag. Revert the affected consumer dependency/lockfile PR
-to its previous tested artifact and redeploy using its existing deployment
-workflow. Verify public routes and the affected user journey. Database migrations
-need a separate compatibility and recovery plan; never automatically undo data.
-
-The observation period is a containment measure, not proof of zero bugs. Consumer
-browser and domain tests must exercise the real affected workflows. UI packages
-need phone/desktop, keyboard, auth-state and theme checks; auth needs database-backed
-session/authorization tests. New bugs become regression tests in the owning
-package and the affected consumer. Add another representative canary before
-promoting into a materially different runtime or integration.
+New bugs become regression tests in the owning package and the affected
+consumer. UI packages need phone/desktop, keyboard, auth-state and theme
+checks; auth needs database-backed session and authorization tests.
 
 `scripts/ci/package-canary-audit.mjs` verifies that every configured canary
 declares its package and has an import/runtime binding in its package plan.
 The scheduled `package-canaries.yml` workflow repeats that check against current
 default branches. This validates configuration, not deployed journey health.
+`bootstrapPr` in the register is that audit's pointer to the pull request that
+first bound a trial product to its package; it permits nothing.
 
 The currency reconciler also follows registered immutable Git dependencies.
 Published packages move to their canonical npm identity (preserving aliases).
@@ -116,12 +122,12 @@ users; mail bodies and recovery tokens remain in memory.
 
 This journey covers the shared email/password runtime. Apps with Supabase,
 organizations, or different account routes require equivalent adapter-specific
-journeys before promotion; installing a package does not establish adoption.
+journeys; installing a package does not establish adoption.
 
 The existing Loki [self-host deployment workflow](https://github.com/bitbaum/loki/blob/main/.github/workflows/selfhost-deploy.yml)
 uses atomic releases and includes health-check and page-regression rollback.
 Those checks do not establish correctness of every authenticated or domain flow;
-keep those in the consumer test suite. A failed deployment holds promotion.
+keep those in the consumer test suite.
 
 ## Generated release registry coverage
 
@@ -165,25 +171,19 @@ as `/.well-known/fleet-release.json`. It contains no environment, user data,
 local paths or unrelated dependency inventory. Public output requires `--public`;
 the caller must establish repository visibility before passing that flag.
 Private inventory stays internal. pnpm importers and npm v2/v3 project locks
-use the same parsers as the rollout gate.
+are read by `scripts/ci/locked-dependencies.mjs`, as in the reconciler.
 
-Once a canary actually serves a verified receipt, configure its HTTPS URL in
-`registers/package-rollouts.json` under `deploymentReceipts["owner/repo"]`.
-The gate then requires the live receipt to match the current commit, complete
-canonical artifact map and lockfile digest, in addition to exact CI/browser,
-successful deployment and the observation period (`soakHours`). Missing,
-stale or malformed live evidence holds promotion. An unconfigured receipt URL
-does not claim deployed-artifact verification; deployment integration and live
-validation are separate prerequisites to enabling it. Existing nested-consumer
-holds remain in place until importer-specific rollout policies are configured.
+Nothing reads a served receipt before a merge today (see "What this does not
+prove").
 
 ## Obsolete AccountKit downgrade proposals
 
 Dependabot proposed replacing deployed AccountKit 0.6.3 with 0.2.1 in Heidi
 #218 and Solon #304. That artifact lacks the current account runtime and recovery
 exports. Both proposals were closed; the obsolete commit and npm version are
-blocked centrally, including at the canary. This does not prohibit an intentional
-recovery to a compatible, separately verified release through the existing policy.
+in `blocked`, so the reconciler never offers them. Dependabot does not read
+that list: a proposal from it is stopped by the product's own checks or by a
+person.
 
 ## Release freshness
 
@@ -205,22 +205,13 @@ completes. Its step is `release-notify.yml`'s, held equal by
 `scripts/packages/test-release-notify.mjs`. Until 13 Nov 2026 every ai-kit
 release reached consumers only on the six-hourly schedule.
 
-## Different integration classes
+## More than one trial product
 
-A package policy may add `additionalCanaries`, each with its own `canary`,
-`canaryAdmission`, checks and receipt/importer configuration. With
-`canaryAdmission: "verified-candidate"`, each real candidate PR in the designated
-canary repository may enter after its exact configured checks. This applies to
-every release: a historical bootstrap PR number must not prevent the next
-automated update. Blocked artifacts and candidate checks still apply first.
-Legacy policies without this admission mode retain their exact `bootstrapPr`
-restriction. The optional `bootstrapPr` remains a binding-audit pointer while
-the initial integration PR is open; it is not a permanent release permission
-when verified-candidate admission is selected. Every representative
-must deploy the same artifact, pass its configured checks and complete the full
-observation period before an ordinary consumer can promote. Adding an embedded
-page representative therefore supplements, rather than replaces, a workspace
-representative. The canary binding audit inspects each representative.
+A package policy may add `additionalCanaries`, each with its own `canary`. A
+release is tried only when every one of them runs it on its default branch
+(`triedVersions` in `scripts/ci/canary-currency-plan.mjs`), so an embedded page
+supplements a workspace representative and does not replace it. The canary
+binding audit inspects each.
 
 The reusable account lifecycle accepts `integration-check-script`, an optional
 product-owned `.mjs` exporting `run({page, base, userId})`. It runs once after
@@ -238,42 +229,15 @@ So two trial products never wait on each other's untried release. Until
 2026-12-25 its other updates were deferred until its own packages were current,
 which for a package released several times a day was never.
 
-This changes batching, not admission: exact-artifact candidate checks, blocked
-releases and downstream deployment evidence remain required.
-
-## Consumer verification workflows
-
-`consumerChecks` binds a repository to its actual verification workflows when
-its build differs from the normal app template. The static studio runs its
-unit, source, accessibility and browser checks in `deploy-site.yml`; it does
-not have `ci.yml` or `browser-smoke.yml`. Candidate proof must come from that
-workflow on the candidate commit. Other repositories retain package-specific
-requirements, and representative deployment proof is still required.
-
-
+## Content sites
 ### Content sites
 
-A site with no accounts, database or journeys of its own still needs real
-browser evidence before a shared package reaches it: tokens and faces change
-how it looks. Its `browser-smoke.yml` calls
+A site with no accounts, database or journeys of its own can still be drawn
+in a real browser: tokens and faces change how it looks. Its
+`browser-smoke.yml` calls
 `.github/workflows/static-browser-smoke.yml`, which builds the site, serves the
 production build, draws each listed path in Chromium at 320, 390 and 1280px
 (`scripts/test/static-browser-smoke.mjs`) and fails on an error status or any
 request to Google Fonts. Overflow is reported as a warning. Screenshots are
-kept as the `browser-smoke` artifact. Canary artifacts and deployment proof
-are still required.
-
-### Browser jobs inside combined consumer CI
-
-`consumerChecks` may require `workflow.yml#Exact job name` alongside the workflow.
-This accepts an existing combined CI without duplicating browser runs. The gate
-requires the newest eligible workflow on the exact candidate commit, overall
-success, and a completed successful job with that exact name. Missing, renamed,
-skipped, failed or unreadable job evidence holds promotion. It does not borrow
-another commit's browser results.
-
-Evig's `ci.yml#Local E2E Journeys` runs a disposable database, applies migrations,
-seeds accounts, builds and starts the app, and runs its actual browser journeys
-and authorization guards. Optional production smoke jobs that skip without
-credentials do not satisfy this requirement. Canary artifacts, deployment proof
-and all other rollout requirements remain in force.
+kept as the `browser-smoke` artifact. It counts for a package update only
+where the product made it a required check.

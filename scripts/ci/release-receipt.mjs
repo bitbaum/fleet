@@ -14,7 +14,7 @@ import {
   isSharedPackage,
   lockedDependencies,
   lockedNpmDependencies,
-} from "./package-rollout-gate.mjs";
+} from "./locked-dependencies.mjs";
 
 import {
   isImmutableArtifact,

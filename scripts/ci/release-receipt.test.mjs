@@ -4,7 +4,7 @@ import { createReleaseReceipt, receiptMatches } from "./release-receipt.mjs";
 import {
   lockedDependencies,
   lockedNpmDependencies,
-} from "./package-rollout-gate.mjs";
+} from "./locked-dependencies.mjs";
 const name = "@bitbaum/chatkit";
 const manifest = {
   dependencies: { chat: "npm:@bitbaum/chatkit@^0.15.2", unrelated: "^1.0.0" },
