@@ -849,6 +849,13 @@ So `templates/app` ships all of this working, and these checks hold it:
 | Chat         | Streaming, with a microphone, on `/chat`; it can say what the product is (`ABOUT` in `lib/chat.ts`).                                                                                                         | chatkit `ChatApp`, ai-kit                | `package-composition-audit.mjs`: a block on no page is not adopted |
 | What is off  | `/api/health` lists under `off` every part that is built but not switched on.                                                                                                                                | the starter                              | `lib/health.test.ts`                                               |
 
+**A walkthrough, when a product has something to show** (not in the starter yet):
+sitekit `/guide` since 0.15.0. The reader's own job in up to five steps: their
+task, what gets lost, how the product helps. One text for the card in the
+product (`GuideCard`), the page on the website (`GuideSteps`) and the voice
+(`sitekit-guide-voice`); `guideProblems` in the product's test keeps them
+together. Offered, never forced. First user: aoz-begleitung.
+
 **The same parts, not the same look.** The structure above is shared; the
 product's own are its tokens (`app/globals.css`: colours, type, radii), its mark,
 its places, its words and its first page. A new product that still wears the
