@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-28T17:15:39.726Z",
+  "generatedAt": "2026-12-29T10:09:44.106Z",
   "packages": [
     {
       "slug": "chatkit",
       "name": "@bitbaum/chatkit",
       "repo": "https://github.com/bitbaum/chatkit",
       "description": "One chat for every product: a composer with a microphone that always works, a thread that does not fight the reader, messages with copy and retry, LLM markdown, and a messenger for people and the agents among them — the fleet's chat standard as a package.",
-      "version": "0.71.0",
+      "version": "0.71.1",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/chatkit@^0.71.0"
+        "command": "pnpm add @bitbaum/chatkit@^0.71.1"
       },
       "adopters": 32,
       "adopterNames": [
@@ -48,7 +48,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.71.0"
+        "version": "0.71.1"
       }
     },
     {
@@ -198,10 +198,10 @@
       "name": "@bitbaum/ai-kit",
       "repo": "https://github.com/bitbaum/ai-kit",
       "description": null,
-      "version": "1.46.1",
+      "version": "1.48.1",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/ai-kit@^1.46.1"
+        "command": "pnpm add @bitbaum/ai-kit@^1.48.1"
       },
       "adopters": 25,
       "adopterNames": [
@@ -233,7 +233,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "1.46.1"
+        "version": "1.48.1"
       }
     },
     {
@@ -324,10 +324,10 @@
       "name": "@bitbaum/chartkit",
       "repo": "https://github.com/bitbaum/chartkit",
       "description": "One chart for every product: token-driven SVG charts that render on the server, read as a table, and never cut a label — line, ranked bars, share bars, sparkline, meter, timeline, stat tiles.",
-      "version": "0.10.2",
+      "version": "0.10.3",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/chartkit@^0.10.2"
+        "command": "pnpm add @bitbaum/chartkit@^0.10.3"
       },
       "adopters": 17,
       "adopterNames": [
@@ -351,7 +351,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.10.2"
+        "version": "0.10.3"
       }
     },
     {
@@ -359,10 +359,10 @@
       "name": "@bitbaum/sitekit",
       "repo": "https://github.com/bitbaum/sitekit",
       "description": "A website as data: a closed union of section shapes validated at runtime, one set of React renderers, and per-field provenance so a generated site can prove it fabricated nothing.",
-      "version": "0.16.1",
+      "version": "0.19.0",
       "install": {
         "source": "npm",
-        "command": "pnpm add @bitbaum/sitekit@^0.16.1"
+        "command": "pnpm add @bitbaum/sitekit@^0.19.0"
       },
       "adopters": 17,
       "adopterNames": [
@@ -386,7 +386,7 @@
       ],
       "release": {
         "source": "npm",
-        "version": "0.16.1"
+        "version": "0.19.0"
       }
     },
     {
