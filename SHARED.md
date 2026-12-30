@@ -842,7 +842,7 @@ So `templates/app` ships all of this working, and these checks hold it:
 
 | Part         | The standard                                                                                                                                                                                                 | From                                     | Held by                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------------------------ |
-| Sign-in      | OrangeCat, Google and GitHub as buttons, passkey, password, link by email, Lightning. What is not connected (Apple, Meta, X) is greyed out behind "More ways", never a dead button. Same on sign-up.          | accountkit, Morulia                      | loki `test-sign-in-rows.sh`, `auth-parity.mjs`                     |
+| Sign-in      | OrangeCat, Google and GitHub as buttons, passkey, password, link by email, Lightning. What is not connected (Apple, Meta, X) is greyed out behind "More ways", never a dead button. Same on sign-up.          | accountkit, Heteronymous                 | loki `test-sign-in-rows.sh`, `auth-parity.mjs`                     |
 | Header       | Left: the name, then two to five places in the product, then one "About" panel. Right: language, then the account corner or "Sign in". Nothing else: no "beta" beside the name, no bare list of languages.     | sitekit `SiteMasthead`, `AccountControl` | the starter, the navigation contract below                         |
 | Phone        | The same places in a bar under the thumb; the menu holds About and the languages.                                                                                                                            | sitekit `SiteTabBar`                     | the starter                                                        |
 | Footer       | Name, one sentence, roadmap, changelog, privacy, source; the journal only once it has a post.                                                                                                                | sitekit `SiteFooter`                     | the starter                                                        |
@@ -993,7 +993,7 @@ here.** To lower a count: fix the site, then `--emit-baseline` in the PR.
 (`auth-parity.yml`, daily + on demand). For every app in
 `auth-parity.apps.json` it reads the sign-in page in Chromium at 390px and asks
 the server what it serves, then reports EP, ML, PK, 2FA, recovery, OrangeCat
-and the shared sign-in (Morulia) per app. It fails on configured-but-missing
+and the shared sign-in (Heteronymous) per app. It fails on configured-but-missing
 and shown-but-broken; not-configured-yet is reported only. Read-only: no
 account, no credential, no mail, and OIDC stops at the authorize leg. The
 inventory it starts from is `docs/auth-parity-2026-11-01.md`.
