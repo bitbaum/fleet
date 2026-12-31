@@ -560,6 +560,7 @@ it stands.
 | talks under an article, a page, an item  | one thread, same box with the mic, remove your own                  | chatkit `CommentThread`                                   |
 | writes to another person, or several     | one messenger: list, thread, a one-row box with the mic, photos, videos and files, and an agent never mistaken for a person | chatkit `Messenger` (`/messenger`) |
 | opens the site                           | one header, one menu that explains each screen, one phone tab bar   | sitekit (`SiteMasthead`, `SiteTabBar`, `SiteFooter`)      |
+| is shown how something works             | the walkthrough as a film over the real page, with a voice          | sitekit `/guide` (`GuideFilm`)                            |
 | acts on an item                          | one primary, then equal cells; owner controls apart                 | writingkit `ArticleActions` (the pattern, "One shape")    |
 | types a short field (name, email, price) | a normal input at 16px; no mic unless it is prose                   | the app (the audit leaves single-line inputs alone)       |
 
@@ -850,11 +851,16 @@ So `templates/app` ships all of this working, and these checks hold it:
 | What is off  | `/api/health` lists under `off` every part that is built but not switched on.                                                                                                                                | the starter                              | `lib/health.test.ts`                                               |
 
 **A walkthrough, when a product has something to show** (not in the starter yet):
-sitekit `/guide` since 0.15.0. The reader's own job in up to five steps: their
-task, what gets lost, how the product helps. One text for the card in the
-product (`GuideCard`), the page on the website (`GuideSteps`) and the voice
-(`sitekit-guide-voice`); `guideProblems` in the product's test keeps them
-together. Offered, never forced. First user: aoz-begleitung.
+sitekit `/guide`, `GuideFilm` since 0.20.0, never a tour library or a card of
+one's own. It plays over the real pages: the page moves to what a sentence is
+about, that part stays bright, the words stand below on half-transparent glass,
+and the first touch gives the page back. The text is the reader's own job in up
+to five steps, more only for ONE case followed to its end: their task, what gets
+lost, how the product helps. The product marks its parts (`data-guide`), names a
+close-up for each sentence (`shots`) and passes its router. The same text makes
+the website's page of the role (`GuideSteps`) and the recorded voice
+(`sitekit-guide-voice`); `guideProblems` in the product's test keeps them true.
+Offered, never forced. First user: aoz-begleitung.
 
 **The same parts, not the same look.** The structure above is shared; the
 product's own are its tokens (`app/globals.css`: colours, type, radii), its mark,
