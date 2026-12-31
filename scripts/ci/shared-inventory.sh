@@ -64,6 +64,9 @@ command -v node >/dev/null 2>&1 || { echo "node not found" >&2; exit 2; }
 # 16px, the soft keyboard, stop and retry. SHARED.md "Chat — the standard"
 # holds the checklist; this line only stops a new composer file appearing
 # without anyone deciding it should.
+# walkthrough counts tours of a product that are not @bitbaum/sitekit/guide
+# (SHARED.md "Walkthroughs"). The one in the baseline is Loki's written report
+# on a shipped change (components/projects/Walkthrough.tsx): same name, no tour.
 # date-utils is anchored to a path segment: unanchored, `(dates)\.ts` matched
 # ballot-updates.ts, auto-updates.ts and useActivityUpdates.ts (grep -i), and
 # three files about UPDATES read as a rise in date helpers (2026-10-14).
@@ -85,6 +88,7 @@ date-utils|(lib|src)/(.*/)?(dates|date-utils)\.(ts|js)$
 messaging-threads|(lib|src)/.*(message-utils|conversation-helpers|messages-view|thread-(utils|helpers))\.(ts|js)$
 list-query|(lib|src|hooks)/.*([uU]se-?[fF]ilter(s|ing)?|[uU]se-?[dD]ebounce|filter-?state|pagination)\.(ts|js)$
 chat-composer|(^|/)([cC]omposer|[cC]hat-?[iI]nput|chat-input)\.(tsx|ts|jsx|js)$
+walkthrough|(^|/)([a-z]+-)?(walk-?through|(product|guided|onboarding|demo|welcome)-?tour|tour-?guide|(demo|guide)-?guide|coach-?marks?)\.(tsx|jsx)$
 '
 
 # ── Who owns a concern ───────────────────────────────────────────────────────
@@ -107,6 +111,7 @@ chat-composer|(^|/)([cC]omposer|[cC]hat-?[iI]nput|chat-input)\.(tsx|ts|jsx|js)$
 OWNERS='
 health-route|@bitbaum/sitekit/health
 chat-composer|@bitbaum/chatkit
+walkthrough|@bitbaum/sitekit/guide
 '
 owner_of() {
   local line
