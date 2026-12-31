@@ -256,8 +256,26 @@ test('automatic currency events are not suppressed by the manual dry-run input',
   // The update job's condition may say more in front (it now also says that a
   // refused merge in `settle` does not skip it); this clause has to stay whole.
   assert.match(workflow, /if:\s*\$\{\{[^}\n]*needs\.plan\.outputs\.any == 'true' && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.go == true\)\s*\}\}/);
-  // And the job that finishes the pull requests follows the same switch.
-  assert.match(workflow, /finish:\n\s+needs: \[plan, bump\]\n\s+if:\s*\$\{\{\s*!cancelled\(\) && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.go == true\)\s*\}\}/);
+  // And the job that finishes the pull requests follows the same switch. It
+  // is also the one that tells the owner: a dry run must never reach a phone.
+  assert.match(workflow, /finish:\n\s+needs: \[plan, bump, prices\]\n\s+if:\s*\$\{\{\s*!cancelled\(\) && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.go == true\)\s*\}\}/);
+});
+
+test('the finish job can reach the owner, and no other job holds what that takes', async () => {
+  // 2026-12-31: the issue named Substrata's red update for three days and
+  // nobody read it. A secret under another name is "nobody was told" again.
+  const { readFileSync } = await import('node:fs');
+  const workflow = readFileSync(new URL('../../.github/workflows/internal-currency.yml', import.meta.url), 'utf8');
+  const [before, finish] = workflow.split(/\n  finish:\n/);
+  assert.match(finish, /TG_TOKEN: \$\{\{ secrets\.TELEGRAM_BOT_TOKEN \}\}\n\s+TG_CHAT: \$\{\{ secrets\.TELEGRAM_CHAT_ID \}\}/);
+  assert.match(finish, /PRICES: \$\{\{ needs\.prices\.outputs\.read \}\}/);
+  assert.match(finish, /--prices="\$RUNNER_TEMP\/prices\.json"/);
+  assert.doesNotMatch(before, /secrets\.TELEGRAM/);
+  // The prices job runs a published package: no secret is near it, and it
+  // hands on what it found on every trigger.
+  const prices = before.split(/\n  prices:\n/)[1].split(/\n  bump:\n/)[0];
+  assert.doesNotMatch(prices, /secrets\.|\n    if:/);
+  assert.match(prices, /outputs:\n\s+read: \$\{\{ steps\.read\.outputs\.read \}\}/);
 });
 
 test('the update job builds on the default branch, also for this repository', async () => {
