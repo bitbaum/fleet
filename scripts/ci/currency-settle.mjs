@@ -29,7 +29,14 @@
  *   tell    for a red one, a blocked one, and one a person holds: the run
  *           summary and ONE issue in this repository name them. The same
  *           issue names a package a repository carries as a file that npm
- *           has a newer version of; that one is never touched.
+ *           has a newer version of (that one is never touched), and the AI
+ *           plans and prices nobody read again for 45 days.
+ *           The owner's phone hears of it (owner-alert.mjs), and of little:
+ *           only what is still stuck at the end of two runs in a row, once
+ *           for each, never that something went away. Substrata's update was
+ *           red from 29 to 31 December 2026; it is the trial product for
+ *           seven packages, so no product got a new version of those, the
+ *           issue said so, and nobody read it.
  *
  * WHAT IT WILL NOT DO, each because the opposite would be a way around a rule:
  *   - Merge a pull request with a failed, cancelled or unfinished check, or
@@ -54,14 +61,21 @@
  *
  *   node scripts/ci/currency-settle.mjs --phase=before|opened|after
  *        [--repo=owner/name] [--plan=<matrix.json>] [--waiting=<waiting.json>]
- *        [--vendored=<vendored.json>] [--wait-minutes=20] [--dry-run]
+ *        [--vendored=<vendored.json>] [--prices=<what ai-offers-age.mjs wrote>]
+ *        [--wait-minutes=20] [--dry-run]
+ *
+ * The issue is written with ISSUE_TOKEN (the run's own token). The phone needs
+ * TG_TOKEN and TG_CHAT; without them the issue is still written, and the run
+ * summary says that nobody was told. A dry run writes nothing and tells nobody.
  */
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { representativesOf } from "./canary-currency-plan.mjs";
 import { BUMP_SUBJECT, mayReplaceCurrencyBranch } from "./currency-branch-policy.mjs";
 import { withGitHubReadRetry } from "./github-api-read.mjs";
+import { alertOwner, findAlert, recordedSet, recordedState } from "./owner-alert.mjs";
 
 export const BRANCH = "fleet/internal-currency";
 export const HOLD_LABELS = ["hold", "no-automerge", "do-not-merge", "wip"];
@@ -185,50 +199,144 @@ export function decide(pr, repo, { login, phase = "after", planned = null, waiti
   return { action: "wait", poll: true, why: `GitHub calls it ${String(state).toLowerCase()}` };
 }
 
-/**
- * The issue's text for what needs a person, and whether to write it at all.
- *
- * The record line is the one owner-alert.mjs reads (`<!-- red: … -->`), so
- * the day that file is on main this function's caller can hand over to it
- * without the issue changing shape. An unchanged set is not written again.
- */
 const VENDORED_HEADING = "Carried as a file, and behind npm";
+/** Every kind of thing that needs a person, under the heading the issue gives it. */
+const HEADINGS = {
+  red: "A check failed",
+  blocked: "Green, and GitHub will not merge it",
+  conflict: "In conflict with main",
+  "no-checks": "No check ever ran",
+  person: "Held by a person",
+  refused: "This workflow was refused",
+  vendored: VENDORED_HEADING,
+  prices: "AI plans and prices nobody read again",
+};
+const idOf = (t) => t.id ?? `${t.repo}#${t.number}`;
 
-export function issuePlan(told, open, runUrl = "", { vendoredKnown = true } = {}) {
-  const idOf = (t) => t.id ?? `${t.repo}#${t.number}`;
-  const linkOf = (t) => (t.url ? `[${idOf(t)}](${t.url})` : `[${t.repo}#${t.number}](https://github.com/${t.repo}/pull/${t.number})`);
-  const before = /<!-- red: ([^>]*) -->/.exec(open?.body ?? "")?.[1] ?? null;
-  // Without a plan (it failed) the files carried are not known this time.
-  // Not known is not gone: what the issue says about them stands, word for word.
-  const kept = vendoredKnown ? [] : (before ?? "").split(",").filter((id) => id.endsWith(":vendored"));
-  const keptLines = kept.length ? (open.body.split(`**${VENDORED_HEADING}**\n\n`)[1] ?? "").split("\n\n")[0].split("\n").filter(Boolean) : [];
-  const ids = [...told.map((t) => `${idOf(t)}:${t.tell}`), ...kept].sort();
-  if (!ids.length) return open ? { op: "close" } : { op: "none" };
-  if (open && before === ids.join(",")) return { op: "none" };
-  const heading = {
-    red: "A check failed",
-    blocked: "Green, and GitHub will not merge it",
-    conflict: "In conflict with main",
-    "no-checks": "No check ever ran",
-    person: "Held by a person",
-    refused: "This workflow was refused",
-    vendored: VENDORED_HEADING,
-  };
+/** What the last run left stuck, id → kind, read back from the open issue. */
+export function lastStuck(body) {
+  const kept = recordedState(body)?.stuck;
+  if (kept) return new Map(Object.entries(kept));
+  // Until 2026-12-31 the issue kept no state: its record line held every entry
+  // as id:kind. Read once, by the first run after, so that what was stuck
+  // before the hand-over to owner-alert.mjs is not taken for new.
+  const entry = new RegExp(`^(.+):(${Object.keys(HEADINGS).join("|")})$`);
+  return new Map((recordedSet(body) ?? []).flatMap((one) => (entry.test(one) ? [entry.exec(one).slice(1)] : [])));
+}
+
+/** The shared packages every other product waits for this one to take first. */
+export function trialPackages(repo, policy) {
+  return Object.keys(policy?.packages ?? {}).filter((name) => representativesOf(name, policy).includes(repo));
+}
+
+const WHY = {
+  red: "a check fails",
+  blocked: "GitHub will not merge it",
+  conflict: "it conflicts with other changes",
+  "no-checks": "no check ran on it",
+  person: "somebody holds it back",
+  refused: "the updater was refused",
+};
+
+/**
+ * One stuck thing as the owner reads it on a phone: which product, since
+ * when, why in a few words, and what waits on it. No label and no number: the
+ * button under the message opens the issue, and those are there.
+ */
+export function phoneLine(t, policy, now = Date.now()) {
+  if (t.tell === "prices") {
+    return Number.isFinite(t.days)
+      ? `The list of AI model prices was last read ${t.days} days ago. Every product shows it.`
+      : "The list of AI model prices could not be checked. Every product shows it.";
+  }
+  const short = shortName(t.repo);
+  const product = short[0].toUpperCase() + short.slice(1);
+  if (t.tell === "vendored") {
+    const others = representativesOf(t.name, policy).includes(t.repo) ? "Every other product waits for it too." : `Only ${product} falls behind.`;
+    return `${product} keeps its own copy of ${shortName(t.name ?? "a shared package")} and does not get the newer version. ${others}`;
+  }
+  const days = Math.round((now - Date.parse(t.since ?? "")) / 86_400_000);
+  const span = !Number.isFinite(days) ? "" : days < 1 ? " since today" : days === 1 ? " for 1 day" : ` for ${days} days`;
+  const waiting = trialPackages(t.repo, policy).length;
+  const held = !waiting
+    ? `Only ${product} falls behind.`
+    : `${waiting} shared package${waiting === 1 ? " waits" : "s wait"} on it for every product.`;
+  return `${product} cannot take package updates${span}: ${WHY[t.tell] ?? "it is stuck"}. ${held}`;
+}
+
+/** At most this many lines reach the phone; the rest is a count. */
+export const PHONE_LINES = 5;
+
+/** One message for all of them: what holds up the most first, then the oldest. */
+export function phoneMessage(items, policy, now = Date.now()) {
+  const weight = (t) => (t.tell === "prices" || t.tell === "vendored" ? 0 : trialPackages(t.repo, policy).length);
+  const age = (t) => Date.parse(t.since ?? "") || now;
+  const lines = [...items]
+    .sort((a, b) => weight(b) - weight(a) || age(a) - age(b) || idOf(a).localeCompare(idOf(b)))
+    .map((t) => phoneLine(t, policy, now));
+  return lines.length > PHONE_LINES
+    ? [...lines.slice(0, PHONE_LINES), `and ${lines.length - PHONE_LINES} more`].join("\n")
+    : lines.join("\n");
+}
+
+/**
+ * What owner-alert.mjs is handed at the end of a run: the issue's text, and
+ * what of it is worth a message on the owner's phone.
+ *
+ * The issue lists everything, at once. The phone hears only of what was
+ * already stuck at the end of the run before (`worth`): on 2026-12-31 the
+ * list held "refused, merge already in progress", gone an hour later. The
+ * last run's list comes back out of the issue (`state`).
+ *
+ * NOT KNOWN IS NOT GONE. Every run pushes a stuck product's update again, so
+ * its checks start again, and at the end of a short run they may not have
+ * failed yet. `undecided` names what this run could not judge: a pull request
+ * still open with its checks running ({ repo, number, since, why }), or a
+ * repository that could not be read ({ repo, why }). What the last run left
+ * stuck there stands as it stood: it is not news, it is not forgotten either,
+ * and the owner does not hear of it a second time when it is red again. The
+ * same holds for the files carried when there was no plan to know them from.
+ */
+export function issuePlan(told, openBody, { runUrl = "", vendoredKnown = true, undecided = [], policy = {}, now = Date.now() } = {}) {
+  const last = lastStuck(openBody);
+  const heard = recordedSet(openBody) ?? [];
+  const judged = new Set(told.map(idOf));
+  const standing = [...last].flatMap(([id, kind]) => {
+    const [repo, number] = id.split("#");
+    const one = number && !judged.has(id) && undecided.find((u) => u.repo === repo && (u.number === undefined || String(u.number) === number));
+    return one ? [{ repo, number: Number(number), tell: kind, since: one.since, why: one.why }] : [];
+  });
+  // Without a plan (it failed) the files carried are not known this time:
+  // what the issue says about them stands, word for word.
+  const kept = vendoredKnown ? [] : [...last].filter(([, kind]) => kind === "vendored").map(([id]) => id);
+  const keptLines = kept.length ? (openBody.split(`**${VENDORED_HEADING}**\n\n`)[1] ?? "").split("\n\n")[0].split("\n").filter(Boolean) : [];
+  const listed = [...told, ...standing];
+  const byId = new Map(listed.map((t) => [idOf(t), t]));
+  const ids = [...byId.keys(), ...kept].sort();
+  const stuck = Object.fromEntries(ids.map((id) => [id, byId.get(id)?.tell ?? "vendored"]));
+  // News is what this run itself found stuck, again. What only stands is not;
+  // what the owner heard of stays heard.
+  const worth = ids.filter((id) => last.has(id) && (judged.has(id) || heard.includes(id)));
   const lines = [
     "Package updates this workflow cannot finish, or may not make. Each stays behind on the shared packages until somebody acts.",
     "",
   ];
-  for (const [kind, title] of Object.entries(heading)) {
-    const rows = told.filter((t) => t.tell === kind).sort((a, b) => a.repo.localeCompare(b.repo));
+  for (const [kind, title] of Object.entries(HEADINGS)) {
+    const rows = listed.filter((t) => t.tell === kind).sort((a, b) => a.repo.localeCompare(b.repo));
     const stand = kind === "vendored" ? keptLines : [];
     if (!rows.length && !stand.length) continue;
     lines.push(`**${title}**`, "");
-    for (const t of rows) lines.push(`- ${linkOf(t)}: ${t.why}`);
+    for (const t of rows) lines.push(`- [${t.label ?? idOf(t)}](${t.url ?? `https://github.com/${t.repo}/pull/${t.number}`}): ${t.why}`);
     lines.push(...stand, "");
   }
   if (runUrl) lines.push(`Written by ${runUrl}. It closes itself when the list is empty.`, "");
-  lines.push(`<!-- red: ${ids.join(",")} -->`);
-  return { op: open ? "update" : "open", body: lines.join("\n") };
+  return {
+    ids,
+    worth,
+    text: lines.join("\n").trimEnd(),
+    state: { stuck },
+    message: (fresh) => phoneMessage(fresh.map((id) => byId.get(id)).filter(Boolean), policy, now),
+  };
 }
 
 /**
@@ -241,9 +349,32 @@ export function vendoredTold(entry, owner = "bitbaum") {
   return {
     repo,
     tell: "vendored",
+    name: entry.name,
     id: `${repo}:${entry.name}@${entry.version}`,
     url: `https://github.com/${repo}/blob/HEAD/${entry.path}`,
     why: `${entry.name} ${entry.version} is a file in the repository (${entry.path}); npm has ${entry.latest}. This workflow does not replace files: somebody puts in the newer one, or the published range.`,
+  };
+}
+
+/**
+ * The AI plans and prices every product shows (ai-kit), as a line for the
+ * same issue, from what ai-offers-age.mjs wrote: { due, days, limit }. Null
+ * when all were read in time. Nothing written means the job that looks did
+ * not get to an answer, and that is named too: an old price that nobody can
+ * see is the worse of the two.
+ */
+export function pricesTold(read) {
+  if (read && !read.due) return null;
+  return {
+    repo: "bitbaum/ai-kit",
+    tell: "prices",
+    id: "prices",
+    label: "bitbaum/ai-kit",
+    url: "https://github.com/bitbaum/ai-kit",
+    days: read?.days ?? null,
+    why: read
+      ? `${read.due} page${read.due === 1 ? "" : "s"} of plans and prices ${read.due === 1 ? "was" : "were"} last read more than ${read.limit} days ago, the oldest ${read.days ?? "an unknown number of"} days ago. Somebody reads them again and corrects ai-kit (src/market.ts, src/prices.ts); the "prices" job of the run names the pages.`
+      : 'this run could not look at the plans and prices ai-kit shows: its "prices" job did not finish.',
   };
 }
 
@@ -383,17 +514,24 @@ export function armNotNeeded(message) {
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-function writeIssue(told, { dryRun, fleet, runUrl, vendoredKnown }) {
-  const env = { ...process.env, GH_TOKEN: process.env.ISSUE_TOKEN || process.env.GH_TOKEN || "" };
-  const run = (args) => execFileSync("gh", args, { encoding: "utf8", timeout: 60_000, env, stdio: ["ignore", "pipe", "pipe"] });
-  const open = JSON.parse(run(["issue", "list", "--repo", fleet, "--state", "open", "--search", `in:title "${ISSUE_TITLE}"`, "--json", "number,title,body"]))
-    .find((issue) => issue.title === ISSUE_TITLE) ?? null;
-  const plan = issuePlan(told, open, runUrl, { vendoredKnown });
-  if (dryRun || plan.op === "none") return plan.op;
-  if (plan.op === "open") run(["issue", "create", "--repo", fleet, "--title", ISSUE_TITLE, "--body", plan.body]);
-  if (plan.op === "update") run(["issue", "edit", String(open.number), "--repo", fleet, "--body", plan.body]);
-  if (plan.op === "close") run(["issue", "close", String(open.number), "--repo", fleet, "--comment", "Nothing is stuck any more."]);
-  return plan.op;
+/**
+ * The issue, and the owner's phone: owner-alert.mjs does both, and holds the
+ * rules (one issue, one button, quiet at night, recorded as told only once
+ * the message went). A dry run reads nothing, writes nothing, tells nobody.
+ *
+ * Returns what alertOwner returns: { issue, url, message, told, why }.
+ */
+export async function tellOwner(told, { repo, author, runUrl = "", vendoredKnown = true, undecided = [], policy = {}, dryRun = false, env = process.env, fetch = globalThis.fetch, now = new Date() }) {
+  if (dryRun) return { issue: "not written in a dry run", message: false, told: true };
+  const open = await findAlert({ repo, title: ISSUE_TITLE, author, env, fetch });
+  const plan = issuePlan(told, open?.body ?? undefined, { runUrl, vendoredKnown, undecided, policy, now: now.getTime() });
+  return alertOwner({
+    repo, title: ISSUE_TITLE, author, ...plan,
+    // Once for each: one fewer thing stuck is not a message.
+    news: "added",
+    cleared: "Nothing is stuck any more.",
+    env, fetch, now,
+  });
 }
 
 async function main() {
@@ -405,6 +543,7 @@ async function main() {
   const only = arg("repo", null);
   const waitMinutes = Number(arg("wait-minutes", "20"));
   const list = (file) => (file && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null);
+  const pricesFile = arg("prices", null);
   const matrix = list(arg("plan", null));
   const planned = matrix ? matrix.map((entry) => shortName(entry.repo ?? entry)) : null;
   const waiting = list(arg("waiting", null)) ?? [];
@@ -438,7 +577,10 @@ async function main() {
         found = readRepo(full);
       } catch (error) {
         failed++;
-        last.set(full, { line: `- ${full}: could not be read (${refusal(error, full, "read")})` });
+        last.set(full, {
+          line: `- ${full}: could not be read (${refusal(error, full, "read")})`,
+          undecided: { repo: full, why: "this run could not read the repository: it stands here as the last run left it" },
+        });
         continue;
       }
       // Never a private name in a public log, and nothing in an archive.
@@ -474,7 +616,10 @@ async function main() {
         }
         last.set(`${full}#${pr.number}`, {
           line: `- ${full}#${pr.number}: ${outcome} — ${why}`,
-          told: tell ? { repo: full, number: pr.number, tell, why } : null,
+          told: tell ? { repo: full, number: pr.number, tell, why, since: pr.createdAt } : null,
+          // Still open, and nothing to say of it yet: its checks are running.
+          undecided: tell || /^(merged|closed)/.test(outcome) ? null
+            : { repo: full, number: pr.number, since: pr.createdAt, why: "its checks had not finished when this run ended: it stands here as the last run left it" },
         });
         const unjudged = pr.mergeable === "UNKNOWN" || pr.mergeStateStatus === "UNKNOWN";
         if (poll && (unjudged || (phase === "after" && !dryRun))) next.push(full);
@@ -486,9 +631,11 @@ async function main() {
     sleep(pause);
   }
 
-  for (const { line, told: one } of last.values()) {
+  const undecided = [];
+  for (const { line, told: one, undecided: open } of last.values()) {
     say(line);
     if (one) told.push(one);
+    if (open) undecided.push(open);
   }
   if (!last.size) say("- no open floor pull request");
   if (phase === "after" && !only) {
@@ -497,12 +644,30 @@ async function main() {
       say(`- ${one.id}: not touched — ${one.why}`);
       told.push(one);
     }
+    // Asked for, and nothing written: the job that looks did not get to an answer.
+    const prices = pricesFile ? pricesTold(list(pricesFile)) : null;
+    if (prices) {
+      say(`- AI plans and prices: ${prices.why}`);
+      told.push(prices);
+    }
   }
 
   let issue = "not written in this phase";
   if (phase === "after" && !only) {
     try {
-      issue = writeIssue(told, { dryRun, fleet: process.env.GITHUB_REPOSITORY || `${owner}/fleet`, runUrl, vendoredKnown: vendored !== null });
+      const did = await tellOwner(told, {
+        repo: process.env.GITHUB_REPOSITORY || `${owner}/fleet`,
+        // The issue is this run's own token's; by hand it is whoever runs this.
+        author: process.env.ISSUE_TOKEN ? "github-actions[bot]" : login,
+        env: { ...process.env, GH_TOKEN: process.env.ISSUE_TOKEN || process.env.GH_TOKEN || "" },
+        runUrl, vendoredKnown: vendored !== null, undecided, dryRun,
+        policy: JSON.parse(readFileSync(new URL("../../registers/package-rollouts.json", import.meta.url), "utf8")),
+      });
+      issue = did.issue;
+      // A message that was due and did not go is this workflow's own failure:
+      // the run is red, and the next one sends it again.
+      if (did.message) issue += did.told ? ", and the owner was told what is new" : `, and ${did.why}`;
+      if (!did.told) failed++;
     } catch (error) {
       failed++;
       issue = `could not be written: ${refusal(error, "the fleet repository", "write the issue")}`;

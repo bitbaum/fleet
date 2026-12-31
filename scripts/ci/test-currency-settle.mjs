@@ -4,7 +4,9 @@
  * Run: node scripts/ci/test-currency-settle.mjs
  *
  * No network and no token: what to do with a pull request is decided from
- * what was read, and that decision is what is proved here.
+ * what was read, and that decision is what is proved here. Telling the owner
+ * is proved against a stand-in for GitHub's issues and for Telegram: no test
+ * sends a message.
  *
  * The fixtures are the eight floor pull requests that were open on
  * 2026-12-28, as GitHub reported them that afternoon. Four were green and
@@ -21,13 +23,21 @@ import {
   checksVerdict,
   decide,
   fromGraphQL,
+  ISSUE_TITLE,
   issuePlan,
+  lastStuck,
   mergeMethod,
   ownership,
+  phoneLine,
+  phoneMessage,
+  pricesTold,
   refusal,
+  tellOwner,
+  trialPackages,
   vendoredTold,
 } from "./currency-settle.mjs";
 import { BUMP_SUBJECT } from "./currency-branch-policy.mjs";
+import { alertBody, recordedSet } from "./owner-alert.mjs";
 
 let failures = 0;
 function check(name, cond, detail = "") {
@@ -230,44 +240,221 @@ check("and nothing where the repository allows nothing", mergeMethod(repo({ squa
   check("a repository that is not there reads as nothing", fromGraphQL({ data: { repository: null } }) === null);
 }
 
-// ── telling ──────────────────────────────────────────────────────────────────
+// ── telling: the issue ───────────────────────────────────────────────────────
+// The register as it stood on 2026-12-31, as far as it matters here: Substrata
+// tries seven packages first, Kivvi two, Evig none.
+const POLICY = { packages: {
+  "@bitbaum/chartkit": { canary: "bitbaum/substrata" }, "@bitbaum/geo-kit": { canary: "bitbaum/substrata" },
+  "@bitbaum/listkit": { canary: "bitbaum/substrata" }, "@bitbaum/searchkit": { canary: "bitbaum/substrata" },
+  "@bitbaum/whenkit": { canary: "bitbaum/substrata" }, threadkit: { canary: "bitbaum/substrata" },
+  "@bitbaum/threadkit": { canary: "bitbaum/substrata" },
+  "@bitbaum/ai-kit": { canary: "bitbaum/kivvi" },
+  "@bitbaum/chatkit": { canary: "bitbaum/kivvi", additionalCanaries: [{ canary: "bitbaum/causius" }] },
+  "@bitbaum/speechkit": { canary: "bitbaum/heidi" },
+} };
+const at = (iso) => Date.parse(iso);
+/** The issue as a run leaves it: what issuePlan decided, written the way owner-alert.mjs writes it. */
+const written = (plan, heard = plan.worth) => alertBody(plan.text, heard, true, plan.state);
 {
   const red = { repo: "bitbaum/bitbaum", number: 327, tell: "red", why: "red: preview-check (failure)" };
   const held = { repo: "bitbaum/kivvi", number: 9, tell: "person", why: "is a draft: somebody holds it" };
-  const first = issuePlan([red], null, "https://example.invalid/run/1");
-  check("something stuck and no issue → one is opened", first.op === "open");
-  check("it names the pull request and the check", first.body.includes("bitbaum/bitbaum#327") && first.body.includes("preview-check"));
-  check("it links the pull request", first.body.includes("https://github.com/bitbaum/bitbaum/pull/327"));
-  check("it records what was told, as owner-alert.mjs reads it", /<!-- red: bitbaum\/bitbaum#327:red -->/.test(first.body));
-  check("the same list tomorrow is not written again", issuePlan([red], { body: first.body }).op === "none");
-  check("a changed list rewrites the issue", issuePlan([red, held], { body: first.body }).op === "update");
-  check("the order found does not make it news", issuePlan([held, red], { body: issuePlan([red, held], null).body }).op === "none");
-  check("nothing stuck any more → the issue is closed", issuePlan([], { body: first.body }).op === "close");
-  check("nothing stuck and no issue → nothing", issuePlan([], null).op === "none");
-  check("each kind has its own heading", issuePlan([red, held], null).body.includes("A check failed") && issuePlan([red, held], null).body.includes("Held by a person"));
+  const first = issuePlan([red], undefined, { runUrl: "https://example.invalid/run/1" });
+  check("it names the pull request and the check", first.text.includes("bitbaum/bitbaum#327") && first.text.includes("preview-check"));
+  check("it links the pull request", first.text.includes("https://github.com/bitbaum/bitbaum/pull/327"));
+  check("it links the run, and ends there: the record under it is owner-alert.mjs's", first.text.endsWith("Written by https://example.invalid/run/1. It closes itself when the list is empty."));
+  check("each stuck thing is one id", first.ids.join() === "bitbaum/bitbaum#327");
+  check("each kind has its own heading", issuePlan([red, held]).text.includes("A check failed") && issuePlan([red, held]).text.includes("Held by a person"));
+  check("nothing stuck → no id, and owner-alert.mjs closes the issue", issuePlan([], written(first)).ids.length === 0);
+  check("what is stuck is kept for the next run", JSON.stringify(first.state) === '{"stuck":{"bitbaum/bitbaum#327":"red"}}' && lastStuck(written(first)).get("bitbaum/bitbaum#327") === "red");
+  // The two-runs rule.
+  check("stuck for the first time is not worth a message", first.worth.length === 0);
+  const second = issuePlan([red, held], written(first));
+  check("still stuck at the end of the next run is; what is new that run is not yet", second.worth.join() === "bitbaum/bitbaum#327" && second.ids.length === 2);
+  check("red yesterday and in conflict today is the same thing stuck", issuePlan([{ ...red, tell: "conflict" }], written(first)).worth.length === 1);
+  check("gone for a run and back is new again", issuePlan([red], written(issuePlan([held], written(first)))).worth.length === 0);
 }
 // A package carried as a file, behind npm: no pull request, the same issue.
 {
   const file = vendoredTold({ repo: "aoz-begleitung", path: "package.json", name: "@bitbaum/sitekit", from: "file:vendor/bitbaum-sitekit-0.16.0.tgz", version: "0.16.0", latest: "0.16.1" });
   check("a carried file is named by repository, package and version", file.id === "bitbaum/aoz-begleitung:@bitbaum/sitekit@0.16.0" && file.tell === "vendored");
   check("it says both versions and that nothing was touched", file.why.includes("0.16.0") && file.why.includes("0.16.1") && /does not replace files/.test(file.why));
-  const plan = issuePlan([file], null);
-  check("it opens the issue under its own heading", plan.op === "open" && plan.body.includes("Carried as a file, and behind npm"));
-  check("it links the manifest, not a pull request that does not exist", plan.body.includes("https://github.com/bitbaum/aoz-begleitung/blob/HEAD/package.json") && !plan.body.includes("/pull/"));
-  check("its record has no comma inside one entry", /<!-- red: bitbaum\/aoz-begleitung:@bitbaum\/sitekit@0\.16\.0:vendored -->/.test(plan.body));
-  check("the same file tomorrow is not news", issuePlan([file], { body: plan.body }).op === "none");
-  check("a newer file that is behind again is news", issuePlan([vendoredTold({ repo: "aoz-begleitung", path: "package.json", name: "@bitbaum/sitekit", version: "0.16.1", latest: "0.17.0" })], { body: plan.body }).op === "update");
+  const plan = issuePlan([file]);
+  check("it stands under its own heading", plan.ids.length === 1 && plan.text.includes("Carried as a file, and behind npm"));
+  check("it links the manifest, not a pull request that does not exist", plan.text.includes("https://github.com/bitbaum/aoz-begleitung/blob/HEAD/package.json") && !plan.text.includes("/pull/"));
+  check("its id has no comma and no > in it", !/[,>]/.test(plan.ids[0]));
+  check("a newer file that is behind again is a new thing", issuePlan([vendoredTold({ repo: "aoz-begleitung", path: "package.json", name: "@bitbaum/sitekit", version: "0.16.1", latest: "0.17.0" })], written(plan)).worth.length === 0);
   const red = { repo: "bitbaum/bitbaum", number: 327, tell: "red", why: "red: preview-check (failure)" };
-  const both = issuePlan([file, red], null).body;
+  const both = issuePlan([file, red]).text;
   check("a red pull request and a carried file stand in one issue", both.includes("bitbaum/bitbaum#327") && both.includes("@bitbaum/sitekit@0.16.0"));
   // The plan failed: the finish job has no list of files. Not known is not gone.
-  const unknown = issuePlan([], { body: plan.body }, "", { vendoredKnown: false });
-  check("no plan this time: the carried file stays in the issue, which is not closed", unknown.op === "none");
-  const withRed = issuePlan([red], { body: plan.body }, "", { vendoredKnown: false });
-  check("no plan, and a new red one: the issue gains it and keeps the file's line as it stood", withRed.op === "update" && withRed.body.includes("bitbaum/bitbaum#327") && withRed.body.includes("@bitbaum/sitekit 0.16.0 is a file in the repository") && /<!-- red: [^>]*@0\.16\.0:vendored/.test(withRed.body));
-  check("with a plan that lists no file, the file is gone and the issue closes", issuePlan([], { body: plan.body }).op === "close");
-  check("no plan and nothing carried before: nothing is invented", issuePlan([], null, "", { vendoredKnown: false }).op === "none");
+  const unknown = issuePlan([], written(plan), { vendoredKnown: false });
+  check("no plan this time: the carried file stays in the issue, which is not closed", unknown.ids.join() === file.id && unknown.text.includes("@bitbaum/sitekit 0.16.0 is a file in the repository") && unknown.state.stuck[file.id] === "vendored");
+  check("and it is no news: a file nobody looked at is not told", unknown.worth.length === 0);
+  check("one the owner already heard of stays heard", issuePlan([], written(plan, [file.id]), { vendoredKnown: false }).worth.join() === file.id);
+  const withRed = issuePlan([red], written(plan), { vendoredKnown: false });
+  check("no plan, and a new red one: the issue gains it and keeps the file's line as it stood", withRed.ids.length === 2 && withRed.text.includes("bitbaum/bitbaum#327") && withRed.text.includes("@bitbaum/sitekit 0.16.0 is a file in the repository"));
+  check("with a plan that lists no file, the file is gone and the issue closes", issuePlan([], written(plan)).ids.length === 0);
+  check("no plan and nothing carried before: nothing is invented", issuePlan([], undefined, { vendoredKnown: false }).ids.length === 0);
   check("a repository given with its owner is not given it twice", vendoredTold({ repo: "bitbaum/klangy", path: "package.json", name: "@bitbaum/soundkit", version: "0.31.0", latest: "0.33.0" }).repo === "bitbaum/klangy");
+}
+// The AI plans and prices every product shows: one more line, one more id.
+{
+  check("all read in time → nothing", pricesTold({ due: 0, days: 12, limit: 45 }) === null);
+  const due = pricesTold({ due: 3, days: 47, limit: 45 });
+  check("pages that are due are one id, with how many and how old", due.id === "prices" && due.tell === "prices" && due.why.includes("3 pages") && due.why.includes("47 days ago") && due.why.includes("more than 45 days"));
+  check("they stand in the issue under their own heading", issuePlan([due]).text.includes("AI plans and prices nobody read again"));
+  const blind = pricesTold(null);
+  check("a look that gave no answer is named, not taken for fresh", blind.id === "prices" && /could not look/.test(blind.why));
+  check("the phone reads how old the list is", phoneLine(due, POLICY) === "The list of AI model prices was last read 47 days ago. Every product shows it.");
+  check("or that it could not be checked", phoneLine(blind, POLICY) === "The list of AI model prices could not be checked. Every product shows it.");
+  check("the same two-runs rule holds for it", issuePlan([due]).worth.length === 0 && issuePlan([due], written(issuePlan([due]))).worth.join() === "prices");
+}
+
+// ── telling: what the phone shows ────────────────────────────────────────────
+{
+  const substrata = { repo: "bitbaum/substrata", number: 450, tell: "red", why: "red: verify (failure)", since: "2026-12-29T08:55:42Z" };
+  const evig = { repo: "bitbaum/evig", number: 760, tell: "conflict", why: "conflicts with main", since: "2026-12-28T09:00:00Z" };
+  check("how many packages wait on a trial product is counted from the register", trialPackages("bitbaum/substrata", POLICY).length === 7 && trialPackages("bitbaum/causius", POLICY).length === 1 && trialPackages("bitbaum/evig", POLICY).length === 0);
+  check("a trial product: who, how long, why, and what waits on it",
+    phoneLine(substrata, POLICY, at("2026-12-31T09:35:00Z")) === "Substrata cannot take package updates for 2 days: a check fails. 7 shared packages wait on it for every product.",
+    phoneLine(substrata, POLICY, at("2026-12-31T09:35:00Z")));
+  check("another product holds up nobody else, and the line says so",
+    phoneLine(evig, POLICY, at("2026-12-31T09:35:00Z")) === "Evig cannot take package updates for 3 days: it conflicts with other changes. Only Evig falls behind.");
+  check("one day is one day, and the same day is today", / for 1 day: /.test(phoneLine(substrata, POLICY, at("2026-12-30T09:35:00Z"))) && / since today: /.test(phoneLine(substrata, POLICY, at("2026-12-29T09:35:00Z"))));
+  check("one package waiting is one package", phoneLine({ ...substrata, repo: "bitbaum/causius" }, POLICY, at("2026-12-31T09:35:00Z")).endsWith("1 shared package waits on it for every product."));
+  for (const kind of ["red", "blocked", "conflict", "no-checks", "person", "refused"])
+    check(`"${kind}" has its few plain words`, !/undefined|it is stuck/.test(phoneLine({ ...substrata, tell: kind }, POLICY)));
+  check("no pull request number, no label and no link reach the phone", !/#|\d{3}|https?:|bitbaum\//.test(phoneLine(substrata, POLICY, at("2026-12-31T09:35:00Z"))));
+  const file = vendoredTold({ repo: "heidi", path: "package.json", name: "@bitbaum/adminkit", version: "0.11.0", latest: "0.12.0" });
+  check("a carried file in plain words", phoneLine(file, POLICY) === "Heidi keeps its own copy of adminkit and does not get the newer version. Only Heidi falls behind.");
+  check("carried by the product that tries it first: everybody waits", phoneLine(vendoredTold({ repo: "heidi", path: "package.json", name: "@bitbaum/speechkit", version: "0.1.0", latest: "0.2.0" }), POLICY).endsWith("Every other product waits for it too."));
+  const two = phoneMessage([evig, substrata], POLICY, at("2026-12-31T09:35:00Z")).split("\n");
+  check("several: one line each, what holds up the most first", two.length === 2 && two[0].startsWith("Substrata") && two[1].startsWith("Evig"));
+  const many = phoneMessage(["a", "b", "c", "d", "e", "f", "g"].map((name, i) => ({ ...evig, repo: `bitbaum/${name}`, number: i + 1 })), POLICY).split("\n");
+  check("more than five: five lines and a count", many.length === 6 && many[5] === "and 2 more");
+}
+
+// ── telling: the issue and the phone together, against stand-ins ─────────────
+// GitHub's issues and Telegram as far as owner-alert.mjs uses them.
+function world(issues = []) {
+  const w = { issues: [...issues], sent: [], calls: 0, telegram: 200 };
+  w.fetch = async (url, init = {}) => {
+    w.calls++;
+    const method = init.method ?? "GET";
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    const answer = (value, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => value });
+    if (url.startsWith("https://api.telegram.org/")) {
+      if (w.telegram === 200) w.sent.push(body);
+      return answer({}, w.telegram === 200);
+    }
+    const path = url.replace("https://api.github.com/repos/bitbaum/fleet", "");
+    if (method === "GET" && path.startsWith("/issues?")) return answer(w.issues.filter((i) => i.state === "open"));
+    if (method === "POST" && path === "/issues") {
+      const made = { number: 700 + w.issues.length, state: "open", title: body.title, body: body.body, user: { login: "github-actions[bot]" } };
+      made.html_url = `https://github.com/bitbaum/fleet/issues/${made.number}`;
+      w.issues.push(made);
+      return answer(made);
+    }
+    const issue = w.issues.find((i) => path === `/issues/${i.number}`);
+    if (method === "PATCH" && issue) return answer(Object.assign(issue, body));
+    return answer({}, false);
+  };
+  return w;
+}
+const KEYS = { GH_TOKEN: "gh", TG_TOKEN: "stand-in", TG_CHAT: "42" };
+const runAt = (w, told, iso, more = {}) => tellOwner(told, {
+  repo: "bitbaum/fleet", author: "github-actions[bot]", policy: POLICY, runUrl: "https://example.invalid/run",
+  env: KEYS, fetch: w.fetch, now: new Date(iso), ...more,
+});
+{
+  // Substrata's update, as it was: opened red by the run of 29 December, red
+  // again at the end of the runs of 30 and 31 December, and nobody was told.
+  const substrata = { repo: "bitbaum/substrata", number: 450, tell: "red", why: "red: verify (failure)", since: "2026-12-29T08:55:42Z" };
+  // And what was on the list on 31 December and gone an hour later.
+  const passing = { repo: "bitbaum/evig", number: 760, tell: "refused", why: "GitHub refused to merge in bitbaum/evig: merge already in progress", since: "2026-12-31T17:40:00Z" };
+  const w = world();
+  const first = await runAt(w, [substrata], "2026-12-29T09:35:19Z");
+  check("29 December: the issue is opened and lists it, and the phone is silent", first.issue === "open" && first.message === false && w.sent.length === 0 && w.issues[0].title === ISSUE_TITLE && w.issues[0].body.includes("bitbaum/substrata#450"));
+  const second = await runAt(w, [substrata], "2026-12-30T09:35:12Z");
+  check("30 December: still red at the end of the next run → one message", second.message === true && second.told === true && w.sent.length === 1);
+  check("in words the owner reads in five seconds",
+    w.sent[0]?.text === "Substrata cannot take package updates for 1 day: a check fails. 7 shared packages wait on it for every product.", w.sent[0]?.text);
+  check("with one button, and it opens the issue", JSON.stringify(w.sent[0]?.reply_markup.inline_keyboard) === JSON.stringify([[{ text: "See what is wrong", url: "https://github.com/bitbaum/fleet/issues/700" }]]));
+  await runAt(w, [substrata], "2026-12-31T09:35:00Z");
+  check("31 December: the same thing stuck is not said twice", w.sent.length === 1);
+  await runAt(w, [substrata, passing], "2026-12-31T18:10:00Z");
+  check("something on the list for one run is in the issue and not on the phone", w.sent.length === 1 && w.issues[0].body.includes("bitbaum/evig#760"));
+  await runAt(w, [substrata], "2026-12-31T19:10:00Z");
+  check("and its going away is not a message either", w.sent.length === 1 && !w.issues[0].body.includes("bitbaum/evig#760"));
+  // Every run pushes a stuck update again, and a short run ends before its checks do.
+  const running = { repo: "bitbaum/substrata", number: 450, since: substrata.since, why: "its checks had not finished when this run ended: it stands here as the last run left it" };
+  await runAt(w, [], "2026-12-31T20:10:00Z", { undecided: [running] });
+  check("not judged this run: it stands in the issue as it stood, and the issue stays open", w.issues[0].state === "open" && /\*\*A check failed\*\*\n\n- \[bitbaum\/substrata#450\]\([^)]*\): its checks had not finished/.test(w.issues[0].body) && w.sent.length === 1);
+  await runAt(w, [substrata], "2026-12-31T21:10:00Z");
+  check("and red again after that is not said a second time", w.sent.length === 1);
+  const loki = { repo: "bitbaum/loki", number: 2051, tell: "red", why: "red: check (failure)", since: "2026-12-30T09:00:00Z" };
+  await runAt(w, [substrata, loki], "2027-01-01T09:35:00Z");
+  await runAt(w, [substrata, loki], "2027-01-02T09:35:00Z");
+  check("a second thing stuck for two runs is one message about that one only", w.sent.length === 2 && w.sent[1].text === "Loki cannot take package updates for 3 days: a check fails. Only Loki falls behind.", w.sent[1]?.text);
+  await runAt(w, [loki], "2027-01-03T09:35:00Z");
+  check("one fewer stuck is not a message", w.sent.length === 2 && recordedSet(w.issues[0].body).join() === "bitbaum/loki#2051");
+  const last = await runAt(w, [], "2027-01-04T09:35:00Z");
+  check("nothing stuck any more closes the issue, without a message", last.issue === "close" && w.issues[0].state === "closed" && w.issues[0].body === "Nothing is stuck any more." && w.sent.length === 2);
+}
+{
+  // Not known is not gone, and it is not news either.
+  const red = { repo: "bitbaum/kivvi", number: 9, tell: "red", why: "red: verify (failure)", since: "2026-12-29T09:00:00Z" };
+  const running = { repo: "bitbaum/kivvi", number: 9, since: red.since, why: "its checks had not finished when this run ended" };
+  const one = issuePlan([red]);
+  const two = issuePlan([], written(one), { undecided: [running] });
+  check("red, then checks still running: listed as it stood, no message", two.ids.join() === "bitbaum/kivvi#9" && two.state.stuck["bitbaum/kivvi#9"] === "red" && two.worth.length === 0);
+  check("then red again: stuck at the end of two runs, with nothing in between that cleared it", issuePlan([red], written(two)).worth.join() === "bitbaum/kivvi#9");
+  check("then merged instead: gone, and the owner never heard of it", issuePlan([], written(two)).ids.length === 0);
+  check("a pull request that was not stuck before is not listed for running checks", issuePlan([], undefined, { undecided: [running] }).ids.length === 0 && issuePlan([], written(issuePlan([{ ...red, repo: "bitbaum/evig" }])), { undecided: [running] }).ids.length === 0);
+  const unread = issuePlan([], written(one), { undecided: [{ repo: "bitbaum/kivvi", why: "this run could not read the repository" }] });
+  check("a repository that could not be read: its pull request stands as it stood", unread.ids.join() === "bitbaum/kivvi#9" && unread.text.includes("could not read the repository") && unread.worth.length === 0);
+  check("judged this run wins over standing", issuePlan([{ ...red, tell: "conflict" }], written(one), { undecided: [running] }).state.stuck["bitbaum/kivvi#9"] === "conflict");
+  check("a carried file is never taken for a pull request", issuePlan([], written(issuePlan([vendoredTold({ repo: "kivvi", path: "package.json", name: "@bitbaum/sitekit", version: "0.16.0", latest: "0.16.1" })])), { undecided: [{ repo: "bitbaum/kivvi", why: "x" }] }).ids.length === 0);
+}
+{
+  // The issue as the workflow left it on 31 December, before the hand-over:
+  // no state, and a record line of everything listed.
+  const before = () => ({
+    number: 648, state: "open", title: ISSUE_TITLE, user: { login: "github-actions[bot]" }, html_url: "https://github.com/bitbaum/fleet/issues/648",
+    body: "Package updates this workflow cannot finish, or may not make. Each stays behind on the shared packages until somebody acts.\n\n**A check failed**\n\n- [bitbaum/loki#2051](https://github.com/bitbaum/loki/pull/2051): red: check (failure)\n- [bitbaum/substrata#450](https://github.com/bitbaum/substrata/pull/450): red: verify (failure)\n\n**Carried as a file, and behind npm**\n\n- [bitbaum/heidi:@bitbaum/adminkit@0.11.0](https://github.com/bitbaum/heidi/blob/HEAD/package.json): @bitbaum/adminkit 0.11.0 is a file in the repository (package.json); npm has 0.12.0.\n\nWritten by https://example.invalid/run/0. It closes itself when the list is empty.\n\n<!-- red: bitbaum/heidi:@bitbaum/adminkit@0.11.0:vendored,bitbaum/loki#2051:red,bitbaum/substrata#450:red -->",
+  });
+  check("the issue as it stood is read: what was stuck, and of which kind", JSON.stringify([...lastStuck(before().body)]) === JSON.stringify([["bitbaum/heidi:@bitbaum/adminkit@0.11.0", "vendored"], ["bitbaum/loki#2051", "red"], ["bitbaum/substrata#450", "red"]]));
+  const w = world([before()]);
+  const substrata = { repo: "bitbaum/substrata", number: 450, tell: "red", why: "red: verify (failure)", since: "2026-12-29T08:55:42Z" };
+  const did = await runAt(w, [substrata], "2026-12-31T20:00:00Z");
+  check("the first run after: the same issue carries on, and the owner hears what nobody told them", did.issue === "update" && w.issues.length === 1 && w.sent.length === 1 && w.sent[0].text.startsWith("Substrata cannot take package updates for 2 days"));
+  await runAt(w, [substrata], "2027-01-01T09:35:00Z");
+  check("and hears it once", w.sent.length === 1);
+  // No plan in that first run: the file's line stands as it stood.
+  const kept = world([before()]);
+  await runAt(kept, [substrata], "2026-12-31T20:00:00Z", { vendoredKnown: false });
+  check("the first run after, without a plan: the carried file's line stands", kept.issues[0].body.includes("@bitbaum/adminkit 0.11.0 is a file in the repository") && lastStuck(kept.issues[0].body).get("bitbaum/heidi:@bitbaum/adminkit@0.11.0") === "vendored");
+}
+{
+  const substrata = { repo: "bitbaum/substrata", number: 450, tell: "red", why: "red: verify (failure)", since: "2026-12-29T08:55:42Z" };
+  // Without the secrets: the issue is written, and the caller hears that nobody was told.
+  const w = world();
+  await runAt(w, [substrata], "2026-12-29T09:35:19Z", { env: { GH_TOKEN: "gh" } });
+  const did = await runAt(w, [substrata], "2026-12-30T09:35:12Z", { env: { GH_TOKEN: "gh" } });
+  check("without the Telegram secrets the issue is still written", w.issues[0].body.includes("bitbaum/substrata#450") && w.sent.length === 0);
+  check("and the run is told that nobody was, in those words", did.told === false && did.why === "nobody was told: the Telegram secrets are missing");
+  const again = await runAt(w, [substrata], "2026-12-31T09:35:00Z");
+  check("the next run with the secrets sends what did not go", again.told === true && w.sent.length === 1);
+  // A dry run.
+  const dry = world();
+  await runAt(dry, [substrata], "2026-12-29T09:35:19Z");
+  const calls = dry.calls;
+  const would = await runAt(dry, [substrata], "2026-12-30T09:35:12Z", { dryRun: true });
+  check("a dry run reads nothing, writes nothing and tells nobody", dry.calls === calls && dry.sent.length === 0 && would.message === false);
+  // An issue somebody else opened under the same title is not ours to read.
+  const forged = world([{ number: 7, state: "open", title: ISSUE_TITLE, user: { login: "somebody" }, html_url: "https://github.com/bitbaum/fleet/issues/7", body: alertBody("", ["bitbaum/substrata#450"], true, { stuck: { "bitbaum/substrata#450": "red" } }) }]);
+  const fresh = await runAt(forged, [substrata], "2026-12-30T09:35:12Z");
+  check("a stranger's issue under the same title neither silences nor triggers anything", fresh.issue === "open" && forged.sent.length === 0 && forged.issues.length === 2);
 }
 
 check("a refusal for want of a right names the right", /FLEET_PAT needs Contents: write/.test(refusal({ stderr: "gh: Resource not accessible by personal access token (HTTP 403)" }, "bitbaum/nerd", "merge")));

@@ -348,6 +348,14 @@ jobs:
       - name: The currency reconciler merges its own green pull requests, and no others
         run: node scripts/ci/test-currency-settle.mjs
 
+      # What it cannot finish it tells the owner (the same test, against
+      # stand-ins for GitHub's issues and for Telegram), and so does the age of
+      # the AI plans and prices every product shows. That one's test ran only
+      # inside the nightly job it guards, so a change to it reached main
+      # untested.
+      - name: The age of the AI plans and prices is counted rightly
+        run: node --test scripts/ci/ai-offers-age.test.mjs
+
       # bitbaum commits a bundle built from chatkit, so a floor raise alone was
       # red there on every release and waited for a person. A repository now
       # declares what to rebuild, and the update job runs it before pushing.
