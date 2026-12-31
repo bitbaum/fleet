@@ -140,6 +140,13 @@ for path in src/lib/domain/methods/ballot-updates.ts lib/auto-updates.ts src/com
   if matches date-utils "$path"; then no "date-utils ignores $path"; else ok "date-utils ignores $path"; fi
 done
 
+for path in src/components/ProductTour.tsx app/walkthrough.tsx src/x/guided-tour.jsx src/components/CoachMarks.tsx; do
+  if matches walkthrough "$path"; then ok "walkthrough counts $path"; else no "walkthrough counts $path"; fi
+done
+for path in src/components/Tournament.tsx app/tours/page.tsx src/lib/tour.ts src/components/TourCard.tsx; do
+  if matches walkthrough "$path"; then no "walkthrough ignores $path"; else ok "walkthrough ignores $path"; fi
+done
+
 # Build output and the packages themselves are not copies.
 EXCLUDE=$(grep "^EXCLUDE_PATHS=" "$HERE/shared-inventory.sh" | cut -d"'" -f2)
 for path in dist/composer.js dist/react/Composer.js apps/web/dist/x.js node_modules/a/logger.ts; do

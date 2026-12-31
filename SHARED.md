@@ -592,6 +592,28 @@ day it counted the name alone (6 in 5 repos on 2026-09-25), a count no product
 could leave by moving to chatkit. It cannot see chats whose input is
 inline in a page (most of the last row) — this section is the guard for those.
 
+## Walkthroughs — one film, every product
+
+The owner, 2026-12-31: "whenever we have walkthroughs, we should use a
+package", so that nobody builds one again. It is `@bitbaum/sitekit/guide`:
+a film over the product's real screens. The page moves to the part a sentence
+is about, that part stays bright, the words stand below and are spoken, and
+whoever touches the page has it at once. No pictures, no video, nothing that
+goes stale while the product changes.
+
+| The package owns | The product brings |
+| --- | --- |
+| the film, the camera, the light, the voice, pausing, stepping, "seen before" (`remember`) | the texts, one file per language, following the person's WORK and not the menu |
+| the words around it in English, German and Russian (`GUIDE_WORDS`) | `data-guide="name"` on the parts it points at |
+| `guideProblems()`: a sentence without its part, a part without a sentence, a recording that says something else | a test that calls it, and a browser check that walks the film at 390px |
+| `sitekit-guide-voice`: records each step with an open voice, free | the voice's credit in the imprint |
+
+Two to copy from: AOZ's demo (`src/lib/simulation/guides.ts`, one film per
+role, changing sides) and Heidi's back office (`lib/config/manage-guide`, three
+languages, recorded on GitHub by its "Audio" workflow, walked by
+`scripts/audit/manage.mjs`). A missing word, language or behaviour goes into
+the package. `shared-inventory.sh` counts any other walkthrough as a copy.
+
 ## The experience standard — what a person gets from every product
 
 **Owner, 2026-11-06:** a non-technical person who says "make me a website"
