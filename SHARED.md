@@ -860,7 +860,7 @@ lost, how the product helps. The product marks its parts (`data-guide`), names a
 close-up for each sentence (`shots`) and passes its router. The same text makes
 the website's page of the role (`GuideSteps`) and the recorded voice
 (`sitekit-guide-voice`); `guideProblems` in the product's test keeps them true.
-First user: aoz-begleitung.
+Offered, never forced. First user: aoz-begleitung.
 
 **The same parts, not the same look.** The structure above is shared; the
 product's own are its tokens (`app/globals.css`: colours, type, radii), its mark,
