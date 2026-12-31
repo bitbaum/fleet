@@ -185,6 +185,14 @@ if [ "$FULL" = 1 ]; then
   else
     bad "verify failed:"; tail -60 "$WORK/verify.log" | sed 's/^/      /'
   fi
+  if [ -n "${LANGKIT_RENDERED_SOURCE:-}" ] && [ -f "$APP/.next/BUILD_ID" ]; then
+    if (cd "$APP" && pnpm exec playwright install --with-deps chromium && bash scripts/check-rendered-language.sh) >"$WORK/language.log" 2>&1; then
+      ok "the homepage renders in each configured language"
+    else
+      bad "the rendered language audit failed:"
+      tail -40 "$WORK/language.log" | sed 's/^/      /'
+    fi
+  fi
   # drizzle/ must be exactly what lib/db/schema.ts generates: a schema edit
   # without its migration would deploy code against tables that do not exist.
   # This also runs drizzle-kit itself, so its toolchain is proven to work.

@@ -14,7 +14,7 @@ import {
   isSharedPackage,
   lockedDependencies,
   lockedNpmDependencies,
-} from "./package-rollout-gate.mjs";
+} from "./locked-dependencies.mjs";
 
 import {
   isImmutableArtifact,
@@ -37,6 +37,12 @@ const isProjectPath = (path) =>
   !/[\n\r\\]/.test(path) &&
   (path === "." ||
     path.split("/").every((part) => part && part !== "." && part !== ".."));
+// A packed package inside this repository (a version npm does not have yet):
+// the lockfile holds its checksum. A local folder has none and stays refused.
+const isCarriedFile = (spec) =>
+  typeof spec === "string" &&
+  /^file:.+\.tgz$/.test(spec) &&
+  isProjectPath(spec.slice(5));
 /** Only public first-party package metadata; no environment, paths, or product data. */
 export function createReleaseReceipt({
   repo,
@@ -82,8 +88,11 @@ export function createReleaseReceipt({
       throw new Error(
         `${path}: project manifest is required for release receipt`,
       );
+    // The gate skips local installs, and receiptMatches compares the two maps
+    // exactly, so a carried file is left out here too.
     const importerDependencies = Object.entries(dependencies(current)).filter(
-      ([name, spec]) => isShared(dependencyIdentity(name, spec)),
+      ([name, spec]) =>
+        !isCarriedFile(spec) && isShared(dependencyIdentity(name, spec)),
     );
     for (const [depName, spec] of importerDependencies)
       wanted.push({ depName, spec, importer: path });

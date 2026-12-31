@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { manifestPaths } from './shared-registry-audit.mjs';
-import { lockedDependencies, lockedNpmDependencies } from './package-rollout-gate.mjs';
+import { lockedDependencies, lockedNpmDependencies } from './locked-dependencies.mjs';
 import { withGitHubReadRetry } from './github-api-read.mjs';
 
 export function githubJson(path, { run = execFileSync, wait } = {}) {

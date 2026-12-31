@@ -63,9 +63,9 @@ test("page reading: AccountKit's own labels, in German and English", () => {
   assert.equal(en.EP, false, "no password field and no password button");
 });
 
-test("a product's own GitHub button is not Morulia's", () => {
+test("a product's own GitHub button is not Heteronymous's", () => {
   const ui = { clickables: ["Continue with OrangeCat", "Continue with GitHub"], passwordInputs: 1, links: [] };
-  assert.equal(shownMethods(ui).MOR, true, "without the flag it reads as Morulia");
+  assert.equal(shownMethods(ui).MOR, true, "without the flag it reads as Heteronymous");
   assert.equal(shownMethods(ui, { ownProviders: ["github"] }).MOR, false);
   const both = { ...ui, clickables: [...ui.clickables, "Continue with Google, Apple, GitHub, X or Facebook"] };
   assert.equal(shownMethods(both, { ownProviders: ["github"] }).MOR, true);

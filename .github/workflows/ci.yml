@@ -338,6 +338,22 @@ jobs:
       - name: The currency reconciler bumps what it should, and nothing else
         run: node scripts/ci/test-currency-reconciler.mjs
 
+      # And it finishes what it opens: since the merge sweep went off, a green
+      # floor pull request merged only where something else armed it, and on
+      # 2026-12-28 four sat green with nothing to take them (one for five
+      # days). The fixtures are those eight pull requests as GitHub reported
+      # them. Both sides pinned: each is merged, armed, replaced or told, and a
+      # red, blocked, draft, held or repaired one is never merged — the token
+      # is an owner's, so GitHub would not be the one to refuse.
+      - name: The currency reconciler merges its own green pull requests, and no others
+        run: node scripts/ci/test-currency-settle.mjs
+
+      # bitbaum commits a bundle built from chatkit, so a floor raise alone was
+      # red there on every release and waited for a person. A repository now
+      # declares what to rebuild, and the update job runs it before pushing.
+      - name: A repository's own rebuild runs where it is declared, once
+        run: node scripts/ci/test-after-floor-bump.mjs
+
       # This one guards a fix that ALREADY reverted once: petvity's
       # NEXTAUTH_URL was fixed in Aug and was wrong again in Sep, advertising
       # https://localhost:4013 in public JSON for weeks. So the detector's own
@@ -469,8 +485,8 @@ jobs:
       # The app-template job below installs, verifies and signs people in.
       - name: The app starter holds the fleet's contract
         run: |
-          node --test scripts/ci/package-composition-audit.test.mjs scripts/ci/package-rollout-gate.test.mjs scripts/ci/runs-for-sha.test.mjs scripts/ci/package-rollout-cli.test.mjs scripts/ci/package-canary-audit.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
-          node --test scripts/test/auth-journey.test.mjs scripts/test/auth-browser.test.mjs scripts/test/auth-totp.test.mjs
+          node --test scripts/ci/package-composition-audit.test.mjs scripts/ci/locked-dependencies.test.mjs scripts/ci/runs-for-sha.test.mjs scripts/ci/package-canary-audit.test.mjs scripts/ci/git-package-currency.test.mjs scripts/ci/preferred-package-update.test.mjs scripts/ci/currency-toolchain.test.mjs scripts/ci/canary-currency-plan.test.mjs scripts/ci/currency-managed-mirrors.test.mjs
+          node --test scripts/test/auth-journey.test.mjs scripts/test/auth-provider-selection.test.mjs scripts/test/auth-browser.test.mjs scripts/test/auth-totp.test.mjs
           node --test scripts/ci/release-receipt.test.mjs scripts/ci/verify-live-release-receipt.test.mjs
           bash scripts/templates/test-app-template.sh
 
@@ -512,8 +528,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: templates/app/.nvmrc
+      - name: Check out the shared language audit
+        uses: actions/checkout@v7
+        with:
+          repository: bitbaum/kits
+          ref: 789ad5077a23b1cc27b8136e3d5e6ee651e99637
+          sparse-checkout: packages/langkit/src
+          path: .ci-langkit
+          persist-credentials: false
       - name: Render, install, verify, sign in
         env:
+          LANGKIT_RENDERED_SOURCE: ${{ github.workspace }}/.ci-langkit/packages/langkit/src/rendered.ts
           DATABASE_URL: postgres://app:app@localhost:5432/starter_test
           NEXT_TELEMETRY_DISABLED: "1"
         run: bash scripts/templates/test-app-template.sh --full

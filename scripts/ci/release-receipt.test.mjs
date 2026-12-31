@@ -4,7 +4,7 @@ import { createReleaseReceipt, receiptMatches } from "./release-receipt.mjs";
 import {
   lockedDependencies,
   lockedNpmDependencies,
-} from "./package-rollout-gate.mjs";
+} from "./locked-dependencies.mjs";
 const name = "@bitbaum/chatkit";
 const manifest = {
   dependencies: { chat: "npm:@bitbaum/chatkit@^0.15.2", unrelated: "^1.0.0" },
@@ -507,4 +507,40 @@ test("the receipt attests every rollout package the gate expects, not only @bitb
     installed: { limitkit: { name: "limitkit", version: "0.2.1" } },
   });
   assert.deepEqual(result.artifacts, { limitkit: "0.2.1" });
+});
+
+test("a package file carried in the repository is left out, as the gate leaves it out", () => {
+  const file = "file:vendor/bitbaum-adminkit-0.11.0.tgz";
+  const mixed = {
+    dependencies: { ...manifest.dependencies, "@bitbaum/adminkit": file },
+  };
+  const lock = pnpmLock.replace(
+    "packages:\n",
+    `      '@bitbaum/adminkit':\n        specifier: ${file}\n        version: ${file}(react@19.3.1)\npackages:\n`,
+  );
+  const receipt = createReleaseReceipt({
+    ...input,
+    manifest: mixed,
+    pnpmLock: lock,
+  });
+  const { unrelated: _, ...expected } = lockedDependencies(mixed, lock);
+  assert.deepEqual(receipt.artifacts, expected);
+  assert.equal(
+    receiptMatches(receipt, {
+      repo: input.repo,
+      commit: input.commit,
+      artifacts: expected,
+    }),
+    true,
+  );
+  const outside = "file:../bitbaum-adminkit-0.11.0.tgz";
+  assert.throws(
+    () =>
+      createReleaseReceipt({
+        ...input,
+        manifest: { dependencies: { "@bitbaum/adminkit": outside } },
+        pnpmLock: lock.replaceAll(file, outside),
+      }),
+    /immutable locked artifact/,
+  );
 });

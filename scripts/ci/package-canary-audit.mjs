@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dependencyIdentity } from "./package-rollout-gate.mjs";
+import { dependencyIdentity } from "./locked-dependencies.mjs";
 
 /** A configured canary must actually execute the package it is meant to exercise. */
 export async function auditCanaries(settings, readEvidence) {

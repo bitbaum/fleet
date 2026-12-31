@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { checkAuthIntegration } from "./auth-integration.mjs";
 import { authChromium } from "./auth-browser.mjs";
+import { providerSelection } from "./auth-provider-selection.mjs";
 import { accountPanelReady, exerciseAuthMethod } from "./auth-methods.mjs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -75,13 +76,11 @@ const outbox = createServer(async (request, response) => {
     // AccountKit 0.24+ names exactly those on its button, and hides the
     // button while the list is empty.
     if (issuer === issuers["bitbaum-signin"] && path === "/api/providers") {
-      response
-        .writeHead(200, { "content-type": "application/json" })
-        .end(
-          JSON.stringify({
-            providers: SIGNIN_PROVIDERS.map((label) => ({ label })),
-          }),
-        );
+      response.writeHead(200, { "content-type": "application/json" }).end(
+        JSON.stringify({
+          providers: SIGNIN_PROVIDERS.map((label) => ({ label })),
+        }),
+      );
       return;
     }
     if (path.startsWith("/authorize?")) {
@@ -224,11 +223,17 @@ try {
   //
   // AccountKit 0.43+ has one button for each provider (`signinButtons`): each
   // must be there and start the shared sign-in. Before that, one named all.
+  const selection = providerSelection(
+    SIGNIN_PROVIDERS,
+    process.env.AUTH_TEST_HIDDEN_PROVIDERS,
+  );
   const signinLabels =
     typeof signinButtons === "function"
-      ? SIGNIN_PROVIDERS.map((name) => new RegExp(escape(name)))
+      ? selection.visible.map((name) => new RegExp(escape(name)))
       : typeof signinButtonLabel === "function"
-        ? [new RegExp(SIGNIN_PROVIDERS.map(escape).join(".*"))]
+        ? selection.visible.length
+          ? [new RegExp(selection.visible.map(escape).join(".*"))]
+          : []
         : [labels.withSignin];
   if (scenario === "recovery" && process.env.AUTH_TEST_INTEGRATION_CHECK) {
     browser = await authChromium(consumerRequire).launch({
@@ -292,7 +297,21 @@ try {
             page.getByRole("button", { name: label, exact: true }).isVisible(),
           ),
         );
-        if (shown.every(Boolean)) break;
+        if (shown.every(Boolean)) {
+          for (const name of selection.hidden) {
+            assert.equal(
+              await page
+                .getByRole("button", {
+                  name: new RegExp(escape(name), "i"),
+                  includeHidden: true,
+                })
+                .count(),
+              0,
+              `${path}: excluded ${name} appeared`,
+            );
+          }
+          break;
+        }
         assert.ok(attempt < 10, `${path}: the sign-in buttons never appeared`);
         await new Promise((done) => setTimeout(done, 1_000));
       }

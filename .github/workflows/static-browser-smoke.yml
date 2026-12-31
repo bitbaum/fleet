@@ -3,8 +3,8 @@
 # status or any request to Google Fonts. Screenshots are artifacts.
 #
 # A site with no accounts, database or journeys of its own calls this from its
-# `browser-smoke.yml`, which is the workflow the package rollout gate
-# (scripts/ci/package-rollout-gate.mjs) requires of a consumer:
+# `browser-smoke.yml`. It counts for a package update where the site makes it
+# a required check (the central gate that asked for it was removed 2026-12-28):
 #
 #   name: Browser smoke
 #   on: { pull_request: { branches: [main] }, push: { branches: [main] }, workflow_dispatch: {} }

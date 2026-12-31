@@ -146,6 +146,12 @@ export async function exerciseAuthMethod({
     return;
   }
 
+  // The device comes before the page: since AccountKit 0.47 the account page asks
+  // once, as it opens, whether this device can keep a passkey, and sends people
+  // without one to a phone or a security key. Plugged in later, it was never used.
+  const closeAuthenticator = ["passkeys", "two-factor-passkeys"].includes(scenario)
+    ? await virtualAuthenticator(page)
+    : async () => {};
   await page.goto(base + signIn + "?next=" + encodeURIComponent(account));
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[autocomplete="current-password"]').fill(password);
@@ -156,7 +162,6 @@ export async function exerciseAuthMethod({
     .click();
   await accountReady();
   if (scenario === "passkeys") {
-    const closeAuthenticator = await virtualAuthenticator(page);
     try {
       const enrolled = page.waitForResponse(
         (response) =>
@@ -226,7 +231,6 @@ export async function exerciseAuthMethod({
     .getByRole("button", { name: labels.account.turnOff, exact: true })
     .waitFor();
   if (scenario === "two-factor-passkeys") {
-    const closeAuthenticator = await virtualAuthenticator(page);
     try {
       const enrolled = page.waitForResponse(
         (response) =>

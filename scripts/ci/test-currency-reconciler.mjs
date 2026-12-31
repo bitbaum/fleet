@@ -29,6 +29,8 @@ import {
   MAX_PRS,
   capPlan,
   INTERNAL_SCOPE,
+  vendoredBehind,
+  isBlocked,
 } from "./currency-reconciler.mjs";
 
 let failures = 0;
@@ -191,6 +193,35 @@ check("the branch name is not dated", !/\d{4}/.test(branchFor()));
 check("reads a version from npm", latestOf(AI_KIT, { run: () => "1.10.0\n" }) === "1.10.0");
 check("npm failing is null, never a bump", latestOf(AI_KIT, { run: () => { throw new Error("offline"); } }) === null);
 check("npm answering garbage is null, never a bump", latestOf(AI_KIT, { run: () => "not-a-version" }) === null);
+
+// ── packages carried as a file ───────────────────────────────────────────────
+// 2026-12-28: aoz-begleitung carried sitekit 0.16.0 as a tarball while npm had
+// 0.16.1, and nothing listed it. Named, never rewritten.
+check("a tarball behind npm is named with both versions", (() => {
+  const gap = vendoredBehind("file:vendor/bitbaum-sitekit-0.16.0.tgz", "0.16.1");
+  return gap?.version === "0.16.0" && gap.latest === "0.16.1";
+})());
+check("a tarball that IS what npm has is silent", vendoredBehind("file:vendor/bitbaum-soundkit-0.33.0.tgz", "0.33.0") === null);
+check("a tarball ahead of npm is silent (the release is not published yet)", vendoredBehind("file:vendor/bitbaum-chartkit-0.10.3.tgz", "0.10.2") === null);
+check("a two-digit minor is compared as a number, not as text", vendoredBehind("file:vendor/bitbaum-sitekit-0.9.0.tgz", "0.16.1")?.version === "0.9.0");
+check("a local directory is not a tarball: left unsaid", vendoredBehind("file:../kits/packages/sitekit", "0.16.1") === null);
+check("a registry range is not a file", vendoredBehind("^0.16.0", "0.16.1") === null);
+check("a workspace link is not a file", vendoredBehind("workspace:*", "0.16.1") === null);
+check("nothing known on npm: nothing claimed", vendoredBehind("file:vendor/bitbaum-sitekit-0.16.0.tgz", null) === null);
+check("a file entry is still never planned as an update", planForManifest("aoz-begleitung", "package.json", { dependencies: { "@bitbaum/sitekit": "file:vendor/bitbaum-sitekit-0.16.0.tgz" } }, { "@bitbaum/sitekit": "0.16.1" }).length === 0);
+
+// ── withdrawn releases ───────────────────────────────────────────────────────
+// Until 2026-12-28 the list was read only by a gate that nothing called. It is
+// read where versions are offered, so a withdrawn release reaches nobody.
+{
+  const policy = { blocked: { "@bitbaum/accountkit": ["0.2.1", "0.26.0", "git+https://github.com/bitbaum/accountkit.git#9c8d93ade6945615b5204d8eaad5c717078b7e17"] } };
+  check("a withdrawn Git release is recognised by its commit", isBlocked(policy, "@bitbaum/accountkit", "0.6.0", "9c8d93ade6945615b5204d8eaad5c717078b7e17"));
+  check("another commit of the same package is not", !isBlocked(policy, "@bitbaum/accountkit", "0.6.0", "ec5654270527757aa0e762f09b5aaabf272389a2"));
+  check("a withdrawn version is recognised", isBlocked(policy, "@bitbaum/accountkit", "0.26.0"));
+  check("the next version is not", !isBlocked(policy, "@bitbaum/accountkit", "0.26.1"));
+  check("another package's list does not apply", !isBlocked(policy, "@bitbaum/chatkit", "0.26.0"));
+  check("no list at all blocks nothing", !isBlocked({}, "@bitbaum/accountkit", "0.26.0") && !isBlocked(undefined, "@bitbaum/accountkit", "0.26.0"));
+}
 
 // ── the cap ──────────────────────────────────────────────────────────────────
 check("the cap is small enough to be a real guard", MAX_PRS > 0 && MAX_PRS <= 30);
