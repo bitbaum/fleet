@@ -442,6 +442,43 @@ Two traps it encodes, both measured rather than argued:
   — so strip comments _correctly_, and give the stripper its own two-way
   self-check: it must drop what it must drop AND keep what it must keep.
 
+## Telling the owner — one issue, one message when it changes
+
+A job that fails and tells nobody is the failure this ends. On 2026-12-28
+three package releases sat unpublished for hours; the watch that would have
+said so ran on a timer and has been off since 2026-11-15. Nothing wakes up on
+a timer to look around: **the job that fails tells, when it fails.**
+
+`scripts/ci/owner-alert.mjs` is the one way to do it (`alertOwner`). The truth
+watch uses it here, and the publish job of bitbaum/kits uses it from there.
+What it holds, so that no caller has to remember:
+
+- **One issue** that names what is wrong and links the run. It never quotes a
+  job's output.
+- **One message** when the set of wrong things changed, with **one button**
+  that opens the issue. The same thing wrong at the next run is not news.
+- The set is recorded as told **only after the message was delivered**: one
+  that failed is sent again by the next run.
+- From 22:00 to 07:00 in Zurich it arrives without a sound.
+- Without the Telegram secrets the issue is still written, and the caller is
+  told "nobody was told: the Telegram secrets are missing".
+- In a public repository anybody may open an issue under the same title: the
+  alert knows its own by a label, or by the login a workflow's token writes as.
+
+From another repository, fetch the file at a **pinned commit** and import it;
+do not copy it:
+
+```sh
+curl -fsSL "https://raw.githubusercontent.com/bitbaum/fleet/<commit>/scripts/ci/owner-alert.mjs" -o "$RUNNER_TEMP/owner-alert.mjs"
+```
+
+The job needs `issues: write`, and the org secrets `TELEGRAM_BOT_TOKEN` and
+`TELEGRAM_CHAT_ID` (as `TG_TOKEN` and `TG_CHAT`), which are shared repository
+by repository: a repository that is not on their list writes the issue and
+reaches nobody. Run it in a job of its own, apart from anything that holds a
+publishing or deploying permission. A test never sends a message: the tests
+hand it a stand-in for `fetch`.
+
 ## Chat — the standard every chat meets
 
 **Never start a chat, assistant or composer from scratch.** Measured

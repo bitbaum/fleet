@@ -20,6 +20,11 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+// The issue, the message and when to send one are shared with every other
+// job that must not fail in silence (owner-alert.mjs).
+import { decideAlert, quiet, recordedSet, tell } from './owner-alert.mjs'
+
+export { quiet, recordedSet }
 
 // What runs. `says` is the sentence the owner reads, so it names the harm,
 // not the script. Exit 0 is clean, 1 is findings; anything else means the
@@ -70,12 +75,6 @@ export function redSet(results) {
     .sort()
 }
 
-// The red set an open issue last recorded, read back from its body.
-export function recordedSet(body) {
-  const m = /<!-- red: ([^>]*) -->/.exec(body ?? '')
-  return m ? m[1].split(',').filter(Boolean).sort() : null
-}
-
 // The issue names WHICH audits are red and links the run; it never quotes an
 // audit's output. The first version did, and on 2026-12-26 it copied into a
 // public issue the very name live-claims exists to keep off public pages: an
@@ -116,11 +115,7 @@ export function messageText(results) {
 // tested: the whole point is that a changed red set is one message, an
 // unchanged one is none, and green closes the issue quietly.
 export function decide(results, openIssueBody) {
-  const now = redSet(results)
-  const before = recordedSet(openIssueBody)
-  if (!now.length) return { issue: before ? 'close' : 'none', message: false }
-  const changed = !before || before.join(',') !== now.join(',')
-  return { issue: before ? 'update' : 'open', message: changed }
+  return decideAlert(redSet(results), openIssueBody)
 }
 
 // Is the watch itself alive? `workflow` and `runs` are the API's answers.
@@ -141,18 +136,6 @@ export function alive(workflow, runs, nowMs) {
   return { ok: true, why: `last finished ${Math.round(hours)} hours ago` }
 }
 
-// Quiet from 22:00 to 07:00 in Zurich: it arrives, it wakes nobody.
-export function quiet(date) {
-  const h = Number(
-    new Intl.DateTimeFormat('en-GB', {
-      hour: '2-digit',
-      hourCycle: 'h23',
-      timeZone: 'Europe/Zurich',
-    }).format(date)
-  )
-  return h >= 22 || h < 7
-}
-
 const repo = () => process.env.GITHUB_REPOSITORY ?? 'bitbaum/fleet'
 
 async function gh(path, init = {}) {
@@ -168,25 +151,6 @@ async function gh(path, init = {}) {
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`GitHub ${init.method ?? 'GET'} ${path}: ${res.status}`)
   return res.json()
-}
-
-// Every message carries one button: the owner reads it and presses once.
-async function tell(text, button) {
-  const token = process.env.TG_TOKEN
-  const chat = process.env.TG_CHAT
-  if (!token || !chat) throw new Error('the Telegram secrets are missing: nobody was told')
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: chat,
-      text,
-      disable_notification: quiet(new Date()),
-      reply_markup: { inline_keyboard: [[button]] },
-      link_preview_options: { is_disabled: true },
-    }),
-  })
-  if (!res.ok) throw new Error(`Telegram answered ${res.status}: nobody was told`)
 }
 
 function runAudits(drill) {
