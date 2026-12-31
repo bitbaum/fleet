@@ -449,14 +449,25 @@ three package releases sat unpublished for hours; the watch that would have
 said so ran on a timer and has been off since 2026-11-15. Nothing wakes up on
 a timer to look around: **the job that fails tells, when it fails.**
 
-`scripts/ci/owner-alert.mjs` is the one way to do it (`alertOwner`). The truth
-watch uses it here, and the publish job of bitbaum/kits uses it from there.
+`scripts/ci/owner-alert.mjs` is the one way to do it (`alertOwner`). Who uses
+it (2026-12-31): the truth watch here, the publish job of bitbaum/kits from
+there, and the nightly package updater here (`internal-currency.yml`, the
+issue "Package updates that need a person": an update it cannot finish, and
+the AI plans and prices nobody read again for 45 days).
 What it holds, so that no caller has to remember:
 
 - **One issue** that names what is wrong and links the run. It never quotes a
   job's output.
 - **One message** when the set of wrong things changed, with **one button**
   that opens the issue. The same thing wrong at the next run is not news.
+- **Less, for a caller that asks.** `worth` names the part of the list the
+  phone hears about (the issue still lists everything), and `news: 'added'`
+  sends a message only when that part gained something: once for each thing,
+  and never that one went away. `message` may be a function that is handed
+  what the owner has not heard yet. The package updater does all three: it
+  tells only what is still stuck at the end of two runs in a row (the last
+  run's list comes back through `state`), because its list holds things that
+  are gone an hour later. The default is unchanged: any change is a message.
 - The set is recorded as told **only after the message was delivered**: one
   that failed is sent again by the next run.
 - From 22:00 to 07:00 in Zurich it arrives without a sound.

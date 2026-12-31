@@ -10,9 +10,14 @@
  * This reads the PUBLISHED package, because that is what people see. It asks
  * no company and no model. Exit 1 when something is due, 2 when it could not look.
  *
- *   node scripts/ci/ai-offers-age.mjs [--days 45]
+ * It was a job that went red and told nobody: red every day from 30 December
+ * 2026, unread. With --json it writes what it found, and the package updater
+ * puts that in its one issue and tells the owner (currency-settle.mjs).
+ *
+ *   node scripts/ci/ai-offers-age.mjs [--days 45] [--json <file>]
  *   AI_KIT_FROM  a folder that has @bitbaum/ai-kit installed
  */
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -27,9 +32,16 @@ export function due(rows, now, days) {
   );
 }
 
+/** How many whole days ago the oldest of them was read; null when no day can be read. Pure. */
+export function oldest(rows, now) {
+  const days = rows.map((r) => Math.floor((now - Date.parse(r.read)) / 86_400_000)).filter(Number.isFinite);
+  return days.length ? Math.max(...days) : null;
+}
+
 async function main() {
-  const i = process.argv.indexOf("--days");
-  const days = i > 0 ? Number(process.argv[i + 1]) : 45;
+  const value = (flag) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : undefined);
+  const days = Number(value("--days") ?? 45);
+  const json = value("--json");
   const from = createRequire(join(process.env.AI_KIT_FROM ?? process.cwd(), "package.json"));
   const load = (path) => import(pathToFileURL(from.resolve(path)).href);
   let rows;
@@ -46,7 +58,9 @@ async function main() {
     console.error(`could not look: ${e.message}`);
     process.exit(2);
   }
-  const lines = due(rows, Date.now(), days);
+  const now = Date.now();
+  const lines = due(rows, now, days);
+  if (json) writeFileSync(json, JSON.stringify({ due: lines.length, days: oldest(rows, now), limit: days }));
   if (!lines.length) return console.log(`All ${rows.length} plans and prices were read within ${days} days.`);
   console.log(`Read these pages again and correct ai-kit (src/market.ts, src/prices.ts):\n${lines.join("\n")}`);
   process.exit(1);

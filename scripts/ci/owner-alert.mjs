@@ -13,7 +13,11 @@
 //     job's output: on 2026-12-26 that copied into a public issue the very
 //     name an audit exists to keep off public pages.
 //   - A message only when the set of wrong things CHANGED. The same thing
-//     wrong tomorrow is not news.
+//     wrong tomorrow is not news. A caller may ask for less: a message only
+//     when something was ADDED (`news: 'added'`), and only about the part of
+//     the list worth one (`worth`). The package updater does: on 2026-12-31
+//     its list held a refusal that was gone by the next run, and one fewer
+//     thing stuck is not something to wake a phone for.
 //   - The set is recorded as told only AFTER the message was delivered, so
 //     one that failed is sent again by the next run and not taken for old.
 //   - Every message has one button. Nothing arrives that cannot be acted on
@@ -61,11 +65,16 @@ export function recordedState(body) {
 // Decided without touching the network, so it can be tested: a changed set
 // is one message, an unchanged one is none, an empty one closes the issue
 // quietly.
-export function decideAlert(ids, openIssueBody) {
-  const now = [...ids].sort()
-  const before = recordedSet(openIssueBody)
-  if (!now.length) return { issue: openIssueBody == null ? 'none' : 'close', message: false }
-  const changed = !before || before.join(',') !== now.join(',')
+//
+// `worth` is the part of `ids` the owner hears about (all of it, unless the
+// caller says otherwise): the issue stays open while anything is wrong, and
+// the record holds only what was told. With `news: 'added'` a message goes
+// only when `worth` holds something the record does not.
+export function decideAlert(ids, openIssueBody, { worth = ids, news = 'changed' } = {}) {
+  if (!ids.length) return { issue: openIssueBody == null ? 'none' : 'close', message: false }
+  const now = [...worth].sort()
+  const before = recordedSet(openIssueBody) ?? []
+  const changed = news === 'added' ? now.some((id) => !before.includes(id)) : before.join(',') !== now.join(',')
   return { issue: openIssueBody == null ? 'open' : 'update', message: changed }
 }
 
@@ -135,8 +144,10 @@ function github(repo, env, fetch) {
 // Open, update or close the issue, and message the owner when the set
 // changed. `ids` is what is wrong now, as short names with no comma in them;
 // `text` is the issue's words (name what is wrong, link the run, quote no
-// output); `message` is what the phone shows; `state` is anything the caller
-// wants back next time (`recordedState`).
+// output); `message` is what the phone shows, or a function that is handed
+// the ids the owner has not heard of yet and returns it; `state` is anything
+// the caller wants back next time (`recordedState`). `worth` and `news` are
+// decideAlert's: who wants the phone to hear less says so there.
 //
 // Returns what it did: { issue, url, message, told, why }. `told` is false
 // with `why` when a message was due and did not go; the issue is written
@@ -152,24 +163,31 @@ export async function alertOwner({
   button = 'See what is wrong',
   cleared = 'Cleared.',
   state,
+  worth = ids,
+  news = 'changed',
   env = process.env,
   fetch = globalThis.fetch,
   now = new Date(),
 }) {
-  for (const id of ids)
+  for (const id of [...ids, ...worth])
     if (/[,>]/.test(id)) throw new Error(`an id may not contain a comma or ">": ${id}`)
   const gh = github(repo, env, fetch)
   const issue = await findAlert({ repo, title, label, author, env, fetch })
-  const plan = decideAlert(ids, issue ? (issue.body ?? '') : undefined)
-  const write = (number, told) =>
-    gh(`/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ body: alertBody(text, ids, told, state) }) })
+  const plan = decideAlert(ids, issue ? (issue.body ?? '') : undefined, { worth, news })
+  const heard = recordedSet(issue?.body) ?? []
+  // Not told: the record is empty, so that the next run sends it again. Where
+  // only an addition is news, what the owner already heard stays on record,
+  // or the next run would tell it a second time.
+  const body = (told) =>
+    alertBody(text, told ? worth : news === 'added' ? worth.filter((id) => heard.includes(id)) : [], true, state)
+  const write = (number, told) => gh(`/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ body: body(told) }) })
   let number = issue?.number
   let url = issue?.html_url
   if (plan.issue === 'open') {
     // Written as "not told yet" first, and as told only after the message went.
     const made = await gh('/issues', {
       method: 'POST',
-      body: JSON.stringify({ title, ...(label ? { labels: [label] } : {}), body: alertBody(text, ids, false, state) }),
+      body: JSON.stringify({ title, ...(label ? { labels: [label] } : {}), body: body(false) }),
     })
     number = made.number
     url = made.html_url
@@ -179,8 +197,9 @@ export async function alertOwner({
     await gh(`/issues/${number}`, { method: 'PATCH', body: JSON.stringify({ state: 'closed', body: cleared }) })
   }
   if (!plan.message) return { issue: plan.issue, url, message: false, told: true }
+  const words = typeof message === 'function' ? message(worth.filter((id) => !heard.includes(id))) : message
   try {
-    await tell(message, { text: button, url }, { env, fetch, now })
+    await tell(words, { text: button, url }, { env, fetch, now })
   } catch (error) {
     return { issue: plan.issue, url, message: true, told: false, why: error.message }
   }

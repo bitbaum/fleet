@@ -11,8 +11,9 @@ The run prints what waits: `Waiting for its trial products: …`.
 - Releases that keep coming do not stop the others: they get the tried version.
 - A product that is already ahead stays where it is.
 - A trial product that cannot take a release holds it back for everybody. Its
-  open pull request is the place to look, and the issue "Package updates that
-  need a person" in this repository names it.
+  open pull request is the place to look, the issue "Package updates that
+  need a person" in this repository names it, and the owner is told on the
+  phone (below).
 - In a hurry (a security fix): raise the version by hand in that product.
 
 The same workflow finishes the pull requests it opens
@@ -33,6 +34,40 @@ rewritten. When npm has a newer version, the run summary and the same issue
 name it.
 
 Private repositories are not read: the workflow's logs are public.
+
+## Who is told (since 2026-12-31)
+
+The issue alone told nobody. Substrata's pull request was red from 29 to 31
+December 2026; Substrata tries seven packages first, so for three days no
+product got a new version of those, the issue said so, and nobody read it.
+
+The finish job now hands the issue to `scripts/ci/owner-alert.mjs` (SHARED.md,
+"Telling the owner"), which also messages the owner's phone. The issue lists
+everything, at once. The phone hears little:
+
+- Only what is still stuck at the end of **two runs in a row**. A refusal that
+  is gone by the next run stays in the issue.
+- **Once** for each stuck thing. One fewer stuck is not a message.
+- One message, one line each, at most five lines and "and N more", in plain
+  words: which product, for how many days (since its pull request was opened),
+  why, and what waits on it. For a trial product that is the number of shared
+  packages every other product waits for, counted from
+  `registers/package-rollouts.json`: "Substrata cannot take package updates
+  for 2 days: a check fails. 7 shared packages wait on it for every product."
+- One button, which opens the issue.
+
+The AI plans and prices every product shows (`scripts/ci/ai-offers-age.mjs`,
+the `prices` job of the same workflow) are one more line of the same issue and
+the same message, by the same rule: "The list of AI model prices was last read
+47 days ago." That job is red only when it could not look.
+
+Without the Telegram secrets the issue is still written, the run summary says
+"nobody was told: …" and the run is red, so the next run sends it. A dry run
+(`go=false`) writes nothing and tells nobody.
+
+Not covered yet, and each is a red run that tells nobody: an update job that
+fails before it opens a pull request (a product whose install is broken), and
+a run that breaks before its finish job has read the pull requests.
 
 ## What this does not prove
 

@@ -115,6 +115,62 @@ test('one more wrong, or one fewer, is news', async () => {
   assert.equal(w.issues.length, 1, 'one issue for all of it')
 })
 
+// The package updater asks for less: its list is long, and the phone hears
+// only the part worth a message, once, and never that something went away.
+test('where only an addition is news, one more is a message and one fewer is not', async () => {
+  const w = world()
+  const added = (ids) => alert(w, ids, { news: 'added', message: (fresh) => `New: ${fresh.join(', ')}.` })
+  await added(['a'])
+  await added(['a', 'b'])
+  await added(['b'])
+  await added(['b'])
+  assert.deepEqual(
+    w.sent.map((m) => m.text),
+    ['New: a.', 'New: b.'],
+    'each is told once, and the message names only what the owner has not heard'
+  )
+  assert.deepEqual(recordedSet(w.issues[0].body), ['b'])
+  // Gone and back again is a new thing wrong, and is told again.
+  await added(['a', 'b'])
+  assert.equal(w.sent.at(-1).text, 'New: a.')
+})
+
+test('the issue may list more than the phone hears, and stays open with nothing worth a message', async () => {
+  const w = world()
+  const some = (ids, worth) => alert(w, ids, { worth, news: 'added', message: (fresh) => `New: ${fresh.join(', ')}.` })
+  const first = await some(['a', 'b'], [])
+  assert.deepEqual([first.issue, first.message, first.told], ['open', false, true])
+  assert.equal(w.issues[0].state, 'open')
+  assert.deepEqual(recordedSet(w.issues[0].body), [])
+  assert.ok(!w.calls.includes('telegram'))
+  await some(['a', 'b'], ['a'])
+  await some(['a', 'b', 'c'], ['a'])
+  assert.deepEqual(
+    w.sent.map((m) => m.text),
+    ['New: a.']
+  )
+  // Nothing worth a message any more, and still something wrong: open, silent.
+  const last = await some(['c'], [])
+  assert.deepEqual([last.issue, last.message, w.issues[0].state], ['update', false, 'open'])
+  assert.equal(w.sent.length, 1)
+})
+
+test('where only an addition is news, a message that did not go keeps what was already told', async () => {
+  const w = world()
+  const added = (ids) => alert(w, ids, { news: 'added', message: (fresh) => `New: ${fresh.join(', ')}.` })
+  await added(['a'])
+  w.telegram = 500
+  const failed = await added(['a', 'b'])
+  assert.deepEqual([failed.message, failed.told], [true, false])
+  assert.deepEqual(recordedSet(w.issues[0].body), ['a'], 'b is not recorded as told, a still is')
+  w.telegram = 200
+  await added(['a', 'b'])
+  assert.deepEqual(
+    w.sent.map((m) => m.text),
+    ['New: a.', 'New: b.']
+  )
+})
+
 test('a message that did not go is not recorded, and is sent again by the next run', async () => {
   const w = world({ telegram: 500 })
   const did = await alert(w, ['a'])
@@ -220,6 +276,12 @@ test('decided without the network: open, update, close, none', () => {
   assert.deepEqual(decideAlert(['a'], 'a body with no record'), { issue: 'update', message: true })
   assert.deepEqual(decideAlert([], alertBody('', ['a'], true)), { issue: 'close', message: false })
   assert.deepEqual(decideAlert([], undefined), { issue: 'none', message: false })
+  // Asked for less: only an addition to what is worth a message.
+  const less = (ids, worth, body) => decideAlert(ids, body, { worth, news: 'added' })
+  assert.deepEqual(less(['a', 'b'], [], undefined), { issue: 'open', message: false })
+  assert.deepEqual(less(['a', 'b'], ['a'], alertBody('', [], true)), { issue: 'update', message: true })
+  assert.deepEqual(less(['a'], ['a'], alertBody('', ['a', 'b'], true)), { issue: 'update', message: false })
+  assert.deepEqual(less([], [], alertBody('', ['a'], true)), { issue: 'close', message: false })
 })
 
 test('an id that would break the record is refused', async () => {
