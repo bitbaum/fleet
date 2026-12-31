@@ -9,7 +9,7 @@
  *   EP   email + password          ML   emailed sign-in link (or code)
  *   PK   passkey                   2FA  TOTP second factor (server only)
  *   REC  password recovery         OC   Continue with OrangeCat
- *   MOR  Continue with Google, Apple, GitHub, X or Facebook (Morulia)
+ *   MOR  Continue with Google, Apple, GitHub, X or Facebook (Heteronymous)
  *   LN   Lightning login (LNURL-auth, AccountKit 0.26.1+, ACCOUNTKIT_LIGHTNING)
  *
  * Two readings per method:
@@ -29,7 +29,7 @@
  * method but MOR is on, they are drawn in AccountKit's order, and the links
  * between sign-in and sign-up say AccountKit's own words ("Create an account",
  * "Sign in", in the page's language), read from the published package, never
- * from a copy here. MOR waits for Morulia's first provider, as everywhere.
+ * from a copy here. MOR waits for Heteronymous's first provider, as everywhere.
  * An app marked `served: false` is listed and not probed (keller#9).
  *
  * SAFETY (the probe method of docs/auth-parity-2026-10-30.md): read-only.
@@ -158,7 +158,7 @@ const PROVIDER_NAMES = /\b(google|apple|github|facebook)\b/gi;
  * What the page shows, from the visible texts and inputs Chromium found.
  * `ownProviders` are providers a product signs in with through its own
  * registered app (Loki's GitHub, AccountKit `githubSignIn`): a button that
- * names only those is the product's own, not Morulia's.
+ * names only those is the product's own, not Heteronymous's.
  */
 export function shownMethods(ui, { ownProviders = [] } = {}) {
   const own = new Set(ownProviders.map((p) => p.toLowerCase()));
@@ -183,7 +183,7 @@ export function mounted(status, body) {
 /**
  * Whether an IdP accepted an authorize request, from its first answer.
  * OrangeCat validates client, redirect URI, PKCE and scopes before it hands a
- * signed-out visitor to /auth; Morulia does the same before its own page.
+ * signed-out visitor to /auth; Heteronymous does the same before its own page.
  */
 export function authorizeAccepted(idp, status, location) {
   if (status >= 300 && status < 400 && location) {

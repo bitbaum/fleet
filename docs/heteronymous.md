@@ -2,8 +2,9 @@
 
 Status: direction set by the owner (2026-10-30 to 2026-11-01; renamed from the
 earlier internal name on 2026-12-30). Shared primitives live in
-`@bitbaum/accountkit/heteronyms` (0.49.0+); the broker's `"Sign in as…"` picker
-and management screens are next.
+`@bitbaum/accountkit/heteronyms` (0.49.0+); the broker's `/choose-life`
+`"Sign in as…"` picker and `/account` life management screens are live in
+`bitbaum/heteronymous` (`heteronymous.orangecat.ch`).
 
 ## What
 
@@ -43,10 +44,9 @@ number that follows anyone around.
   one-level ownership, D6a permanent independence, D6 circle sign-out, D9
   atomic SHA-256 handovers, `sameKeeper` disclosure, `pairwiseSubject`, and
   `personTag`).
-- **Central sign-in broker:** currently deployed from repo `bitbaum/morulia` at
-  `morulia.orangecat.ch` (legacy host kept until `heteronymous.orangecat.ch`
-  is provisioned, OAuth callback URLs at Google/GitHub are moved, `SIGNIN_ISSUER`
-  switches across apps, and the repo is renamed to `bitbaum/heteronymous`).
+- **Central sign-in broker:** deployed from repo `bitbaum/heteronymous` at
+  `https://heteronymous.orangecat.ch` (renamed from the retired earlier name
+  and host on 2026-12-31).
   Identities hang off the root keeper that service holds — there is never a
   second account store with two recoveries and two sets of passkeys.
 - Apps keep owning their accounts, as `STACK.md` requires.
@@ -84,9 +84,12 @@ The pairwise subject derivation (OIDC Core 8.1), implemented and pinned in both
 - "root" means no persona, or a persona equal to `userId`. An identity id is
   `life_<uuid>`; any other non-root value is refused, never hashed.
 
-**Prerequisite for broker-side per-life OIDC subjects:** better-auth's
-`oauth-provider` plugin computes `sub` itself with no hook to replace it.
-Per-identity OIDC subjects need an upstream hook or an extension point.
+**Broker-side per-life OIDC subjects:** shipped in `bitbaum/heteronymous#69`
+(2026-12-31). Keepers with one or more extra lives land on `/choose-life`
+through `oauthProvider`'s `postLogin` hook, pick Root or any owned
+`life_<uuid>`, and the server continues OAuth with a server-only shadow user
+(`${keeperId}|persona|${lifeId}`) whose pairwise `sub` matches
+`pairwiseSubject` byte-for-byte. Keepers with no extra lives skip the picker.
 
 ## Rules
 

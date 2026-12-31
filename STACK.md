@@ -50,17 +50,15 @@ users table"), reversed by the owner on 2026-10-11.
     per-app (pairwise) subject and creating no OrangeCat account. It
     publishes the providers switched on at `/api/providers`, and
     AccountKit's button (0.24+) names exactly those; the free ones and
-    their sources are morulia `docs/providers.md` (Apple and X are paid).
-    Keys are pasted as morulia repository secrets; its `provider-keys.yml`
+    their sources are heteronymous `docs/providers.md` (Apple and X are paid).
+    Keys are pasted as heteronymous repository secrets; its `provider-keys.yml`
     writes them to the box and switches the button on in every app (loki
     `box-env-keys.yml`). Social
     providers are never configured per app. The service is its own repo,
-    `bitbaum/morulia`, renamed from `bitbaum/signin` (declared in
-    `registers/app-repos.json`), live at
-    `morulia.orangecat.ch` since 2026-11-01 (`/api/health`,
-    `/.well-known/openid-configuration`; the first host,
-    `signin.orangecat.ch`, is retired). No upstream provider is configured
-    on it yet (2026-11-02), so the button is absent everywhere.
+    `bitbaum/heteronymous`, renamed from `bitbaum/morulia` (formerly
+    `bitbaum/signin`, declared in `registers/app-repos.json`), live at
+    `heteronymous.orangecat.ch` (`/api/health`,
+    `/.well-known/openid-configuration`). Google and GitHub are live on it.
   - **OrangeCat** (`ORANGECAT_OAUTH_CLIENT_ID`, `_SECRET`, optional
     `_ISSUER`): one click for people who already have OrangeCat — one option
     among them, never a requirement.
