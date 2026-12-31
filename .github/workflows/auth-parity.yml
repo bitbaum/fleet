@@ -2,13 +2,13 @@
 #
 # The owner's rule (2026-11-01): every app offers email + password, the
 # emailed sign-in link, passkeys, 2FA, recovery, "Continue with OrangeCat"
-# and "Continue with Google, Apple, GitHub, X or Facebook" (Morulia).
+# and "Continue with Google, Apple, GitHub, X or Facebook" (Heteronymous).
 # scripts/ci/auth-parity.mjs loads each sign-in page in Chromium at 390px and
 # asks each server what it serves. The run FAILS on a method that is
 # configured but not shown, or shown but broken. A method that is not
 # configured yet is reported and does not fail. An app on the standard
 # (AccountKit's own screens, `standard: true`) also fails when a method other
-# than Morulia's (Lightning login included) is off, out of AccountKit's order, or when the links between
+# than Heteronymous's (Lightning login included) is off, out of AccountKit's order, or when the links between
 # sign-in and sign-up do not say AccountKit's own words.
 #
 # Read-only, as docs/auth-parity-2026-10-30.md probed: no account, no
